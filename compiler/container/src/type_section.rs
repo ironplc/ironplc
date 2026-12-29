@@ -2,6 +2,7 @@ use std::io::{Read, Write};
 use std::vec::Vec;
 
 use crate::id_types::{FbTypeId, FunctionId};
+use crate::object_table::ObjectTable;
 use crate::ContainerError;
 
 /// Type tags for FB field entries.
@@ -228,6 +229,9 @@ pub struct TypeSection {
     pub fb_types: Vec<FbTypeDescriptor>,
     pub array_descriptors: Vec<ArrayDescriptor>,
     pub user_fb_types: Vec<UserFbDescriptor>,
+    /// Each variable a reference can name, which the three sub-tables are
+    /// followed by.
+    pub object_table: ObjectTable,
 }
 
 impl TypeSection {
@@ -242,12 +246,14 @@ impl TypeSection {
         size += 2 + self.array_descriptors.len() as u32 * ARRAY_DESCRIPTOR_SIZE as u32;
         // User FB descriptors: count(2) + descriptors * 8
         size += 2 + self.user_fb_types.len() as u32 * USER_FB_DESCRIPTOR_SIZE as u32;
-        size
+        size + self.object_table.section_size()
     }
 
     /// Writes the type section to the given writer.
     ///
-    /// Format: FB count (u16 LE), FB descriptors, array count (u16 LE), array descriptors.
+    /// Format: FB count (u16 LE), FB descriptors, array count (u16 LE), array
+    /// descriptors, user FB count (u16 LE), user FB descriptors, then the
+    /// object table.
     pub fn write_to(&self, w: &mut impl Write) -> Result<(), ContainerError> {
         // FB type descriptors
         w.write_all(&(self.fb_types.len() as u16).to_le_bytes())?;
@@ -281,7 +287,8 @@ impl TypeSection {
             w.write_all(&[desc.num_fields])?;
             w.write_all(&[0u8])?; // reserved
         }
-        Ok(())
+
+        self.object_table.write_to(w)
     }
 
     /// Reads a type section from the given reader.
@@ -342,11 +349,8 @@ impl TypeSection {
 
         // User FB descriptors
         let mut buf2 = [0u8; 2];
-        let user_fb_count = if r.read_exact(&mut buf2).is_ok() {
-            u16::from_le_bytes(buf2) as usize
-        } else {
-            0
-        };
+        r.read_exact(&mut buf2)?;
+        let user_fb_count = u16::from_le_bytes(buf2) as usize;
 
         let mut user_fb_types = Vec::with_capacity(user_fb_count);
         for _ in 0..user_fb_count {
@@ -365,10 +369,13 @@ impl TypeSection {
             });
         }
 
+        let object_table = ObjectTable::read_from(r)?;
+
         Ok(TypeSection {
             fb_types,
             array_descriptors,
             user_fb_types,
+            object_table,
         })
     }
 }
@@ -428,6 +435,7 @@ mod tests {
             }],
             array_descriptors: vec![],
             user_fb_types: vec![],
+            object_table: ObjectTable::default(),
         };
 
         let mut buf = Vec::new();
@@ -457,6 +465,7 @@ mod tests {
                 ArrayDescriptor::new(FieldType::F64 as u8, 32768, 0),
             ],
             user_fb_types: vec![],
+            object_table: ObjectTable::default(),
         };
 
         let mut buf = Vec::new();
@@ -491,6 +500,7 @@ mod tests {
             }],
             array_descriptors: vec![ArrayDescriptor::new(FieldType::U32 as u8, 100, 0)],
             user_fb_types: vec![],
+            object_table: ObjectTable::default(),
         };
 
         let mut buf = Vec::new();
@@ -512,8 +522,9 @@ mod tests {
     #[test]
     fn section_size_when_empty_then_returns_header_counts_only() {
         let section = TypeSection::default();
-        // 2 bytes for FB count + 2 bytes for array count + 2 bytes for user FB count
-        assert_eq!(section.section_size(), 6);
+        // 2 bytes for FB count + 2 bytes for array count + 2 bytes for user FB
+        // count + 8 bytes for the three counts of the object table
+        assert_eq!(section.section_size(), 14);
     }
 
     #[test]
@@ -525,9 +536,11 @@ mod tests {
                 ArrayDescriptor::new(4, 20, 0),
             ],
             user_fb_types: vec![],
+            object_table: ObjectTable::default(),
         };
-        // 2 (FB count) + 2 (array count) + 2 * 12 (descriptors) + 2 (user FB count) = 30
-        assert_eq!(section.section_size(), 30);
+        // 2 (FB count) + 2 (array count) + 2 * 12 (descriptors) + 2 (user FB count)
+        // + 8 (object table counts) = 38
+        assert_eq!(section.section_size(), 38);
     }
 
     fn read_single_descriptor(desc: ArrayDescriptor) -> Result<TypeSection, ContainerError> {
@@ -641,6 +654,7 @@ mod tests {
                     num_fields: 5,
                 },
             ],
+            object_table: ObjectTable::default(),
         };
 
         let mut buf = Vec::new();
@@ -690,12 +704,14 @@ mod tests {
             }],
             array_descriptors: vec![],
             user_fb_types: vec![],
+            object_table: ObjectTable::default(),
         };
 
         // Header: 2 (FB count) + 2 (array count) + 2 (user FB count) = 6
         // Per descriptor: 4 (header) + 3 fields * 4 = 16
-        // Total: 6 + 16 = 22
-        assert_eq!(section.section_size(), 22);
+        // Object table: its three counts = 8
+        // Total: 6 + 16 + 8 = 30
+        assert_eq!(section.section_size(), 30);
 
         let mut buf = Vec::new();
         section.write_to(&mut buf).unwrap();
@@ -703,20 +719,16 @@ mod tests {
     }
 
     #[test]
-    fn type_section_read_from_when_no_user_fb_descriptor_then_empty_user_fb_types() {
-        // Build a type section payload that stops after the array-count
-        // field, simulating a legacy container without the user FB descriptor
-        // sub-table. The reader should treat the missing data as zero
-        // descriptors rather than erroring.
+    fn type_section_read_from_when_no_user_fb_descriptor_then_io_error() {
+        // A type section that stops after the array count lacks the user FB
+        // descriptors and the object table, which every type section of this
+        // format version has.
         let mut buf = Vec::new();
         buf.extend_from_slice(&0u16.to_le_bytes()); // FB count = 0
         buf.extend_from_slice(&0u16.to_le_bytes()); // array count = 0
 
-        let mut cursor = Cursor::new(&buf);
-        let decoded = TypeSection::read_from(&mut cursor).unwrap();
+        let result = TypeSection::read_from(&mut Cursor::new(&buf));
 
-        assert!(decoded.fb_types.is_empty());
-        assert!(decoded.array_descriptors.is_empty());
-        assert!(decoded.user_fb_types.is_empty());
+        assert!(matches!(result, Err(ContainerError::Io(_))));
     }
 }

@@ -2,7 +2,7 @@ import uPlot from "./uPlot.esm.js";
 import type { UplotData } from "./uPlot.esm.js";
 import type {
   Diagnostic,
-  DialectOption,
+  PickerOption,
   RunError,
   RunResult,
   Variable,
@@ -22,8 +22,9 @@ const statusEl = document.getElementById("status") as HTMLElement;
 const variablesPanel = document.getElementById("variables-panel") as HTMLElement;
 const diagnosticsPanel = document.getElementById("diagnostics-panel") as HTMLElement;
 const examplesSelect = document.getElementById("examples-select") as HTMLSelectElement;
-const dialectSelect = document.getElementById("dialect-select") as HTMLSelectElement;
-const dialectBadge = document.getElementById("dialect-badge") as HTMLElement;
+const profileSelect = document.getElementById("profile-select") as HTMLSelectElement;
+const baseSetSelect = document.getElementById("base-set-select") as HTMLSelectElement;
+const profileBadge = document.getElementById("profile-badge") as HTMLElement;
 
 // --- Example programs ---
 
@@ -119,6 +120,42 @@ END_PROGRAM`,
 
   (* Scale to 0-100 range for an analog output *)
   output := REAL_TO_INT(wave * 50.0 + 50.0);
+END_PROGRAM`,
+  },
+  {
+    name: "Behavior Policies",
+    code: `(* PLC platforms can run the same code differently.
+   A profile selects a platform's behavior policies.
+   Click Start, then choose another profile above and
+   click Start again to see the results change.
+
+   For TwinCAT, also change "Profile's base set" to
+   codesys. TwinCAT has F_TRIG only in a library. *)
+PROGRAM main
+  VAR
+    text : STRING;
+    text_was_cut : BOOL;
+    button : BOOL := FALSE;
+    button_released : F_TRIG;
+    release_count : INT;
+    long_text : STRING[90] :=
+      '123456789 123456789 123456789 123456789 123456789 123456789 123456789 123456789 123456789 ';
+  END_VAR
+
+  (* The standard does not say how much a STRING without
+     a length holds. The IEC profiles hold 254 characters,
+     so all 90 fit. The others hold 80 and cut the text. *)
+  text := long_text;
+  text_was_cut := text <> long_text;
+
+  (* F_TRIG detects a change from TRUE to FALSE. The
+     button is never TRUE, but the IEC profiles still
+     count a release on the first scan. The others
+     count none. *)
+  button_released(CLK := button);
+  IF button_released.Q THEN
+    release_count := release_count + 1;
+  END_IF;
 END_PROGRAM`,
   },
 ];
@@ -335,7 +372,8 @@ function initAnalytics(): void {
   const allowsSorted = [...allowsParam].sort().join(",");
   registerSuper({
     embed: isEmbed,
-    dialect: getDialect(),
+    profile: getProfile(),
+    base_set: getBaseSet(),
     allows: allowsSorted,
     program_origin,
     example_name: null,
@@ -409,10 +447,18 @@ const librariesParam = (params.get("libraries") || "")
   .map((s) => s.trim())
   .filter((s) => s.length > 0);
 
-// The served library sources, once fetched: a JSON array of `.st` file
-// contents ready to hand to the WASM compile path. Empty until fetched (and
-// when no library is activated), which the compiler treats as "no library".
-let activatedLibrarySources: string[] = [];
+// One served library file, once fetched: the library it belongs to, the path
+// it is served at (which names the file in the compiler), and its text.
+interface LibraryFile {
+  name: string;
+  path: string;
+  source: string;
+}
+
+// The served library files, once fetched, ready to hand to the WASM compile
+// path. Empty until fetched (and when no library is activated), which the
+// compiler treats as "no library".
+let activatedLibraryFiles: LibraryFile[] = [];
 
 // Index of the served compatibility libraries, generated at build time and
 // served at `libs/index.json`: library name -> the paths of its `.st` files
@@ -438,7 +484,7 @@ async function loadActivatedLibraries(): Promise<void> {
     return;
   }
 
-  const sources: string[] = [];
+  const loaded: LibraryFile[] = [];
   for (const name of librariesParam) {
     const files = index[name];
     if (!files) {
@@ -448,81 +494,119 @@ async function loadActivatedLibraries(): Promise<void> {
       try {
         const response = await fetch(path);
         if (response.ok) {
-          sources.push(await response.text());
+          loaded.push({ name, path, source: await response.text() });
         }
       } catch {
         // Skip a file that fails to load; its symbols stay undefined.
       }
     }
   }
-  activatedLibrarySources = sources;
+  activatedLibraryFiles = loaded;
 }
 
-// The activated library sources as the WASM compile path expects them: a JSON
-// array of `.st` file contents, or "" when none are active.
+// The activated library files as the WASM compile path expects them: a JSON
+// array of `{name, path, source}` objects, or "" when none are active.
 function getLibraries(): string {
-  return activatedLibrarySources.length > 0
-    ? JSON.stringify(activatedLibrarySources)
+  return activatedLibraryFiles.length > 0
+    ? JSON.stringify(activatedLibraryFiles)
     : "";
 }
 
-// Populate the dialect picker from the compiler-provided list (via the WASM
-// `dialects()` export), then apply the URL dialect parameter and dialect badge.
-// Called once the worker reports the WASM module is ready.
-function initDialects(options: DialectOption[]): void {
-  dialectSelect.replaceChildren();
-  for (const d of options) {
+// Populate the profile and base set pickers from the compiler-provided lists
+// (via the WASM `profiles()` and `base_sets()` exports), then apply the URL
+// parameters and the profile badge. Called once the worker reports the WASM
+// module is ready.
+function initPickers(profiles: PickerOption[], baseSets: PickerOption[]): void {
+  profileSelect.replaceChildren();
+  for (const p of profiles) {
     const opt = document.createElement("option");
-    opt.value = d.value;
-    opt.textContent = d.label;
-    opt.selected = d.is_default;
-    dialectSelect.appendChild(opt);
+    opt.value = p.value;
+    opt.textContent = p.label;
+    opt.selected = p.is_default;
+    profileSelect.appendChild(opt);
   }
 
-  // A URL dialect parameter (used by embed/Sphinx directives) overrides the
-  // default. The value is a canonical dialect name (Dialect::cli_name).
-  const dialectParam = params.get("dialect");
-  if (dialectParam && options.some((d) => d.value === dialectParam)) {
-    dialectSelect.value = dialectParam;
-    dialectBadge.textContent =
-      dialectSelect.options[dialectSelect.selectedIndex]?.textContent ??
-      dialectParam;
-    dialectBadge.classList.add("visible");
+  // A URL profile parameter (used by embed/Sphinx directives) overrides the
+  // default. A dialect parameter, which embeds wrote before profiles existed,
+  // selects the profile of the same name: each profile selects what its
+  // dialect does.
+  const profileParam = params.get("profile") ?? params.get("dialect");
+  if (profileParam && profiles.some((p) => p.value === profileParam)) {
+    profileSelect.value = profileParam;
+    profileBadge.textContent =
+      profileSelect.options[profileSelect.selectedIndex]?.textContent ??
+      profileParam;
+    profileBadge.classList.add("visible");
+  }
+
+  // The base set picker starts with the profile's own, then each base set.
+  baseSetSelect.replaceChildren();
+  const profilesOwn = document.createElement("option");
+  profilesOwn.value = "";
+  profilesOwn.textContent = "Profile's base set";
+  baseSetSelect.appendChild(profilesOwn);
+  for (const b of baseSets) {
+    const opt = document.createElement("option");
+    opt.value = b.value;
+    opt.textContent = b.label;
+    baseSetSelect.appendChild(opt);
+  }
+  const baseSetParam = params.get("base_set");
+  if (baseSetParam && baseSets.some((b) => b.value === baseSetParam)) {
+    baseSetSelect.value = baseSetParam;
   }
 
   // When feature flags are set, override the badge to "Custom" with a hover
-  // listing the flags on top of the selected dialect.
+  // listing the flags on top of the selected profile.
   if (allowsParam.length > 0) {
-    dialectBadge.textContent = "Custom";
+    profileBadge.textContent = "Custom";
     const flagList = allowsParam.map((s) => `--allow-${s}`).join(", ");
-    const dialectLabel =
-      dialectSelect.options[dialectSelect.selectedIndex]?.textContent ??
+    const profileLabel =
+      profileSelect.options[profileSelect.selectedIndex]?.textContent ??
       "default";
-    dialectBadge.title = `${dialectLabel} + ${flagList}`;
-    dialectBadge.classList.add("visible");
+    profileBadge.title = `${profileLabel} + ${flagList}`;
+    profileBadge.classList.add("visible");
   }
 
-  registerSuper({ dialect: getDialect() });
+  registerSuper({ profile: getProfile(), base_set: getBaseSet() });
 }
 
-function getDialect(): string {
-  return dialectSelect.value;
+function getProfile(): string {
+  return profileSelect.value;
+}
+
+function getBaseSet(): string {
+  return baseSetSelect.value;
+}
+
+// The selection the WASM compile entry points take: the profile, the base set
+// and the activated libraries' names. A library definition such as
+// `Tc2_Standard` has no served files, so the compiler activates it by name.
+function getSelection(): string {
+  return JSON.stringify({
+    profile: getProfile(),
+    base_set: getBaseSet(),
+    libraries: librariesParam,
+  });
 }
 
 function getAllows(): string {
   return allowsParam.join(",");
 }
 
-// Stop execution when dialect changes (same as source change)
-dialectSelect.addEventListener("change", () => {
-  registerSuper({ dialect: getDialect() });
+// Stop execution when the profile or the base set changes (same as source
+// change).
+function onSelectionChanged(): void {
+  registerSuper({ profile: getProfile(), base_set: getBaseSet() });
   if (isRunning) {
     captureRunStopped("user");
     stopExecution();
     postCommand({ command: "reset" });
-    statusEl.textContent = "Dialect changed — stopped. Click Start to recompile.";
+    statusEl.textContent = "Profile changed — stopped. Click Start to recompile.";
   }
-});
+}
+profileSelect.addEventListener("change", onSelectionChanged);
+baseSetSelect.addEventListener("change", onSelectionChanged);
 
 // --- Populate examples dropdown ---
 
@@ -629,7 +713,7 @@ worker.onmessage = (e: MessageEvent<WorkerResponse>) => {
   if (msg.type === "ready") {
     compilerVersion = msg.version || "";
     docSections = msg.docSections ?? {};
-    initDialects(msg.dialects);
+    initPickers(msg.profiles, msg.baseSets);
     initAnalytics();
     // Fetch any activated compatibility libraries' served files before enabling
     // Start, so the first compile already has them. The load is best-effort and
@@ -692,9 +776,7 @@ function startStepLoop(): void {
     if (stepInFlight) return;
     stepInFlight = true;
 
-    const before = performance.now();
     const msg = await postCommand({ command: "step", scans: 1 });
-    const elapsed = performance.now() - before;
     stepInFlight = false;
 
     if (!isRunning || isPaused) return;
@@ -708,6 +790,12 @@ function startStepLoop(): void {
 
     if (msg.type !== "result") return;
 
+    // How long the step took, as the worker measured it. A round trip timed on
+    // this thread would also count any other work this thread did before it
+    // read the reply, such as redrawing the variables (whose timer shares the
+    // default 500ms interval) or garbage collection, and so report an overrun
+    // for a program that runs in a few milliseconds.
+    const execMs = msg.execMs;
     const result = JSON.parse(msg.json) as RunResult;
     if (!result.ok) {
       // Compiler diagnostics and a runtime fault share one representation, so
@@ -723,7 +811,7 @@ function startStepLoop(): void {
         // A trap can leave meaningful variable state; show it alongside.
         renderVariables(result.variables || []);
         // Record the run context so a Submit Code click can attach it.
-        lastRuntimeReport = { intervalMs, elapsedMs: elapsed, cycleCount };
+        lastRuntimeReport = { intervalMs, elapsedMs: execMs, cycleCount };
       }
       renderDiagnostics(diagnostics);
       activateTab("diagnostics");
@@ -734,24 +822,24 @@ function startStepLoop(): void {
     }
 
     // Check for cycle overrun against the configured step interval
-    if (elapsed > intervalMs) {
+    if (execMs > intervalMs) {
       captureRunStopped("error", [CYCLE_OVERRUN_CODE]);
       stopExecution();
       // Record the run context so a Submit Code click can attach the interval
       // and measured execution time that produced the overrun.
       lastRuntimeReport = {
         intervalMs,
-        elapsedMs: elapsed,
+        elapsedMs: execMs,
         cycleCount: result.total_scans,
       };
       const message =
-        `Cycle overrun: program execution took ${elapsed.toFixed(0)}ms but the ` +
+        `Cycle overrun: program execution took ${execMs.toFixed(0)}ms but the ` +
         `step interval is ${intervalMs}ms. Reduce program complexity or increase the interval.`;
       // Render through the shared diagnostics path so the overrun offers the
       // same "Submit Code" affordance as a VM trap.
       renderDiagnostics([overrunDiagnostic(message)]);
       activateTab("diagnostics");
-      statusEl.textContent = `Cycle overrun: execution took ${elapsed.toFixed(0)}ms but step interval is ${intervalMs}ms`;
+      statusEl.textContent = `Cycle overrun: execution took ${execMs.toFixed(0)}ms but step interval is ${intervalMs}ms`;
       return;
     }
 
@@ -819,7 +907,7 @@ startBtn.addEventListener("click", async () => {
 
   statusEl.textContent = "Compiling…";
 
-  const dialect = getDialect();
+  const selection = getSelection();
   const allows = getAllows();
   const compileStart = performance.now();
   capture("compile_attempted", { trigger: "manual" });
@@ -828,7 +916,7 @@ startBtn.addEventListener("click", async () => {
     command: "load_program",
     source,
     cycleTimeUs,
-    dialect,
+    selection,
     allows,
     libraries,
   });
@@ -1183,7 +1271,14 @@ function renderDiagnostics(diagnostics: Diagnostic[]): void {
       // PostHog captures both as breakdown dimensions via
       // custom_campaign_params in docs/_static/posthog-init.js.
       const v = encodeURIComponent(compilerVersion);
-      const url = `https://www.ironplc.com/reference/${section}/problems/${d.code}.html?version=${v}&channel=playground`;
+      let url = `https://www.ironplc.com/reference/${section}/problems/${d.code}.html?version=${v}&channel=playground`;
+      // The compiler's own location (never the user's program), recorded for
+      // the P9xxx family. The compiler's `problem_help_url` appends the same
+      // two parameters for the CLI and the editor.
+      if (d.compiler_file) {
+        url += `&file=${encodeURIComponent(d.compiler_file)}`;
+        if (d.compiler_line) url += `&line=${d.compiler_line}`;
+      }
       html += `<a class="diagnostic-code" href="${url}" target="_blank" rel="noopener">${code}</a>`;
     } else {
       html += `<span class="diagnostic-code">${code}</span>`;
@@ -1284,7 +1379,8 @@ function submitCodeReport(reportable: Diagnostic[]): void {
     // Structured compiler `file#Lline` of each reportable site.
     error_locations: extractErrorLocations(reportable),
     diagnostic_labels: reportable.map((d) => d.label || ""),
-    dialect: getDialect(),
+    profile: getProfile(),
+    base_set: getBaseSet(),
     allows: getAllows(),
     compiler_version: compilerVersion,
   };
@@ -1307,7 +1403,8 @@ function buildGithubIssueUrl(reportable: Diagnostic[]): string {
   const codes = extractErrorCodes(reportable);
   const config =
     `**Compiler version:** ${compilerVersion || "unknown"}\n` +
-    `**Dialect:** ${getDialect() || "default"}\n` +
+    `**Profile:** ${getProfile() || "default"}\n` +
+    (getBaseSet() ? `**Base set:** ${getBaseSet()}\n` : "") +
     (getAllows() ? `**Allows:** ${getAllows()}\n` : "");
 
   let header: string;

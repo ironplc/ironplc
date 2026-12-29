@@ -3,12 +3,19 @@ Validates that all --allow-* compiler flags and every Dialect are documented.
 
 This extension reads the source of truth (compiler/parser/src/options.rs),
 extracts all allow_* CLI flags and every Dialect::cli_name(), and verifies each
-one appears in the relevant doc pages.
+one appears in the relevant doc pages. Each flag is described once, in
+includes/allow-flags.rst, which both the explanation page and the ironplcc
+reference include.
 
 It also verifies that each dialect's **Enables:** list in the explanation page
 matches exactly the flags that dialect turns on in options.rs. The per-dialect
 lists are the canonical place to learn which flags a dialect enables (the
 individual flag entries no longer repeat this), so they must not drift.
+
+It also verifies that the editor settings reference lists exactly the
+profiles (Profile::cli_name() in options/profile.rs) and the base sets
+(BaseSetName::as_str() in the base-sets crate) as the values of the
+``ironplc.profile`` and ``ironplc.baseSet`` settings.
 
 The build fails if any flag or dialect is missing from its doc file(s), or if a
 dialect's documented flag list disagrees with the source of truth, ensuring
@@ -34,9 +41,14 @@ DIALECT_IDENT_TO_CLI = {
     'Rusty': 'rusty',
     'Codesys': 'codesys',
     'TwinCat': 'twincat',
+    'Oip': 'oip',
 }
 
 EXPLANATION_DOC = 'explanation/enabling-dialects-and-features.rst'
+
+# The single description of every --allow-* flag, and the pages that show it.
+FLAGS_INCLUDE = 'includes/allow-flags.rst'
+FLAGS_PAGES = [EXPLANATION_DOC, 'reference/compiler/ironplcc.rst']
 
 
 def source_of_truth_dialect_flags(options_text):
@@ -101,18 +113,16 @@ def validate_flags(app, config):
               'source-of-truth format may have changed.')
         exit(1)
 
-    # Verify each flag appears in both doc files
-    doc_files = [
-        EXPLANATION_DOC,
-        'reference/compiler/ironplcc.rst',
-    ]
+    # Each flag's description is written once, as a definition-list entry in
+    # FLAGS_INCLUDE, and both pages that list the flags include that file.
     missing = []
-    for doc_rel in doc_files:
-        doc_path = srcdir / doc_rel
-        doc_text = doc_path.read_text()
-        for cli_flag in cli_flags:
-            if cli_flag not in doc_text:
-                missing.append(f'{cli_flag} missing in {doc_rel}')
+    flags_text = (srcdir / FLAGS_INCLUDE).read_text()
+    for cli_flag in cli_flags:
+        if f'\n``{cli_flag}``\n' not in f'\n{flags_text}':
+            missing.append(f'{cli_flag} missing in {FLAGS_INCLUDE}')
+    for doc_rel in FLAGS_PAGES:
+        if f'.. include:: /{FLAGS_INCLUDE}' not in (srcdir / doc_rel).read_text():
+            missing.append(f'{doc_rel} does not include /{FLAGS_INCLUDE}')
 
     # Verify each dialect's **Enables:** list matches the source of truth.
     truth = source_of_truth_dialect_flags(options_text)
@@ -191,9 +201,69 @@ def validate_dialects(app, config):
         exit(1)
 
 
+SETTINGS_DOC = 'reference/editor/settings.rst'
+
+
+def _names_in_fn(source, fn_name, enum_name):
+    """The string literals the arms of `fn fn_name` return for `enum_name`."""
+    match = re.search(
+        r'fn ' + fn_name + r'\(&self\)\s*->\s*&\'static str\s*\{(.*?)\n    \}',
+        source,
+        re.DOTALL,
+    )
+    if not match:
+        return []
+    return re.findall(enum_name + r'::\w+\s*=>\s*"([a-z0-9-]+)"', match.group(1))
+
+
+def _setting_values(settings_text, setting):
+    """The ``values`` on the :Values: line of a setting's section."""
+    match = re.search(
+        r'^' + re.escape(setting) + r'\n-+\n(.*?)^:Values:([^\n]*)$',
+        settings_text,
+        re.DOTALL | re.MULTILINE,
+    )
+    if not match:
+        return None
+    return re.findall(r'``([a-z0-9-]+)``', match.group(2))
+
+
+def validate_profiles_and_base_sets(app, config):
+    """Check the profile and base set settings list exactly the source's names."""
+    srcdir = Path(app.srcdir)
+    compiler = srcdir / '..' / 'compiler'
+    profile_text = (compiler / 'parser' / 'src' / 'options' / 'profile.rs').read_text()
+    base_set_text = (compiler / 'base-sets' / 'src' / 'lib.rs').read_text()
+    settings_text = (srcdir / SETTINGS_DOC).read_text()
+
+    expected = {
+        'ironplc.profile': _names_in_fn(profile_text, 'cli_name', 'Profile'),
+        'ironplc.baseSet': _names_in_fn(base_set_text, 'as_str', 'BaseSetName'),
+    }
+    problems = []
+    for setting, names in expected.items():
+        if not names:
+            problems.append(f'ironplc_flags: could not read the names for {setting} '
+                            'from the source; its format may have changed.')
+            continue
+        documented = _setting_values(settings_text, setting)
+        if documented is None:
+            problems.append(f'ironplc_flags: no :Values: line for {setting} in '
+                            f'{SETTINGS_DOC}')
+        elif documented != names:
+            problems.append(f'ironplc_flags: {setting} values in {SETTINGS_DOC} are '
+                            f'{documented}, but the source has {names}')
+
+    if problems:
+        for problem in problems:
+            print(problem)
+        exit(1)
+
+
 def setup(app):
     app.connect('config-inited', validate_flags)
     app.connect('config-inited', validate_dialects)
+    app.connect('config-inited', validate_profiles_and_base_sets)
     return {
         'version': '0.1',
         'parallel_read_safe': True,

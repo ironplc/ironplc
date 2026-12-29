@@ -79,6 +79,8 @@ Example
    result := WORD#16#F0F0 AND WORD#16#FF00;     (* operator form *)
    result := AND(WORD#16#F0F0, WORD#16#FF00, WORD#16#0FF0);   (* result = 16#0000 *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

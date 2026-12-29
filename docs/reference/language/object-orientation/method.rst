@@ -28,9 +28,8 @@ introduced in IEC 61131-3 Edition 3.
    * - **Support**
      - Parsed, analyzed, compiled and executed: a declaration is checked,
        and a call is resolved against the declared type of the instance,
-       walking the ``EXTENDS`` chain to find the method. A call to a method
-       inherited from a type that declares variables is accepted by
-       analysis but not yet compiled (see :ref:`method-limitations`).
+       walking the ``EXTENDS`` chain to find the method, and an inherited
+       method runs on the variables the instance inherits.
        Enable with
        ``--allow-fb-inheritance``; see
        :doc:`/explanation/enabling-dialects-and-features`.
@@ -38,9 +37,14 @@ introduced in IEC 61131-3 Edition 3.
 Syntax
 ------
 
-A method is declared inside the function block it belongs to, between the
-function block's variable blocks and ``END_FUNCTION_BLOCK``. The return type
-is optional — a method without one is called for its effect rather than its
+A method is declared inside the function block it belongs to, after the
+function block's variable blocks and before its body, in any order with its
+:doc:`properties <property>`. A method after the body is a syntax error
+(:doc:`P0002 </reference/compiler/problems/P0002>`). With
+``--allow-program-methods``, a ``PROGRAM`` declares methods in the same
+place; without it, a method in a program reports
+:doc:`P4108 </reference/compiler/problems/P4108>`. The return type is
+optional — a method without one is called for its effect rather than its
 value:
 
 .. code-block:: bnf
@@ -53,6 +57,10 @@ value:
 The optional :doc:`member qualifiers <member-qualifiers>` (such as
 ``PRIVATE`` or ``PUBLIC FINAL``) come before the name. The body may be
 empty, and an ``ABSTRACT`` method has none.
+
+The return type may be a ``REFERENCE TO`` or ``POINTER TO`` type spelled in
+place (``METHOD GetResults : REFERENCE TO ST_Results``); see
+:ref:`ref-returning-a-reference`.
 
 Parameters are declared the same way as on a
 :doc:`function </reference/language/pous/function>`, with ``VAR_INPUT``,
@@ -72,9 +80,36 @@ value:
 A method without a return type has no value to use, so calling it in an
 expression reports :doc:`P4057 </reference/compiler/problems/P4057>`.
 
+The instance can be any variable that holds a function block instance: a
+field, an element of an array, or what a pointer or reference refers to.
+A ``REFERENCE TO`` variable is called on directly, and a ``POINTER TO``
+variable through ``^``:
+
+.. code-block::
+
+   axis.drive.Start();
+   motors[i].Start();
+   pMotor^.Start();
+   pMotors[i]^.Start();
+   rMotor.Start();             (* rMotor : REFERENCE TO FB_Motor *)
+   THIS^.axis.Start();
+   speed := pMotor^.GetSpeed();
+
+A variable that does not hold a function block instance, such as a
+``POINTER TO INT`` dereferenced, reports
+:doc:`P4012 </reference/compiler/problems/P4012>`.
+
 The method to call is chosen from the *declared* type of the instance: the
 type's own methods first, then those of its ``EXTENDS`` base, and so on up
 the chain.
+
+A pointer or a reference can refer to an instance of a type derived from
+the one it is declared with. A call through one, of a method that a type
+derived from the declared type overrides, reports
+:doc:`P9999 </reference/compiler/problems/P9999>`: it would have to run the
+override, which needs dispatch at run time. A call of a method that no
+derived type overrides runs the same method whatever the instance is, and is
+accepted.
 
 Arguments bind as they do in a function block call (see
 :ref:`function block arguments <function-block-arguments>`), and are
@@ -85,6 +120,22 @@ difference: a method keeps nothing between calls, so a call supplies every
 initial value. A positional argument goes to a ``VAR_INPUT``, never to a
 ``VAR_IN_OUT``, which is supplied by name. Calling a method that declares a
 ``VAR_IN_OUT`` is not supported yet.
+
+Inside a function block, its body and its methods call a method of the
+block, or one it inherits, on the instance they run on. The call names the
+method alone, or through :doc:`THIS^ <this-and-super>`; the two are the same
+call:
+
+.. code-block::
+
+   Stop();
+   THIS^.Stop();
+
+A name in such a call is a variable first, then a method of the block, then a
+function: a method hides a function of the same name. A call through the
+instance the body runs on of a method that a type derived from the block
+overrides reports :doc:`P9999 </reference/compiler/problems/P9999>`: it would
+have to run the override, which needs dispatch at run time.
 
 A method's ``VAR_OUTPUT`` is stored with ``=>`` after the method returns, as
 a function's is (see :doc:`/reference/language/pous/function`), and starts
@@ -144,14 +195,22 @@ Current limitations
 A method with a ``STRING`` or ``WSTRING`` return type reports
 :doc:`P9999 </reference/compiler/problems/P9999>` when compiled.
 
-A call to a method the instance's type inherits through
-:doc:`EXTENDS <extends>` from a type that declares variables passes
-analysis but reports :doc:`P9999 </reference/compiler/problems/P9999>`
-when compiled. Code generation does not yet give a derived type storage for
-the variables it inherits, so there is nothing for the inherited body to run
-against. A method inherited from a type without variables runs. Declare the
-method on the type being called, or call it on an instance of the type that
-declares it, until inherited storage is compiled.
+A call on an instance that a field holds, such as ``axis.drive.Start()``,
+compiles, to any depth. A call through a pointer or a reference, such as
+``pMotor^.Start()`` or ``rMotor.Start()``, is checked, but reports
+:doc:`P9999 </reference/compiler/problems/P9999>` when compiled: the
+instance it refers to may be the one whose body is running. A call through
+``THIS^`` and a field, such as ``THIS^.axis.Start()``, reports
+:doc:`P9999 </reference/compiler/problems/P9999>` when compiled; the same
+call written ``axis.Start()`` compiles.
+
+A program's methods are checked, but cannot be called yet: a call of one by
+its bare name from inside the program reports
+:doc:`P9999 </reference/compiler/problems/P9999>`.
+
+A call of an inherited method on the instance the body runs on reports
+:doc:`P9999 </reference/compiler/problems/P9999>` when compiled if the method
+has a variable that is not an elementary value or a string, such as an array.
 
 See Also
 --------

@@ -128,10 +128,27 @@ fn main() {
     }
     ironplc_spec_requirements_gen::generate(&[
         "runtime-execution-model.md",
+        // The container format (`REQ-CF-vm-*`): the check of the object
+        // table when a container is loaded.
+        "bytecode-container-format.md",
         // Behavior policies (`REQ-BP-vm-*`): the STRING_TO_<numeric> scan
         // and failure semantics.
         "behavior-policies.md",
         // Counter widths (`REQ-CW-vm-*`): each width counts in its own type.
         "counter-widths.md",
+        // Value-level variable access (`REQ-VA-vm-*`): storing a string from
+        // outside the program.
+        "vm-variable-access.md",
+        // Advancing to a host-given time (`REQ-AT-vm-*`).
+        "vm-advance-to.md",
+        // Running one task at a host-given time (`REQ-RTK-vm-*`): the task
+        // listing and `VmRunning::run_task`.
+        "vm-run-task.md",
+        // Fuel (`REQ-FU-vm-*`): the host's deterministic limit on how long a
+        // program runs.
+        "vm-instruction-budget.md",
+        // Bit shift operands (`REQ-BS-vm-*`): the right shift of a signed
+        // integer.
+        "bit-shift-operands.md",
     ]);
 }

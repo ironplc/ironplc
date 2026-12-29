@@ -96,6 +96,9 @@ Elementary Types
    * - :doc:`LDATE_AND_TIME <elementary/ldate-and-time>`
      - 64 bits
      - Date and time of day (:doc:`Edition 3 </reference/language/edition-support>`)
+   * - :doc:`BIT <elementary/bit>`
+     - 1 bit
+     - One-bit Boolean for structure and function block members (CODESYS, TwinCAT)
 
 Derived Types
 -------------
@@ -116,6 +119,8 @@ Derived Types
      - Record with named fields
    * - :doc:`Reference types <derived/reference-types>`
      - Pointer to a variable (:doc:`Edition 3 </reference/language/edition-support>`)
+   * - :doc:`Union types <derived/union-types>`
+     - Named members that share storage (dialect extension)
 
 .. toctree::
    :maxdepth: 1
@@ -147,6 +152,7 @@ Derived Types
    elementary/ltime-of-day
    elementary/date-and-time
    elementary/ldate-and-time
+   elementary/bit
 
 .. toctree::
    :maxdepth: 1
@@ -158,3 +164,4 @@ Derived Types
    derived/array-types
    derived/structure-types
    derived/reference-types
+   derived/union-types

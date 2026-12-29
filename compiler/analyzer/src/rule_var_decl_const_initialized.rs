@@ -82,7 +82,9 @@ impl<'a> Visitor<Infallible> for RuleConstantVarsInitialized<'a> {
         }
 
         match node.qualifier {
-            DeclarationQualifier::Constant => match &node.initializer {
+            DeclarationQualifier::Constant if node.is_compile_time_constant() => match &node
+                .initializer
+            {
                 // A CONSTANT declaration with no initializer at all is not
                 // handled yet. Record that and move on to the next
                 // declaration, so the rest of the library is still checked.
@@ -152,12 +154,18 @@ impl<'a> Visitor<Infallible> for RuleConstantVarsInitialized<'a> {
                     )
                     .with_context("variable", &node.identifier.to_string()),
                 ),
-                // Subrange and late-resolved initializers are both resolved to
-                // a concrete kind before semantic rules run, so reaching either
-                // here is a compiler bug. Report it against this declaration
-                // and keep checking the others.
-                InitialValueAssignmentKind::Subrange(_) => {
-                    self.diagnostics.push(Diagnostic::internal_error());
+                // A named subrange is resolved to a concrete kind before semantic
+                // rules run; what remains here is an inline subrange.
+                InitialValueAssignmentKind::Subrange(subrange) => {
+                    if subrange.initial_value.is_none() {
+                        self.diagnostics.push(
+                            Diagnostic::problem(
+                                Problem::ConstantMustHaveInitializer,
+                                Label::span(node.span(), "Variable declaration"),
+                            )
+                            .with_context("variable", &node.identifier.to_string()),
+                        );
+                    }
                 }
                 InitialValueAssignmentKind::Structure(struct_init) => {
                     // For const structures, verify that all fields without defaults
@@ -186,9 +194,9 @@ impl<'a> Visitor<Infallible> for RuleConstantVarsInitialized<'a> {
                         );
                     }
                 }
-                InitialValueAssignmentKind::LateResolvedType(_) => {
-                    self.diagnostics.push(Diagnostic::internal_error());
-                }
+                // Type resolution leaves a declaration in this form only when
+                // its type is undeclared, and has already reported that (P2008).
+                InitialValueAssignmentKind::LateResolvedType(_) => {}
                 InitialValueAssignmentKind::SimpleExpr(_)
                 | InitialValueAssignmentKind::StringExpr(_) => {
                     // A constant-expression initializer — normalized to
@@ -199,11 +207,14 @@ impl<'a> Visitor<Infallible> for RuleConstantVarsInitialized<'a> {
                     // nothing to diagnose here.
                 }
             },
-            // Do not care about the following qualifiers
+            // Do not care about the following qualifiers, nor about a
+            // CONSTANT whose value each call supplies.
+            DeclarationQualifier::Constant => {}
             DeclarationQualifier::Unspecified => {}
             DeclarationQualifier::Retain => {}
             DeclarationQualifier::NonRetain => {}
             DeclarationQualifier::Persistent => {}
+            DeclarationQualifier::RetainPersistent => {}
         }
 
         node.recurse_visit(self)
@@ -231,8 +242,8 @@ impl<'a> RuleConstantVarsInitialized<'a> {
         };
 
         // Extract fields from the structure type
-        let fields = match &type_attrs.representation {
-            SemanticType::Structure { fields } => fields,
+        let (fields, layout) = match &type_attrs.representation {
+            SemanticType::Structure { fields, layout } => (fields, layout),
             _ => {
                 // Not a structure type - another rule will catch this error
                 return;
@@ -245,6 +256,21 @@ impl<'a> RuleConstantVarsInitialized<'a> {
             .iter()
             .map(|init| &init.name)
             .collect();
+
+        // A union's fields share one storage, so giving any one of them a
+        // value, by default or explicitly, gives the whole union its value.
+        if *layout == MemberLayout::Overlapping {
+            if initialized_fields.is_empty() && !fields.iter().any(|field| field.has_default) {
+                self.diagnostics.push(
+                    Diagnostic::problem(
+                        Problem::ConstantMustHaveInitializer,
+                        Label::span(node.span(), "Constant union variable"),
+                    )
+                    .with_context("variable", &node.identifier.to_string()),
+                );
+            }
+            return;
+        }
 
         // Check each field that doesn't have a default
         for field in fields {
@@ -270,6 +296,44 @@ mod test {
     use crate::test_helpers::{diagnostic_codes, rule_codes, rule_diagnostics};
 
     use super::*;
+
+    // A VAR_IN_OUT CONSTANT parameter takes its value from each call, so it
+    // has no initializer.
+    rule_ok!(
+        apply_when_in_out_constant_has_no_initializer_then_ok,
+        "
+FUNCTION F : INT
+VAR_IN_OUT CONSTANT
+x : INT;
+END_VAR
+F := x;
+END_FUNCTION",
+        CompilerOptions {
+            allow_in_out_constant: true,
+            ..CompilerOptions::default()
+        }
+    );
+
+    // The caller gives a VAR_INPUT CONSTANT input its value, so it needs no
+    // initializer, whatever its type.
+    rule_ok!(
+        apply_when_input_constant_has_no_initializer_then_ok,
+        "
+TYPE Point : STRUCT x : INT; END_STRUCT; END_TYPE
+FUNCTION_BLOCK F
+VAR_INPUT CONSTANT
+i : INT;
+s : STRING[8];
+e : (RED, GREEN);
+a : ARRAY[1..2] OF INT;
+p : Point;
+END_VAR
+END_FUNCTION_BLOCK",
+        CompilerOptions {
+            allow_input_constant: true,
+            ..CompilerOptions::default()
+        }
+    );
 
     rule_err!(
         apply_when_const_simple_type_missing_initializer_then_error,
@@ -576,5 +640,81 @@ ResetCounterValue : ARRAY[1..3] OF INT := [1, 2, 3];
 END_VAR
 
 END_FUNCTION_BLOCK"
+    );
+
+    rule_ok!(
+        apply_when_const_inline_subrange_has_initializer_then_ok,
+        "
+FUNCTION_BLOCK LOGGER
+VAR CONSTANT
+ResetCounterValue : INT(0..15) := 3;
+END_VAR
+
+END_FUNCTION_BLOCK"
+    );
+
+    rule_ok!(
+        apply_when_inline_subrange_initialized_and_never_written_then_ok,
+        "
+FUNCTION_BLOCK LOGGER
+VAR
+ResetCounterValue : INT(0..15) := 3;
+END_VAR
+
+END_FUNCTION_BLOCK"
+    );
+
+    rule_err_at!(
+        apply_when_const_inline_subrange_missing_initializer_then_error,
+        "
+FUNCTION_BLOCK LOGGER
+VAR CONSTANT
+ResetCounterValue : INT(0..15);
+END_VAR
+
+END_FUNCTION_BLOCK",
+        Problem::ConstantMustHaveInitializer,
+        "ResetCounterValue"
+    );
+
+    rule_err_at!(
+        apply_when_const_named_subrange_missing_initializer_then_error,
+        "
+TYPE
+COUNTER : INT(0..15);
+END_TYPE
+
+FUNCTION_BLOCK LOGGER
+VAR CONSTANT
+ResetCounterValue : COUNTER;
+END_VAR
+
+END_FUNCTION_BLOCK",
+        Problem::ConstantMustHaveInitializer,
+        "ResetCounterValue"
+    );
+
+    // An undeclared type is reported by type resolution (P2008), which
+    // leaves the declaration late-resolved; this rule has nothing to add.
+    rule_ok!(
+        apply_when_const_undeclared_type_with_initializer_then_ok,
+        "
+FUNCTION F : INT
+VAR CONSTANT
+v : UnknownT := (a := 1);
+END_VAR
+F := 1;
+END_FUNCTION"
+    );
+
+    rule_ok!(
+        apply_when_const_undeclared_type_without_initializer_then_ok,
+        "
+FUNCTION F : INT
+VAR CONSTANT
+v : UnknownT;
+END_VAR
+F := 1;
+END_FUNCTION"
     );
 }

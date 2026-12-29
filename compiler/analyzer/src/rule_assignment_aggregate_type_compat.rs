@@ -147,7 +147,9 @@ impl<'a> RuleAggregateAssignment<'a> {
         };
         if !matches!(
             target_type,
-            SemanticType::Array { .. } | SemanticType::Structure { .. }
+            SemanticType::Array { .. }
+                | SemanticType::VariableLengthArray { .. }
+                | SemanticType::Structure { .. }
         ) {
             return;
         }
@@ -167,8 +169,11 @@ impl<'a> RuleAggregateAssignment<'a> {
             _ => None,
         };
         // An unresolvable source is a mismatch too: nothing other than a
-        // same-typed aggregate may be assigned to an aggregate.
-        if value_type != Some(target_type) {
+        // same-typed aggregate may be assigned to an aggregate. The bounds of
+        // two variable-length arrays are not known to be the same.
+        if value_type != Some(target_type)
+            || matches!(target_type, SemanticType::VariableLengthArray { .. })
+        {
             self.diagnostics.push(Diagnostic::problem(
                 Problem::AggregateAssignmentTypeMismatch,
                 Label::span(
@@ -312,10 +317,8 @@ END_PROGRAM",
         /// An output stored in an element of an array of structures is
         /// checked as the element assigned from the output.
         apply_when_structure_output_stored_in_element_of_other_type_then_reports_mismatch,
-        &block_with_structure_output("f(x := 1, p => ws[1]);").replace(
-            "w : Wide;",
-            "w : Wide;\n  ws : ARRAY[1..2] OF Wide;"
-        ),
+        &block_with_structure_output("f(x := 1, p => ws[1]);")
+            .replace("w : Wide;", "w : Wide;\n  ws : ARRAY[1..2] OF Wide;"),
         [Problem::AggregateAssignmentTypeMismatch]
     );
 
@@ -691,7 +694,8 @@ END_PROGRAM
         apply_when_constant_assigned_to_array_then_reports_mismatch,
         &program_with("a : ARRAY[1..2] OF DINT;\n", "a := 5;\n"),
         Problem::AggregateAssignmentTypeMismatch,
-        "5");
+        "5"
+    );
 
     rule_ok!(
         /// An element of an elementary type is not an aggregate.

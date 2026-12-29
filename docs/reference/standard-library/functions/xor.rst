@@ -80,6 +80,8 @@ Example
    result := WORD#16#F0F0 XOR WORD#16#FF00;     (* operator form *)
    result := XOR(WORD#16#F0F0, WORD#16#FF00, WORD#16#00FF);   (* result = 16#0F0F *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

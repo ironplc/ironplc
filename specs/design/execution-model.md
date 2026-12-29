@@ -148,9 +148,10 @@ pub struct Global {
 pub enum GlobalKind {
     System(SystemGlobal),                 // provided by the compiler
     Declared(GlobalScope),                // declared in the source
+    Static,                               // a VAR_STAT of a function, block or method
 }
 
-pub enum SystemGlobal { UpTime, UpLTime }
+pub enum SystemGlobal { UpTime, UpLTime, TimeOfDay }
 
 pub enum GlobalScope { TopLevel, Configuration, Resource }
 
@@ -339,7 +340,12 @@ A `WITH` that names a task the resource does not declare is reported by
 `rule_program_task_definition_exists` (P4006); the model binds that instance to
 the implicit task, so every instance has a task.
 
-**REQ-EM-lowering-013** A configuration none of whose resources has a program instance gets an implicit resource, after its declared ones, which runs an implicit instance of every `PROGRAM` as REQ-EM-lowering-012 describes.
+**REQ-EM-lowering-013** A configuration that declares no `TASK`, and none of whose resources has a program instance, gets an implicit resource, after its declared ones, which runs an implicit instance of every `PROGRAM` as REQ-EM-lowering-012 describes. A configuration that declares a `TASK` gets no implicit resource.
+
+A configuration that declares a task says what runs, even when that is nothing:
+a TwinCAT task file that calls no program reads as a task with no program
+instance (see [TwinCAT Task Files](twincat-task-files.md)), and TwinCAT runs no
+program for it.
 
 Every instance in an `ExecutionModel` is owned by exactly one task, so an
 instance cannot be bound to no task, or to a task of another resource.
@@ -369,9 +375,9 @@ PLCopen XML front end gives a configuration as many as it declares.
 
 **REQ-EM-lowering-040** The globals in scope are listed system first, then top-level `VAR_GLOBAL` in the order the files were given, then the configuration's, then each resource's in declaration order; a global's `GlobalId` is its position in that list.
 
-**REQ-EM-lowering-041** With `allow_system_uptime_global`, the first globals are the system globals `SystemGlobal::UpTime` and `SystemGlobal::UpLTime` (`__SYSTEM_UP_TIME` and `__SYSTEM_UP_LTIME`); without it there are none.
+**REQ-EM-lowering-041** With `allow_system_uptime_global`, the first globals are the system globals `SystemGlobal::UpTime` and `SystemGlobal::UpLTime` (`__SYSTEM_UP_TIME` and `__SYSTEM_UP_LTIME`); with `allow_system_time_of_day_global`, `SystemGlobal::TimeOfDay` (`__SYSTEM_TIME_OF_DAY`) is next. A base set that names one of them in `system_globals` has the same effect as its flag. With neither there are none.
 
-The VM writes the uptime globals by slot, which is why they come first.
+The VM writes the system globals by slot, which is why they come first.
 
 With several configurations, each configuration's globals, then its
 resources', follow the top-level ones, configurations in source order.
@@ -380,6 +386,30 @@ resources', follow the top-level ones, configurations in source order.
 
 A resource's globals are visible only to the programs of that resource
 (IEC 61131-3, 2.7.1), so a backend needs to know which resource declares each.
+
+**REQ-EM-lowering-043** A located `VAR_GLOBAL` with a name (`lamp AT %QX0.0 : BOOL`) is a global like any other; one with no name (`AT %MW4 : INT`) is not listed, in any scope.
+
+No statement and no `SINGLE` can name a located global with no name, for the
+same reason a program's located variable with no name is no field of its
+instance (see REQ-LOW-lowering-170 in
+[Lowered Program](lowered-program.md#32-program-pous-and-variables)).
+
+**REQ-EM-lowering-044** Each `VAR_STAT` variable is a global of kind `GlobalKind::Static`, named `<POU>.<variable>`, or `<block>.<method>.<variable>` for a method's, listed after every other global: the functions' in source order, then each function block's own and then its methods', in declaration order; no resource lists one.
+
+A `VAR_STAT` variable (a TwinCAT and CODESYS extension) exists once for the
+whole application: every call of its function or method and every instance of
+its function block share it. It is in no resource's scope because the POU that
+declares it may be called from a program of any resource. No identifier can
+spell its name, so it never collides with a declared global or a `SINGLE`
+name. It takes its initial value in `init`, as every other global does.
+
+**REQ-EM-lowering-055** Each variable of a named global variable list (a TwinCAT `.TcGVL`) is a global of kind `GlobalKind::Declared(GlobalScope::TopLevel)`, named `<list>.<variable>`, listed after the top-level globals and before the configurations' globals: the lists in source order, each list's variables in declaration order; no resource lists one, and no `SINGLE` names one.
+
+A list's variable is a `VAR_GLOBAL` outside any configuration, as a top-level
+one is, so it has the same kind. A body reaches it only through the list's
+name ([Variable Binding](variable-binding.md), section 6), so it is in no
+scope a `SINGLE` names a global from, and two lists may declare one name. It
+takes its initial value in `init`, as every other global does.
 
 ### Instances of a type the library does not declare as a program
 
@@ -417,7 +447,7 @@ The container counts the interval in whole microseconds, so a cyclic interval
 shorter than one microsecond is 0 there, and the entry is freewheeling rather
 than cyclic with a period of 0, as before the model.
 
-**REQ-EM-codegen-002** A model with more than one program instance, or a library with more than one `PROGRAM` declaration, is P9999 with the help naming #1613. The VM runs one program instance; lifting that limit removes this check.
+**REQ-EM-codegen-002** A model with more than one program instance, or a library with more than one `PROGRAM` declaration, is P9999 with the help naming #1613. So is a configuration that runs no program instance, such as one whose tasks call no program (REQ-EM-lowering-013), labelled at the configuration's name with a secondary label at each task. The VM runs exactly one program instance; lifting that limit removes this check.
 
 **REQ-EM-codegen-003** An event task is P4047: the VM does not schedule event tasks.
 
@@ -430,7 +460,7 @@ of a function block or of an undeclared program; such a library now reports
 P4080 instead of compiling. Codegen also used to build the last of several
 configurations without a word; that now reports P4081.
 
-**REQ-EM-codegen-006** The container header's system-uptime flag is set exactly when the model lists `SystemGlobal::UpTime`.
+**REQ-EM-codegen-006** The container header's system-uptime flag is set exactly when the model lists `SystemGlobal::UpTime`, and its time-of-day flag exactly when the model lists `SystemGlobal::TimeOfDay`.
 
 **REQ-EM-codegen-009** The variable table starts with the system, top-level and configuration globals, then the globals of the resource that runs the program instance, in the model's order, before the program's own variables; the globals of any other resource have no storage.
 

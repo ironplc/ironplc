@@ -9,6 +9,8 @@
 //! An entry is added only through [`TypeTable::push`], which checks it, and
 //! is never changed afterwards, so a place built against a type stays right.
 
+use std::fmt;
+
 use ironplc_dsl::core::SourceSpan;
 use ironplc_dsl::diagnostic::Diagnostic;
 
@@ -44,6 +46,31 @@ pub struct DirectAddress {
     pub size: AddressSize,
     /// The numbers of the address, `[0, 1]` for `%IX0.1`.
     pub path: Vec<u32>,
+}
+
+/// The address as IEC 61131-3 writes it: `%IX0.1`, `%QW4`, `%M*`.
+///
+/// A bit address always has its `X`, because [`AddressSize::Bit`] does not
+/// record whether the source wrote `%IX0.1` or `%I0.1`. An
+/// [`AddressSize::Unspecified`] address is written without its path.
+impl fmt::Display for DirectAddress {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let area = match self.area {
+            AddressArea::Input => "I",
+            AddressArea::Output => "Q",
+            AddressArea::Memory => "M",
+        };
+        let size = match self.size {
+            AddressSize::Bit => "X",
+            AddressSize::Byte => "B",
+            AddressSize::Word => "W",
+            AddressSize::DoubleWord => "D",
+            AddressSize::LongWord => "L",
+            AddressSize::Unspecified => return write!(f, "%{area}*"),
+        };
+        let path: Vec<String> = self.path.iter().map(ToString::to_string).collect();
+        write!(f, "%{area}{size}{}", path.join("."))
+    }
 }
 
 /// The area a direct address is in: `%I`, `%Q` or `%M`.
@@ -195,6 +222,9 @@ pub struct Field {
     pub location: Option<DirectAddress>,
     /// The retention the field's declaration states.
     pub retention: Retention,
+    /// Whether the field is `CONSTANT`, declared so or inferred to be
+    /// (REQ-LOW-lowering-214).
+    pub constant: bool,
 }
 
 /// One value of an enumeration.
@@ -222,9 +252,14 @@ pub enum TypeKind {
     Real {
         width: WideWidth,
     },
+    /// A time or a date, a count in the unit its kind and width give it
+    /// (`TemporalStorage::of`). `signed` is whether the count is signed: a
+    /// `TIME`'s is, a date's or a time of day's is not, and an `LTIME`'s is
+    /// as the behavior policy selects (ADR-0087).
     Temporal {
         kind: TemporalKind,
         width: WideWidth,
+        signed: bool,
     },
     /// An enumeration, with its values in declaration order. Every
     /// enumeration is operated at the operation type of a `DINT`, as the
@@ -541,16 +576,9 @@ impl TypeTable {
             TypeKind::Real {
                 width: WideWidth::B64,
             } => Some(ScalarType::F64),
-            // A duration is signed; a date or a time of day counts forward
-            // from an epoch.
-            TypeKind::Temporal {
-                kind: TemporalKind::Time,
-                width,
-            } => Some(wide_integer(*width, Signedness::Signed)),
-            TypeKind::Temporal {
-                kind: TemporalKind::Date | TemporalKind::TimeOfDay | TemporalKind::DateAndTime,
-                width,
-            } => Some(wide_integer(*width, Signedness::Unsigned)),
+            TypeKind::Temporal { width, signed, .. } => {
+                Some(wide_integer(*width, signedness(*signed)))
+            }
             TypeKind::Subrange { base, .. } => self.operation_type(*base),
             TypeKind::Reference { .. } => Some(ScalarType::Ref),
             TypeKind::String(_)
@@ -710,12 +738,17 @@ impl TypeTable {
             (TypeKind::BitString { width }, TypeKind::BitString { width: other }) => width == other,
             (TypeKind::Real { width }, TypeKind::Real { width: other }) => width == other,
             (
-                TypeKind::Temporal { kind, width },
+                TypeKind::Temporal {
+                    kind,
+                    width,
+                    signed,
+                },
                 TypeKind::Temporal {
                     kind: other_kind,
                     width: other_width,
+                    signed: other_signed,
                 },
-            ) => kind == other_kind && width == other_width,
+            ) => kind == other_kind && width == other_width && signed == other_signed,
             (TypeKind::Enumeration { .. }, TypeKind::Enumeration { .. }) => true,
             (
                 TypeKind::Subrange { base, min, max },
@@ -824,7 +857,7 @@ fn wide_integer(width: WideWidth, signedness: Signedness) -> ScalarType {
 
 impl Field {
     /// A field named `name`, declared at `span`, with no direct address and
-    /// no retention.
+    /// no retention, and not `CONSTANT`.
     pub fn new(name: &str, span: SourceSpan, section: Option<Section>, ty: TypeId) -> Self {
         Self {
             name: DebugName::new(name, span),
@@ -832,14 +865,22 @@ impl Field {
             ty,
             location: None,
             retention: Retention::None,
+            constant: false,
         }
     }
 
     /// This field, at the direct address `location`, with the retention
-    /// `retention`, as its declaration states them.
-    pub fn declared(mut self, location: Option<DirectAddress>, retention: Retention) -> Self {
+    /// `retention`, and `CONSTANT` when `constant` is, as its declaration
+    /// states them.
+    pub fn declared(
+        mut self,
+        location: Option<DirectAddress>,
+        retention: Retention,
+        constant: bool,
+    ) -> Self {
         self.location = location;
         self.retention = retention;
+        self.constant = constant;
         self
     }
 }

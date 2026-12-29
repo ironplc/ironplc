@@ -44,7 +44,7 @@ To fix this error, convert only strings the program knows are literals of the
 target type, or select the behavior policy that matches the platform the
 program was written for. A program written for CODESYS or TwinCAT expects the
 leading digits and a zero on failure; compile it with
-``--dialect codesys`` or ``--dialect twincat``, or select the policies
+``--profile codesys`` or ``--profile twincat``, or select the policies
 directly:
 
 .. code-block:: shell

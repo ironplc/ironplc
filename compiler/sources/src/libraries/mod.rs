@@ -74,6 +74,21 @@ impl FromStr for LibraryName {
     }
 }
 
+/// The libraries IronPLC bundles as library definitions: data the analyzer
+/// declares the functions and function blocks of, each running one of the
+/// compiler's operations, rather than ST sources read from disk
+/// (`specs/design/base-sets-and-library-definitions.md`). A reference to one
+/// activates it as a reference to any bundled library does
+/// (REQ-BSD-sources-002). The analyzer holds the definitions themselves; a
+/// test holds this list to them.
+pub const BUNDLED_DEFINITIONS: &[&str] = &["Tc2_Standard"];
+
+/// Whether `name` is a bundled library definition's, compared
+/// case-sensitively (`REQ-CL-sources-003`).
+pub fn is_definition(name: &LibraryName) -> bool {
+    BUNDLED_DEFINITIONS.contains(&name.as_str())
+}
+
 /// A compatibility-library reference declared by a project file.
 ///
 /// This is the *statement of intent* read from a discovered `.plcproj` — the
@@ -107,6 +122,10 @@ pub struct CompatLibrary {
     pub manifest: LibraryManifest,
     /// The merged declarations parsed from the selected version's `.st` files.
     pub library: Library,
+    /// The `.st` files the declarations were parsed from, in load order. A
+    /// declaration's span names one of these, which is how analysis tells a
+    /// library's declarations from the user's.
+    pub files: Vec<FileId>,
 }
 
 /// A registry of compatibility libraries rooted at a directory.
@@ -145,9 +164,10 @@ impl LibraryRegistry {
         LibraryRegistry { root: root.into() }
     }
 
-    /// Whether a library with this exact, case-sensitive name is available.
+    /// Whether a library with this exact, case-sensitive name is available:
+    /// a library definition, or a library package under the root.
     pub fn contains(&self, name: &LibraryName) -> bool {
-        self.has_exact_dir(name) && self.manifest_path(name).is_file()
+        is_definition(name) || (self.has_exact_dir(name) && self.manifest_path(name).is_file())
     }
 
     /// Every bundled library available under the registry root.
@@ -229,9 +249,13 @@ impl LibraryRegistry {
             .root
             .join(name.as_str())
             .join(&manifest.default_version);
-        let library = load_version_library(&version_dir, &manifest_file_id)?;
+        let (library, files) = load_version_library(&version_dir, &manifest_file_id)?;
 
-        Ok(CompatLibrary { manifest, library })
+        Ok(CompatLibrary {
+            manifest,
+            library,
+            files,
+        })
     }
 
     /// Resolve project-declared library references to the set of bundled library
@@ -250,10 +274,53 @@ impl LibraryRegistry {
         &self,
         references: &[LibraryReference],
     ) -> (Vec<LibraryName>, Vec<Diagnostic>) {
+        self.resolve_references_with_siblings(references, &[])
+    }
+
+    /// Like [`Self::resolve_references`], for references that other projects
+    /// loaded alongside this one may satisfy (`REQ-CL-sources-009`).
+    ///
+    /// A reference whose name equals one of `sibling_projects` (case-sensitive,
+    /// as `REQ-CL-sources-003`) is satisfied by that project's own sources, so
+    /// it activates no bundled library and yields no diagnostic. The sibling
+    /// takes precedence over a bundled library of the same name: loading both
+    /// would declare every symbol twice.
+    pub fn resolve_references_with_siblings(
+        &self,
+        references: &[LibraryReference],
+        sibling_projects: &[String],
+    ) -> (Vec<LibraryName>, Vec<Diagnostic>) {
+        self.resolve_references_with(references, sibling_projects, &[])
+    }
+
+    /// Like [`Self::resolve_references_with_siblings`], skipping every
+    /// reference whose name the caller asked to ignore (`REQ-CL-sources-010`).
+    ///
+    /// An ignored reference activates nothing and yields no diagnostic, even
+    /// when a bundled library or a sibling project has its name
+    /// (`REQ-CL-sources-012`). Matching is by strict, case-sensitive name
+    /// (`REQ-CL-sources-011`). An ignored name that no reference uses has no
+    /// effect
+    /// (`REQ-CL-sources-013`).
+    pub fn resolve_references_with(
+        &self,
+        references: &[LibraryReference],
+        sibling_projects: &[String],
+        ignored: &[LibraryName],
+    ) -> (Vec<LibraryName>, Vec<Diagnostic>) {
         let mut activated: Vec<LibraryName> = Vec::new();
         let mut diagnostics: Vec<Diagnostic> = Vec::new();
 
         for reference in references {
+            if ignored.contains(&reference.name) {
+                continue;
+            }
+            if sibling_projects
+                .iter()
+                .any(|name| name == reference.name.as_str())
+            {
+                continue;
+            }
             if self.contains(&reference.name) {
                 if !activated.contains(&reference.name) {
                     activated.push(reference.name.clone());
@@ -294,7 +361,8 @@ fn installed_libraries_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources/libs")
 }
 
-/// Parse and merge every `.st` file in a version subdirectory into one Library.
+/// Parse and merge every `.st` file in a version subdirectory into one Library,
+/// returning it with the files it was parsed from.
 ///
 /// Files are parsed with permissive options so a bundled library's declarations
 /// always produce an AST; policy rules (e.g. the top-level `VAR_GLOBAL` gate)
@@ -302,7 +370,7 @@ fn installed_libraries_root() -> PathBuf {
 fn load_version_library(
     version_dir: &Path,
     manifest_file_id: &FileId,
-) -> Result<Library, Diagnostic> {
+) -> Result<(Library, Vec<FileId>), Diagnostic> {
     let read_dir = fs::read_dir(version_dir).map_err(|e| {
         Diagnostic::problem(
             Problem::LibraryManifestInvalid,
@@ -321,6 +389,7 @@ fn load_version_library(
 
     let options = CompilerOptions::default();
     let mut library = Library::new();
+    let mut files = Vec::new();
     for path in paths {
         let is_st = path
             .extension()
@@ -337,8 +406,9 @@ fn load_version_library(
         })?;
         let parsed = parse_program(&content, &file_id, &options)?;
         library = library.extend(parsed);
+        files.push(file_id);
     }
-    Ok(library)
+    Ok((library, files))
 }
 
 #[cfg(test)]
@@ -370,10 +440,12 @@ mod tests {
         assert!(!registry.contains(&LibraryName::from("DoesNotExist")));
     }
 
+    /// `Tc2_BuiltIns` is no longer bundled: the `twincat` base set holds
+    /// what it held (`specs/design/base-sets-and-library-definitions.md`).
     #[test]
-    fn bundled_registry_contains_tc2_builtins() {
+    fn bundled_registry_when_tc2_builtins_then_not_contained() {
         let registry = LibraryRegistry::bundled();
-        assert!(registry.contains(&LibraryName::from("Tc2_BuiltIns")));
+        assert!(!registry.contains(&LibraryName::from("Tc2_BuiltIns")));
     }
 
     #[test]
@@ -403,14 +475,14 @@ mod tests {
     }
 
     #[test]
-    fn load_when_tc2_math_then_provides_the_four_functions() {
+    fn load_when_tc2_math_then_provides_the_five_functions() {
         let registry = LibraryRegistry::bundled();
         let loaded = registry.load(&LibraryName::from("Tc2_Math")).unwrap();
         assert_eq!(loaded.manifest.name, "Tc2_Math");
         assert_eq!(loaded.manifest.default_version, "1.0.0");
         assert_eq!(
             function_names(&loaded.library),
-            ["LTRUNC", "LMOD", "MODABS", "FRAC"]
+            ["LTRUNC", "LMOD", "MODABS", "FRAC", "FLOOR"]
         );
     }
 
@@ -423,6 +495,27 @@ mod tests {
         assert_eq!(function_names(&loaded.library), ["LREAL_TO_FMTSTR"]);
     }
 
+    /// The names of the data type declarations in a library, as written.
+    fn data_type_names(library: &Library) -> Vec<String> {
+        library
+            .elements
+            .iter()
+            .filter_map(|element| match element {
+                LibraryElementKind::DataTypeDeclaration(decl) => {
+                    Some(decl.type_name().id.original().to_string())
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn load_when_tc2_utilities_then_provides_timestruct() {
+        let registry = LibraryRegistry::bundled();
+        let loaded = registry.load(&LibraryName::from("Tc2_Utilities")).unwrap();
+        assert_eq!(data_type_names(&loaded.library), ["TIMESTRUCT"]);
+    }
+
     #[test]
     fn load_when_tc2_system_then_provides_pi() {
         let registry = LibraryRegistry::bundled();
@@ -433,6 +526,20 @@ mod tests {
             library_declares_pi(&loaded.library),
             "Tc2_System must declare the global constant PI"
         );
+    }
+
+    #[test]
+    fn load_when_tc2_system_then_files_are_those_its_declarations_name() {
+        let registry = LibraryRegistry::bundled();
+        let loaded = registry.load(&LibraryName::from("Tc2_System")).unwrap();
+
+        assert_eq!(loaded.files.len(), 1);
+        assert!(loaded.files[0].to_string().ends_with("Tc2_System.st"));
+        let LibraryElementKind::GlobalVarDeclarations(globals) = &loaded.library.elements[0] else {
+            panic!("Tc2_System must start with its globals");
+        };
+        let name = globals[0].identifier.symbolic_id().unwrap();
+        assert_eq!(name.span.file_id, loaded.files[0]);
     }
 
     #[test]
@@ -539,6 +646,22 @@ mod tests {
         assert!(diagnostics.is_empty());
     }
 
+    #[spec_test_macro::spec_test(REQ_BSD_sources_002)]
+    fn resolve_references_when_tc2_standard_then_activates_with_no_diagnostic() {
+        let registry = LibraryRegistry::bundled();
+        let (activated, diagnostics) = registry.resolve_references(&[reference("Tc2_Standard")]);
+        assert_eq!(activated, [LibraryName::from("Tc2_Standard")]);
+        assert!(diagnostics.is_empty());
+    }
+
+    #[test]
+    fn resolve_references_when_definition_case_differs_then_not_found() {
+        let registry = LibraryRegistry::bundled();
+        let (activated, diagnostics) = registry.resolve_references(&[reference("tc2_standard")]);
+        assert!(activated.is_empty());
+        assert_eq!(diagnostics[0].code, Problem::LibraryNotFound.code());
+    }
+
     #[test]
     fn resolve_references_when_unshipped_then_diagnoses_by_name() {
         let registry = LibraryRegistry::bundled();
@@ -550,11 +673,51 @@ mod tests {
     }
 
     #[test]
+    fn resolve_references_with_siblings_when_sibling_named_then_no_diagnostic() {
+        let registry = LibraryRegistry::bundled();
+        let (activated, diagnostics) = registry
+            .resolve_references_with_siblings(&[reference("BROTLib")], &["BROTLib".to_string()]);
+        assert!(activated.is_empty());
+        assert!(diagnostics.is_empty());
+    }
+
+    #[test]
+    fn resolve_references_with_siblings_when_case_differs_then_diagnoses() {
+        let registry = LibraryRegistry::bundled();
+        let (_, diagnostics) = registry
+            .resolve_references_with_siblings(&[reference("BROTLib")], &["BrotLib".to_string()]);
+        assert_eq!(diagnostics.len(), 1);
+    }
+
+    #[test]
+    fn resolve_references_with_siblings_when_sibling_shadows_bundled_then_not_activated() {
+        let registry = LibraryRegistry::bundled();
+        let (activated, diagnostics) = registry.resolve_references_with_siblings(
+            &[reference("Tc2_System")],
+            &["Tc2_System".to_string()],
+        );
+        assert!(activated.is_empty());
+        assert!(diagnostics.is_empty());
+    }
+
+    #[test]
     fn resolve_references_when_duplicate_then_deduplicated() {
         let registry = LibraryRegistry::bundled();
         let (activated, diagnostics) =
             registry.resolve_references(&[reference("Tc2_System"), reference("Tc2_System")]);
         assert_eq!(activated, [LibraryName::from("Tc2_System")]);
+        assert!(diagnostics.is_empty());
+    }
+
+    #[test]
+    fn resolve_references_with_when_ignored_then_no_diagnostic() {
+        let registry = LibraryRegistry::bundled();
+        let (activated, diagnostics) = registry.resolve_references_with(
+            &[reference("Nonexistent")],
+            &[],
+            &[LibraryName::from("Nonexistent")],
+        );
+        assert!(activated.is_empty());
         assert!(diagnostics.is_empty());
     }
 }

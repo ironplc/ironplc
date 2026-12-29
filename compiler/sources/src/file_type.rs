@@ -2,6 +2,29 @@
 
 use std::path::Path;
 
+/// The manifests that name a TwinCAT project: the two files a user
+/// actually opens.
+///
+/// `.tsproj` is deliberately absent. It is part of the resolution chain --
+/// a `.sln` reaches its `.plcproj` files through one -- but it is not an
+/// entry point, because nobody opens a solution by naming its system
+/// project.
+pub(crate) const TWINCAT_MANIFESTS: &[&str] = &["sln", "plcproj"];
+
+/// How a file of one [`FileType`] may be read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Support {
+    /// Read when named directly, or when found by enumerating a folder.
+    Direct,
+    /// Read only when a project manifest names it, such as a TwinCAT
+    /// `.plcproj`'s `<Compile Include>`; never on its own. Holds the
+    /// extensions of the manifests a user names to read the file: the
+    /// project's entry points.
+    ThroughManifest(&'static [&'static str]),
+    /// Not read at all.
+    Unsupported,
+}
+
 /// Represents the type of source file
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FileType {
@@ -9,7 +32,7 @@ pub enum FileType {
     StructuredText,
     /// XML files (.xml)
     Xml,
-    /// TwinCAT files (.TcPOU, .TcGVL, .TcDUT, .TcIO)
+    /// TwinCAT files (.TcPOU, .TcGVL, .TcDUT, .TcIO, .TcTTO)
     TwinCat,
     /// Unknown file type
     Unknown,
@@ -29,16 +52,22 @@ impl FileType {
             // separate object type from POU/GVL/DUT, stored in its own
             // extension. See specs/design/beckhoff-twincat-dialect.md §1.3.
             Some(ext) if ext.eq_ignore_ascii_case("tcio") => FileType::TwinCat,
+            // .TcTTO holds one task: its cycle time, priority and the
+            // programs it calls. See specs/design/twincat-task-files.md.
+            Some(ext) if ext.eq_ignore_ascii_case("tctto") => FileType::TwinCat,
             _ => FileType::Unknown,
         }
     }
 
-    /// Returns true if this file type is supported
-    pub fn is_supported(&self) -> bool {
-        matches!(
-            self,
-            FileType::StructuredText | FileType::Xml | FileType::TwinCat
-        )
+    /// Returns how a file of this type may be read.
+    pub fn support(&self) -> Support {
+        match self {
+            FileType::StructuredText | FileType::Xml => Support::Direct,
+            // TwinCAT builds a file only because a `.plcproj` names it
+            // (ADR-0071).
+            FileType::TwinCat => Support::ThroughManifest(TWINCAT_MANIFESTS),
+            FileType::Unknown => Support::Unsupported,
+        }
     }
 
     /// Determines the file type based on content inspection.
@@ -63,7 +92,7 @@ impl FileType {
         match self {
             FileType::StructuredText => &["st", "iec"],
             FileType::Xml => &["xml"],
-            FileType::TwinCat => &["TcPOU", "TcGVL", "TcDUT", "TcIO"],
+            FileType::TwinCat => &["TcPOU", "TcGVL", "TcDUT", "TcIO", "TcTTO"],
             FileType::Unknown => &[],
         }
     }
@@ -72,6 +101,7 @@ impl FileType {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use spec_test_macro::spec_test;
     use std::path::PathBuf;
 
     #[test]
@@ -96,6 +126,18 @@ mod tests {
     fn file_type_from_path_unknown() {
         let path = PathBuf::from("test.txt");
         assert_eq!(FileType::from_path(&path), FileType::Unknown);
+    }
+
+    #[spec_test(REQ_TTF_sources_001)]
+    fn file_type_from_path_when_tctto_in_any_case_then_twincat_read_through_manifest() {
+        for name in ["PlcTask.TcTTO", "PlcTask.tctto", "PlcTask.TCTTO"] {
+            let file_type = FileType::from_path(&PathBuf::from(name));
+            assert_eq!(file_type, FileType::TwinCat);
+            assert_eq!(
+                file_type.support(),
+                Support::ThroughManifest(TWINCAT_MANIFESTS)
+            );
+        }
     }
 
     #[test]
@@ -135,11 +177,14 @@ mod tests {
     }
 
     #[test]
-    fn file_type_is_supported() {
-        assert!(FileType::StructuredText.is_supported());
-        assert!(FileType::Xml.is_supported());
-        assert!(FileType::TwinCat.is_supported());
-        assert!(!FileType::Unknown.is_supported());
+    fn support_when_each_file_type_then_how_it_is_read() {
+        assert_eq!(FileType::StructuredText.support(), Support::Direct);
+        assert_eq!(FileType::Xml.support(), Support::Direct);
+        assert_eq!(
+            FileType::TwinCat.support(),
+            Support::ThroughManifest(&["sln", "plcproj"])
+        );
+        assert_eq!(FileType::Unknown.support(), Support::Unsupported);
     }
 
     #[test]
@@ -189,7 +234,7 @@ mod tests {
         assert_eq!(FileType::Xml.extensions(), &["xml"]);
         assert_eq!(
             FileType::TwinCat.extensions(),
-            &["TcPOU", "TcGVL", "TcDUT", "TcIO"]
+            &["TcPOU", "TcGVL", "TcDUT", "TcIO", "TcTTO"]
         );
         let empty: &[&str] = &[];
         assert_eq!(FileType::Unknown.extensions(), empty);

@@ -21,9 +21,16 @@
 # docs?". Views without a `channel` (organic docs navigation) surface as the
 # breakdown's null bucket, so each channel is visible alongside organic traffic.
 #
-# Cardinality note: the LSP/CLI paths also append &file/&line. Those never
-# fragment these tiles because every insight breaks down on a low-cardinality
-# property (channel, version, $pathname, $referring_domain), never the full URL.
+# Links to a P9xxx code raised by the compiler also carry &file and &line: the
+# compiler source location that raised it (never the user's program). MCP links
+# do not, because its explain_diagnostic tool is given a bare code.
+#
+# Cardinality note: &file/&line never fragment the breakdown tiles, because each
+# of those breaks down on a low-cardinality property (channel, version,
+# $pathname, $referring_domain), never the full URL. The "Compiler source
+# locations" tile is the one that reads them. It takes them from $current_url
+# rather than from registered event properties, so it covers visits recorded
+# before the tile existed.
 #
 # NOTE: query_json is opaque to Terraform — it is a string as far as the
 # provider is concerned. A wrong field value is NOT rejected by the API: PostHog
@@ -213,6 +220,53 @@ resource "posthog_insight" "problem_code_referrers" {
       dateRange       = { date_from = local.ph_date_from }
       breakdownFilter = { breakdowns = [{ property = "$referring_domain", type = "event" }] }
       trendsFilter    = { display = "ActionsTable" }
+    }
+  })
+}
+
+# ---------------------------------------------------------------------------
+# Where in the compiler
+# ---------------------------------------------------------------------------
+
+resource "posthog_insight" "problem_code_source_locations" {
+  name          = "Compiler source locations"
+  description   = "Compiler source line behind each problem-code visit, linked at the version that raised it. Only links from the CLI, editor and playground for codes that mark a compiler gap (P9xxx) carry a location; organic and MCP visits are not listed."
+  dashboard_ids = [posthog_dashboard.problem_code_reach.id]
+  tags          = local.ph_problem_tags
+
+  query_json = jsonencode({
+    kind = "DataVisualizationNode"
+    source = {
+      kind = "HogQLQuery"
+      # {filters} applies the dateRange below, or the dashboard's own.
+      query   = <<-SQL
+        SELECT
+          code,
+          concat('https://github.com/ironplc/ironplc/blob/v', version, '/compiler/', file, '#L', line) AS source,
+          channel,
+          count() AS views,
+          count(DISTINCT person_id) AS visitors,
+          max(timestamp) AS last_seen
+        FROM (
+          SELECT
+            extract(properties.$pathname, '[A-Z][0-9]+') AS code,
+            decodeURLComponent(extractURLParameter(properties.$current_url, 'version')) AS version,
+            replaceAll(decodeURLComponent(extractURLParameter(properties.$current_url, 'file')), '\\', '/') AS file,
+            extractURLParameter(properties.$current_url, 'line') AS line,
+            properties.channel AS channel,
+            person_id,
+            timestamp
+          FROM events
+          WHERE event = '$pageview'
+            AND properties.$pathname ILIKE '%/problems/%'
+            AND {filters}
+        )
+        WHERE file != ''
+        GROUP BY code, source, channel
+        ORDER BY views DESC
+        LIMIT 100
+      SQL
+      filters = { dateRange = { date_from = local.ph_date_from } }
     }
   })
 }

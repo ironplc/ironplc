@@ -149,6 +149,29 @@ fn lower_statement_when_dereference_then_deref() {
     );
 }
 
+/// REQ-LOW-lowering-202: what a reference a reference refers to refers to
+/// is a `Deref` of the `Deref`, read and written, through the dereferenced
+/// expression `pp^^` and the dereferenced variable of `pp^^ := v`.
+#[test]
+fn lower_statement_when_dereference_of_dereference_then_deref_of_deref() {
+    let outcome = lower(
+        "PROGRAM main VAR x : DINT; p : REF_TO DINT; pp : REF_TO REF_TO DINT; END_VAR
+            pp^^ := pp^^ + 1;
+            x := (pp^)^;
+            pp^ := p;
+         END_PROGRAM",
+        "main",
+    );
+    assert_eq!(
+        outcome.statements,
+        [
+            "assign v0^.f2^^ (add i32s (read i32s v0^.f2^^) (const i32s 1))",
+            "assign v0^.f0 (read i32s v0^.f2^^)",
+            "assign v0^.f2^ (read ref v0^.f1)",
+        ]
+    );
+}
+
 /// What `REF(x)` refers to is `x` itself, read as `x` is, as is what a
 /// `VAR_IN_OUT`'s `REF` refers to.
 #[test]
@@ -245,7 +268,7 @@ fn lower_statement_when_bits_of_element_through_reference_written_then_assign_bi
 }
 
 /// Bits of the whole of what a reference refers to, `p^.3`, are not lowered
-/// while codegen's AST route does not address them.
+/// yet.
 #[test]
 fn lower_statement_when_bits_written_through_reference_then_unsupported() {
     let outcome = lower(
@@ -355,5 +378,27 @@ fn lower_statement_when_fields_and_arrays_of_arrays_then_projections_compose() {
             "assign-str v0^.f1[(const i32s 1)][(const i32s 1)].f1 (literal string[2] \"ab\")",
             "assign v0^.f2[(const i32s 2)].f0[(const i32s 3)] (const i32s 3)",
         ]
+    );
+}
+
+/// REQ-LOW-lowering-233: `THIS` is a reference to the instance the body runs
+/// on, in the block's body and in a method.
+#[test]
+fn lower_statement_when_this_is_value_then_ref_to_instance() {
+    let source = "
+        FUNCTION_BLOCK FB_Suite
+        VAR same : BOOL; suite : REF_TO FB_Suite; END_VAR
+        METHOD Register
+          suite := THIS;
+        END_METHOD
+        same := suite = THIS;
+        END_FUNCTION_BLOCK";
+    assert_eq!(
+        lower(source, "FB_Suite.Register").statements,
+        ["assign v0^.f1 (ref_to v0^)"]
+    );
+    assert_eq!(
+        lower(source, "FB_Suite").statements,
+        ["assign v0^.f0 (eq (read ref v0^.f1) (ref_to v0^))"]
     );
 }

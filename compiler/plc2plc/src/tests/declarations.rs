@@ -176,6 +176,23 @@ fn write_to_string_when_simple_type_declaration_with_initializer_then_keeps_colo
 }
 
 #[test]
+fn write_to_string_when_structure_type_initializes_base_then_keeps_both_names() {
+    // The renderer wrote `S2 := (f := 3)`, dropping the base type `S`.
+    let source = "TYPE
+   S : STRUCT
+      f : INT;
+   END_STRUCT;
+   S2 : S := (f := 3);
+END_TYPE
+";
+    let rendered = assert_round_trips(source, &CompilerOptions::default());
+    assert!(
+        rendered.contains("S2 : S := ( f := 3 )"),
+        "rendered:\n{rendered}"
+    );
+}
+
+#[test]
 fn write_to_string_when_struct_field_subrange_has_initial_value_then_renders_value() {
     let source = "
 TYPE

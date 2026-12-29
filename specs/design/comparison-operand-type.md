@@ -45,6 +45,20 @@ pair still agree.
 
 **REQ-CMP-analyzer-014** The operand type of a comparison of an untyped real literal and an integer that widens losslessly to `REAL` is `REAL`, the type the literal defaults to (ADR-0028): `INT` and `1.5` compare as `REAL`, and `DINT` and `1.5` have no operand type, as `DINT` and `REAL` have none.
 
+An extensible comparison, `GT(a, b, c)`, compares each input with the next
+(see [Keyword Function Forms](keyword-function-forms.md)). Every input
+compares at one type, the type all of them compute at by
+`common_operand_of`, as `MAX(a, b, c)` computes at it. The analyzer exposes
+it as `comparison_operand_type_of`, which for two inputs is
+`comparison_operand_type`. One type, rather than a type for each adjacent
+pair, is what an input's one `ImplicitConversion` can record (ADR-0056), and
+it is what IEC 61131-3's "every input of the same type" becomes under the
+implicit conversions. It also accepts inputs no adjacent pair has a type
+for: `LT(d, u, l)` on a `DINT`, a `UDINT` and an `LINT` compares all three
+at `LINT`.
+
+**REQ-CMP-analyzer-015** The operand type of an extensible comparison of three or more inputs is the type every input computes at, as for `MAX` of them: `INT`, `LINT` and `DINT` compare as `LINT`; `DINT`, `UDINT` and `LINT` as `LINT`; `INT`, `1.5` and `INT` as `REAL`; and `DINT`, `DINT` and `UDINT` have no operand type.
+
 ## Operand check
 
 IEC 61131-3 declares the comparison functions over `ANY_ELEMENTARY` with
@@ -58,7 +72,7 @@ and a comparison accept the same operand pairs.
 Dialect leniency comes through the relation, not through the rule: the flags
 that make a pair acceptable to an assignment or an arithmetic operator
 (`--allow-cross-family-widening`, `--allow-cross-family-conversion`,
-`--allow-int-literal-to-bit-string`, on in the CODESYS and TwinCAT dialects)
+`--allow-untyped-int-to-bit-string`, on in the CODESYS and TwinCAT dialects)
 make it acceptable to a comparison. CODESYS goes further and accepts a
 `DINT` and a `REAL`, or a `DINT` and a `UDINT`, with an implicit conversion
 (and a warning); no dialect of this project does that for an arithmetic
@@ -79,13 +93,15 @@ check (P4034).
 
 **REQ-CMP-analyzer-009** The analyzer accepts a comparison of two types one of which widens to the other: `DINT < LINT`, `INT > REAL`, `BYTE <> LWORD`, `DATE_AND_TIME < LDATE_AND_TIME`.
 
-**REQ-CMP-analyzer-010** The analyzer accepts a comparison of an untyped literal with an operand whose category holds it, the literal taking the operand's type: `UDINT > 3`, `REAL < 1`, `LREAL >= 1.5`.
+**REQ-CMP-analyzer-010** The analyzer accepts a comparison of an untyped literal with an operand whose category holds it, the literal taking the operand's type: `UDINT > 3`, `REAL < 1`, `LREAL >= 1.5`, and `WORD <> 16#0055`, since an unsigned integer literal is also a bit-string literal (ADR-0067).
 
-**REQ-CMP-analyzer-011** The analyzer reports P4049 for a comparison of an untyped literal with an operand whose category does not hold it and that does not widen to the literal's default type (REQ-CMP-analyzer-014), as for an assignment: `DINT < 1.5`, `TIME > 0`, and `WORD <> 0` unless `--allow-int-literal-to-bit-string`.
+**REQ-CMP-analyzer-011** The analyzer reports P4049 for a comparison of an untyped literal with an operand whose category does not hold it and that does not widen to the literal's default type (REQ-CMP-analyzer-014), as for an assignment: `DINT < 1.5`, `TIME > 0`, and `WORD <> -1`, whose negation is an integer and not a bit string (ADR-0067).
 
-**REQ-CMP-analyzer-012** A flag that makes one type acceptable as another (`--allow-cross-family-widening`, `--allow-cross-family-conversion`, `--allow-int-literal-to-bit-string`) makes a comparison of the two acceptable: `UDINT = DWORD`, `BYTE < INT` and `WORD <> 0` are accepted in the CODESYS dialect and reported in the default one.
+**REQ-CMP-analyzer-012** A flag that makes one type acceptable as another (`--allow-cross-family-widening`, `--allow-cross-family-conversion`, `--allow-untyped-int-to-bit-string`) makes a comparison of the two acceptable: `UDINT = DWORD`, `BYTE < INT` and `WORD <> TRUNC(r)` are accepted in the CODESYS dialect and reported in the default one.
 
 **REQ-CMP-analyzer-013** The analyzer reports P4049, in every dialect, for a comparison of a `BOOL` with a bit string or an integer and of a number with a string: `w = b` on a `WORD` and a `BOOL`, `b = 1`, `k = s` on a `DINT` and a `STRING`, and `k = 'abc'`.
+
+**REQ-CMP-analyzer-016** The analyzer reports P4049 for a call to `GT`, `GE`, `EQ`, `LE` or `LT` on three or more inputs that have no operand type (REQ-CMP-analyzer-015), naming the function and the type of each input by its parameter: `GT(d, i, u)` on a `DINT`, an `INT` and a `UDINT` names `IN1=DINT`, `IN2=INT` and `IN3=UDINT`. It accepts three or more inputs that have one, and three or more strings.
 
 ## Codegen
 
@@ -119,12 +135,14 @@ integers on the stack rather than through the string comparison.
 
 **REQ-CMP-codegen-005** A call to `EQ`, `NE`, `LT`, `LE`, `GT` or `GE` compiles as the operator expression on its two inputs, whatever the type it is assigned to: `GT(l1, l2)` on two `LINT` operands computes at `LINT`, and `EQ(s, s)` on a `STRING` compares the strings.
 
+**REQ-CMP-codegen-006** Every input of an extensible comparison is converted to its operand type, so `LT(d, u, l)` on a `DINT` 1, a `UDINT` 4000000000 and an `LINT` 8589934593 is TRUE, where compared at `DINT` the `UDINT` would be negative.
+
 ## Out of scope
 
 - Converting a pair with no operand type to a type that holds both (`LREAL`
   for `DINT` and `REAL`, `LINT` for `DINT` and `UDINT`), as CODESYS does.
-- The ordered comparison functions are binary; the extensible monotonic form
-  `GT(a, b, c)` is not implemented (see
-  [Keyword Function Forms](keyword-function-forms.md)).
-- A string comparison takes its own path, `compile_string_compare`, and is
-  unchanged but for being reachable from the function form.
+- A string comparison takes its own path and is unchanged but for being
+  reachable from the function form: lowering compares the order the
+  `CompareString` or `CompareWString` intrinsic gives the two strings with
+  zero (`string_compare` in `lowering/src/string.rs`), for the operator and
+  the function form alike.

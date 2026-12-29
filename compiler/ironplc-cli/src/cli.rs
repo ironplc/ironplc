@@ -26,7 +26,8 @@ use std::{
 };
 
 use ironplc_parser::options::CompilerOptions;
-use ironplc_sources::discovery::DiscoveredProject;
+use ironplc_sources::discovery::{DiscoveredProject, NamedProject};
+use ironplc_sources::libraries::LibraryReference;
 use ironplc_sources::LibraryName;
 
 use ironplc_project::tokenizer;
@@ -37,9 +38,11 @@ pub fn check(
     paths: &[PathBuf],
     compiler_options: CompilerOptions,
     libraries: &[LibraryName],
+    ignored_libraries: &[LibraryName],
     suppress_output: bool,
 ) -> Result<(), String> {
-    let (mut project, mut diagnostics) = create_project(paths, compiler_options, libraries);
+    let (mut project, mut diagnostics) =
+        create_project(paths, compiler_options, libraries, ignored_libraries);
 
     // Analyze the set
     diagnostics.extend(project.semantic());
@@ -53,7 +56,7 @@ pub fn echo(
     suppress_output: bool,
 ) -> Result<(), String> {
     // Echo renders parsed source; it runs no analysis, so no library activation.
-    let (mut project, mut diagnostics) = create_project(paths, compiler_options, &[]);
+    let (mut project, mut diagnostics) = create_project(paths, compiler_options, &[], &[]);
 
     // Collect the results and output after because getting the results may change
     // the project itself
@@ -89,7 +92,7 @@ pub fn echo_types(
     libraries: &[LibraryName],
     suppress_output: bool,
 ) -> Result<(), String> {
-    let (mut project, mut diagnostics) = create_project(paths, compiler_options, libraries);
+    let (mut project, mut diagnostics) = create_project(paths, compiler_options, libraries, &[]);
     diagnostics.extend(project.semantic());
 
     if let (Some(context), Some(library)) = (project.semantic_context(), project.analyzed_library())
@@ -123,6 +126,7 @@ fn declared_in(element: &LibraryElementKind) -> Option<FileId> {
         LibraryElementKind::ProgramDeclaration(decl) => decl.name.span(),
         LibraryElementKind::ConfigurationDeclaration(decl) => decl.name.span(),
         LibraryElementKind::GlobalVarDeclarations(decls) => decls.first()?.span(),
+        LibraryElementKind::GlobalVariableList(list) => list.name.span(),
         LibraryElementKind::InterfaceDeclaration(decl) => decl.name.span(),
     };
     Some(span.file_id)
@@ -134,7 +138,7 @@ pub fn tokenize(
     suppress_output: bool,
 ) -> Result<(), String> {
     // Tokenize only lexes each source; library activation is irrelevant here.
-    let (project, mut diagnostics) = create_project(paths, compiler_options, &[]);
+    let (project, mut diagnostics) = create_project(paths, compiler_options, &[], &[]);
 
     for src in project.sources() {
         diagnostics.extend(tokenizer::tokenize_source(src));
@@ -147,24 +151,75 @@ pub fn tokenize(
 ///
 /// Parses the source files, runs full analysis (type resolution + semantic
 /// checks), and generates bytecode.
+/// What `compile` writes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, clap::ValueEnum)]
+pub enum OutputFormat {
+    /// A bytecode container (`.iplc`) that the IronPLC VM runs.
+    #[default]
+    Iplc,
+    /// A WebAssembly controller module (`.wasm`) and its manifest (`.json`)
+    /// for the Open Industry Project simulator. Experimental, as OIP's
+    /// controller module interface is.
+    Oip,
+}
+
+/// What `compile` writes, and the options of that output.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct OutputOptions {
+    pub format: OutputFormat,
+    /// `--oip-fuel-per-scan`: with OIP output, the fuel each scan gets
+    /// (REQ-OIP-cli-004).
+    pub oip_fuel_per_scan: Option<u64>,
+}
+
+/// The files `compile` writes for `output` in `format`: the path itself for
+/// a container, and the module and the manifest beside it, named by its
+/// stem, for OIP output (REQ-OIP-cli-001).
+fn output_files(output: &Path, format: OutputFormat) -> Vec<PathBuf> {
+    match format {
+        OutputFormat::Iplc => vec![output.to_path_buf()],
+        OutputFormat::Oip => vec![output.with_extension("wasm"), output.with_extension("json")],
+    }
+}
+
 pub fn compile(
     paths: &[PathBuf],
     output: &Path,
+    output_options: OutputOptions,
     compiler_options: CompilerOptions,
     libraries: &[LibraryName],
+    ignored_libraries: &[LibraryName],
     suppress_output: bool,
 ) -> Result<(), String> {
-    let (mut project, mut diagnostics) = create_project(paths, compiler_options, libraries);
+    let (mut project, mut diagnostics) =
+        create_project(paths, compiler_options, libraries, ignored_libraries);
+    let OutputOptions {
+        format,
+        oip_fuel_per_scan,
+    } = output_options;
+    let files = output_files(output, format);
+    // The budget is part of OIP output only (REQ-OIP-cli-004).
+    if oip_fuel_per_scan.is_some() && format != OutputFormat::Oip {
+        return Err(String::from(
+            "--oip-fuel-per-scan applies only with --output-format oip",
+        ));
+    }
+    let mut oip_options = ironplc_oip::OipOptions::default();
+    if let Some(fuel) = oip_fuel_per_scan {
+        oip_options.fuel_per_scan = fuel;
+    }
 
-    // Refuse to write the container over a loaded source file. `File::create`
+    // Refuse to write an output over a loaded source file. `File::create`
     // truncates immediately, so this must be diagnosed before codegen runs:
     // a non-empty diagnostic set below means no output is ever opened.
-    if output_conflicts_with_source(&project, output) {
-        diagnostics.extend(diagnostic(
-            Problem::OutputPathConflictsWithInput,
-            output,
-            String::from("Choose an output path that is not an input source file"),
-        ));
+    for file in &files {
+        if output_conflicts_with_source(&project, file) {
+            diagnostics.extend(diagnostic(
+                Problem::OutputPathConflictsWithInput,
+                file,
+                String::from("Choose an output path that is not an input source file"),
+            ));
+        }
     }
 
     // Build a SourceLookup that hands codegen the exact bytes the parser saw
@@ -177,15 +232,45 @@ pub fn compile(
     // Handing it the diagnostics collected so far is what makes a
     // discovery-time problem suppress the container while still letting
     // analysis run against the files that did resolve.
-    let output_result = ironplc_project::compile(&mut project, &source_lookup, diagnostics);
+    let mut output_result = ironplc_project::compile(&mut project, &source_lookup, diagnostics);
 
     if let Some(container) = output_result.container {
-        // Write the container to the output file
-        let mut out_file = std::fs::File::create(output)
-            .map_err(|e| format!("Failed to create output file: {e}"))?;
-        container
-            .write_to(&mut out_file)
-            .map_err(|e| format!("Failed to write output file: {e}"))?;
+        match format {
+            OutputFormat::Iplc => {
+                let mut out_file = std::fs::File::create(output)
+                    .map_err(|e| format!("Failed to create output file: {e}"))?;
+                container
+                    .write_to(&mut out_file)
+                    .map_err(|e| format!("Failed to write output file: {e}"))?;
+            }
+            OutputFormat::Oip => {
+                let written = project
+                    .lowered_program()
+                    .ok_or_else(|| String::from("the compiled program was not kept"))
+                    .and_then(|program| {
+                        ironplc_oip::write(
+                            program,
+                            &container,
+                            env!("CARGO_PKG_VERSION"),
+                            &oip_options,
+                        )
+                        .map_err(|e| e.to_string())
+                    });
+                match written {
+                    Ok(oip) => {
+                        std::fs::write(&files[0], &oip.wasm)
+                            .map_err(|e| format!("Failed to write output file: {e}"))?;
+                        std::fs::write(&files[1], &oip.manifest)
+                            .map_err(|e| format!("Failed to write output file: {e}"))?;
+                    }
+                    Err(reason) => output_result.diagnostics.extend(diagnostic(
+                        Problem::OipOutputNotPossible,
+                        output,
+                        reason,
+                    )),
+                }
+            }
+        }
     }
 
     finish(
@@ -260,6 +345,7 @@ fn create_project(
     paths: &[PathBuf],
     compiler_options: CompilerOptions,
     libraries: &[LibraryName],
+    ignored_libraries: &[LibraryName],
 ) -> (FileBackedProject, Vec<Diagnostic>) {
     trace!("Reading paths {paths:?}");
     let mut files: Vec<PathBuf> = vec![];
@@ -268,17 +354,35 @@ fn create_project(
     // precedence in ordering; discovered libraries are appended, deduplicated.
     let mut activated_libraries: Vec<LibraryName> = libraries.to_vec();
     let mut diagnostics: Vec<Diagnostic> = vec![];
+    // References are resolved once every path is known, because a project
+    // named on the command line satisfies another's reference to it
+    // (`REQ-CL-sources-009`).
+    let mut references: Vec<LibraryReference> = vec![];
+    let mut projects: Vec<NamedProject> = vec![];
 
     for path in paths {
-        let (mut resolved, discovered_libraries, path_diagnostics) = enumerate_files(path);
-        files.append(&mut resolved);
-        for library in discovered_libraries {
-            if !activated_libraries.contains(&library) {
-                activated_libraries.push(library);
-            }
-        }
-        diagnostics.extend(path_diagnostics);
+        let mut found = enumerate_files(path);
+        files.append(&mut found.files);
+        references.append(&mut found.references);
+        projects.append(&mut found.projects);
+        diagnostics.extend(found.diagnostics);
     }
+    let project_names: Vec<String> = projects.iter().map(|p| p.name.clone()).collect();
+
+    // A reference the caller named with `--ignore-library` activates nothing
+    // and reports nothing (`REQ-CL-sources-010`); `--library` is not affected.
+    let (discovered_libraries, library_diagnostics) =
+        ironplc_sources::libraries::LibraryRegistry::bundled().resolve_references_with(
+            &references,
+            &project_names,
+            ignored_libraries,
+        );
+    for library in discovered_libraries {
+        if !activated_libraries.contains(&library) {
+            activated_libraries.push(library);
+        }
+    }
+    diagnostics.extend(library_diagnostics);
 
     // Create the project
     let mut project = FileBackedProject::with_options(compiler_options);
@@ -288,6 +392,12 @@ fn create_project(
         if let Err(err) = project.push(FileId::from_path(&file_path)) {
             diagnostics.push(err);
         }
+    }
+    for named in &projects {
+        for file_path in &named.files {
+            project.set_file_project(FileId::from_path(file_path), &named.name);
+        }
+        project.set_project_manifest(&named.name, FileId::from_path(&named.manifest));
     }
 
     (project, diagnostics)
@@ -307,20 +417,16 @@ fn create_project(
 /// files DID resolve, rather than aborting enumeration entirely -- but
 /// they are still genuine errors: the caller must still fail the overall
 /// command if this returns any diagnostics.
-fn enumerate_files(path: &PathBuf) -> (Vec<PathBuf>, Vec<LibraryName>, Vec<Diagnostic>) {
+fn enumerate_files(path: &PathBuf) -> Enumerated {
     // Get the canonical path so that error messages are unambiguous
     let path = match canonicalize(path) {
         Ok(path) => path,
         Err(e) => {
-            return (
-                vec![],
-                vec![],
-                diagnostic(
-                    Problem::CannotCanonicalizePath,
-                    path,
-                    format!("{}, {}", path.display(), e),
-                ),
-            );
+            return Enumerated::failed(diagnostic(
+                Problem::CannotCanonicalizePath,
+                path,
+                format!("{}, {}", path.display(), e),
+            ));
         }
     };
 
@@ -328,43 +434,59 @@ fn enumerate_files(path: &PathBuf) -> (Vec<PathBuf>, Vec<LibraryName>, Vec<Diagn
     let metadata = match metadata(&path) {
         Ok(metadata) => metadata,
         Err(e) => {
-            return (
-                vec![],
-                vec![],
-                diagnostic(Problem::CannotReadMetadata, &path, e.to_string()),
-            );
+            return Enumerated::failed(diagnostic(
+                Problem::CannotReadMetadata,
+                &path,
+                e.to_string(),
+            ));
         }
     };
     if metadata.is_symlink() {
-        return (
-            vec![],
-            vec![],
-            diagnostic(Problem::SymlinkUnsupported, &path, String::from("")),
-        );
+        return Enumerated::failed(diagnostic(
+            Problem::SymlinkUnsupported,
+            &path,
+            String::from(""),
+        ));
     }
 
     enumerate_project(ironplc_sources::discovery::discover(&path))
 }
 
-/// Flattens a discovered project into the files, libraries, and problems
-/// [`enumerate_files`] reports.
-///
-/// Auto-activates the libraries a discovered project file references,
-/// alongside any files it declares. Referenced but unshipped libraries
-/// contribute a diagnostic naming them.
-fn enumerate_project(
-    discovered: Result<DiscoveredProject, Diagnostic>,
-) -> (Vec<PathBuf>, Vec<LibraryName>, Vec<Diagnostic>) {
-    match discovered {
-        Ok(project) => {
-            let (libraries, library_diagnostics) =
-                ironplc_sources::libraries::LibraryRegistry::bundled()
-                    .resolve_references(&project.library_references);
-            let mut diagnostics = project.errors;
-            diagnostics.extend(library_diagnostics);
-            (project.files, libraries, diagnostics)
+/// What enumerating one path found.
+struct Enumerated {
+    files: Vec<PathBuf>,
+    /// The library references the path's project declares, unresolved.
+    references: Vec<LibraryReference>,
+    /// The projects the path holds, each with the files it brought.
+    projects: Vec<NamedProject>,
+    diagnostics: Vec<Diagnostic>,
+}
+
+impl Enumerated {
+    fn failed(diagnostics: Vec<Diagnostic>) -> Self {
+        Enumerated {
+            files: vec![],
+            references: vec![],
+            projects: vec![],
+            diagnostics,
         }
-        Err(e) => (vec![], vec![], vec![e]),
+    }
+}
+
+/// Flattens a discovered project into the files, library references, and
+/// problems [`enumerate_files`] reports.
+///
+/// Resolving the references is left to the caller, which knows every project
+/// being loaded together.
+fn enumerate_project(discovered: Result<DiscoveredProject, Diagnostic>) -> Enumerated {
+    match discovered {
+        Ok(project) => Enumerated {
+            files: project.files,
+            references: project.library_references,
+            projects: project.projects,
+            diagnostics: project.errors,
+        },
+        Err(e) => Enumerated::failed(vec![e]),
     }
 }
 
@@ -507,303 +629,10 @@ fn diagnostic(problem: Problem, path: &Path, message: String) -> Vec<Diagnostic>
 }
 
 #[cfg(test)]
-mod tests {
-    use ironplc_test::shared_resource_path;
+mod xml_member_tests;
 
-    use ironplc_parser::options::CompilerOptions;
+#[cfg(test)]
+mod oip_output_tests;
 
-    use crate::{cli::check, cli::compile, cli::tokenize, test_helpers::resource_path};
-
-    // The plain valid/syntax-error/semantic-error outcomes of check, echo,
-    // tokenize, and compile against the shared fixtures are asserted by the
-    // subprocess suite in tests/cli.rs, which pins the exit-code and
-    // stdout/stderr contract as well. The tests here cover what that suite
-    // cannot reach: directory input, the diagnostic-accumulation contract
-    // (the `problem_count` cases below), XML tokenize, container round-trip,
-    // and help-URL formatting.
-
-    /// Extracts the problem count from a command's failure message
-    /// (`"<Command> failed with N problem(s)"`). The count is the observable
-    /// that proves how many stages contributed diagnostics: a
-    /// discovery-only failure reports 1, while discovery + a real
-    /// analysis finding reports 2 or more.
-    fn problem_count(err: &str) -> usize {
-        err.rsplit_once(" failed with ")
-            .and_then(|(_, rest)| rest.strip_suffix(" problem(s)"))
-            .and_then(|n| n.parse().ok())
-            .unwrap_or_else(|| panic!("not a command failure message: {err}"))
-    }
-
-    #[test]
-    fn problem_help_url_when_diagnostic_then_url_tagged_for_cli() {
-        use ironplc_dsl::core::SourceSpan;
-        use ironplc_dsl::diagnostic::{Diagnostic, Label};
-        use ironplc_problems::Problem;
-
-        let diag = Diagnostic::problem(
-            Problem::SyntaxError,
-            Label::span(SourceSpan::default(), "some error".to_string()),
-        )
-        .with_source("compiler/analyzer/src/rule_example.rs", 42);
-
-        let url = super::problem_help_url(&diag);
-        assert!(url.contains("/reference/compiler/problems/"));
-        assert!(url.contains("?version="));
-        assert!(url.contains("&channel=cli"));
-        assert!(url.contains("&file=compiler/analyzer/src/rule_example.rs"));
-        assert!(url.contains("&line=42"));
-    }
-
-    #[test]
-    fn check_first_steps_dir_when_valid_syntax_then_ok() {
-        let paths = vec![resource_path("set")];
-        let result = check(&paths, CompilerOptions::default(), &[], true);
-        assert!(result.is_ok())
-    }
-
-    #[test]
-    fn check_when_plcproj_references_missing_file_then_error() {
-        // Maintainer feedback on the PR that introduced discovery
-        // continuing past one bad `.plcproj` entry: the missing
-        // reference itself must still fail the overall command, even
-        // though discovery no longer aborts because of it.
-        let dir = tempfile::TempDir::new().unwrap();
-        std::fs::write(
-            dir.path().join("project.plcproj"),
-            r#"<Project>
-  <ItemGroup>
-    <Compile Include="MISSING.TcPOU" />
-  </ItemGroup>
-</Project>"#,
-        )
-        .unwrap();
-
-        let paths = vec![dir.path().to_path_buf()];
-        let result = check(&paths, CompilerOptions::default(), &[], true);
-        assert!(result.is_err())
-    }
-
-    #[test]
-    fn check_when_plcproj_named_as_file_argument_then_loads_its_sources() {
-        // A manifest given by name resolves as a project rather than
-        // being read as source text -- this is how a user says which
-        // project they mean when a directory holds more than one.
-        let dir = tempfile::TempDir::new().unwrap();
-        std::fs::write(
-            dir.path().join("A.st"),
-            "PROGRAM A\nVAR\n    x : INT;\nEND_VAR\n    x := UNDECLARED_VAR;\nEND_PROGRAM",
-        )
-        .unwrap();
-        std::fs::write(
-            dir.path().join("project.plcproj"),
-            r#"<Project>
-  <ItemGroup>
-    <Compile Include="A.st" />
-  </ItemGroup>
-</Project>"#,
-        )
-        .unwrap();
-
-        let paths = vec![dir.path().join("project.plcproj")];
-        let err = check(&paths, CompilerOptions::default(), &[], true).unwrap_err();
-
-        // Exactly the semantic error in A.st: the .plcproj resolved to
-        // its sources instead of being parsed as Structured Text, which
-        // would have produced a syntax error against the XML itself.
-        assert_eq!(problem_count(&err), 1, "{err}");
-    }
-
-    #[test]
-    fn check_when_ambiguous_plcproj_directory_then_naming_one_resolves_it() {
-        // Two .plcproj in one folder name no single project, so the
-        // folder is enumerated as loose sources -- MISSING.TcPOU is never
-        // looked for, because no project file was followed. Naming one
-        // resolves that project, and its missing entry then fails.
-        let dir = tempfile::TempDir::new().unwrap();
-        std::fs::write(dir.path().join("A.st"), "PROGRAM A\nEND_PROGRAM").unwrap();
-        for name in ["AAA.plcproj", "ZZZ.plcproj"] {
-            std::fs::write(
-                dir.path().join(name),
-                r#"<Project>
-  <ItemGroup>
-    <Compile Include="A.st" />
-    <Compile Include="MISSING.TcPOU" />
-  </ItemGroup>
-</Project>"#,
-            )
-            .unwrap();
-        }
-
-        assert!(check(
-            &[dir.path().to_path_buf()],
-            CompilerOptions::default(),
-            &[],
-            true
-        )
-        .is_ok());
-
-        let named = vec![dir.path().join("ZZZ.plcproj")];
-        let err = check(&named, CompilerOptions::default(), &[], true).unwrap_err();
-        assert_eq!(problem_count(&err), 1, "{err}");
-    }
-
-    #[test]
-    fn check_when_plcproj_has_valid_and_missing_entries_then_semantic_error_still_surfaces() {
-        // The valid entry must still be loaded and checked -- not just
-        // that the overall command fails (which a discovery-time-only
-        // failure would also produce), but specifically that
-        // project.semantic() actually ran against it. A.st here has a
-        // real semantic error (an undeclared variable): if analysis
-        // never ran, the failure message would report only the single
-        // discovery problem -- a count of 2 or more is what
-        // distinguishes "aborted before checking" from "checked, and
-        // found a real bug".
-        let dir = tempfile::TempDir::new().unwrap();
-        std::fs::write(
-            dir.path().join("A.st"),
-            "PROGRAM A\nVAR\n    x : INT;\nEND_VAR\n    x := UNDECLARED_VAR;\nEND_PROGRAM",
-        )
-        .unwrap();
-        std::fs::write(
-            dir.path().join("project.plcproj"),
-            r#"<Project>
-  <ItemGroup>
-    <Compile Include="A.st" />
-    <Compile Include="MISSING.TcPOU" />
-  </ItemGroup>
-</Project>"#,
-        )
-        .unwrap();
-
-        let paths = vec![dir.path().to_path_buf()];
-        let result = check(&paths, CompilerOptions::default(), &[], true);
-        let err = result.unwrap_err();
-        assert!(
-            problem_count(&err) >= 2,
-            "expected the discovery problem AND a semantic problem, got: {err}"
-        );
-    }
-
-    #[test]
-    fn check_when_plcproj_references_unbundled_library_then_still_runs_analysis() {
-        // A project referencing a library IronPLC doesn't bundle (P6011)
-        // must not prevent analysis of the project's own files -- same
-        // reasoning as the missing-.plcproj-entry case above, for the
-        // other kind of discovery-time diagnostic.
-        let dir = tempfile::TempDir::new().unwrap();
-        std::fs::write(
-            dir.path().join("A.st"),
-            "PROGRAM A\nVAR\n    x : INT;\nEND_VAR\n    x := UNDECLARED_VAR;\nEND_PROGRAM",
-        )
-        .unwrap();
-        std::fs::write(
-            dir.path().join("project.plcproj"),
-            r#"<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
-  <ItemGroup>
-    <Compile Include="A.st" />
-    <PlaceholderReference Include="NotBundled" />
-  </ItemGroup>
-</Project>"#,
-        )
-        .unwrap();
-
-        let paths = vec![dir.path().to_path_buf()];
-        let result = check(&paths, CompilerOptions::default(), &[], true);
-        let err = result.unwrap_err();
-        assert!(
-            problem_count(&err) >= 2,
-            "expected the P6011 discovery problem AND a semantic problem, got: {err}"
-        );
-    }
-
-    #[test]
-    fn tokenize_xml_when_valid_syntax_then_ok() {
-        let paths = vec![resource_path("simple.xml")];
-        let result = tokenize(&paths, CompilerOptions::default(), true);
-        assert!(result.is_ok())
-    }
-
-    #[test]
-    fn compile_when_plcproj_references_unbundled_library_then_error_and_no_container() {
-        // Codegen runs only on a project with no problems at all. A
-        // discovery-time diagnostic (P6011, unbundled library) fails the
-        // command AND suppresses the container: a failing command must
-        // not leave behind a deployable artifact, even when the program
-        // never calls anything from the unbundled library. (If P6011
-        // should ever stop blocking compilation, the fix is diagnostic
-        // severities -- make it a warning -- not a codegen exception.)
-        let dir = tempfile::TempDir::new().unwrap();
-        std::fs::write(
-            dir.path().join("A.st"),
-            "PROGRAM A\nVAR\n    x : INT;\nEND_VAR\n    x := 1;\nEND_PROGRAM",
-        )
-        .unwrap();
-        std::fs::write(
-            dir.path().join("project.plcproj"),
-            r#"<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
-  <ItemGroup>
-    <Compile Include="A.st" />
-    <PlaceholderReference Include="NotBundled" />
-  </ItemGroup>
-</Project>"#,
-        )
-        .unwrap();
-
-        let paths = vec![dir.path().to_path_buf()];
-        let output = tempfile::NamedTempFile::new().unwrap();
-        let result = compile(&paths, output.path(), CompilerOptions::default(), &[], true);
-
-        assert!(result.is_err());
-        assert_eq!(output.path().metadata().unwrap().len(), 0);
-    }
-
-    #[test]
-    fn compile_when_output_is_valid_container_then_roundtrips() {
-        let paths = vec![shared_resource_path("steel_thread.st")];
-        let output = tempfile::NamedTempFile::new().unwrap();
-        compile(&paths, output.path(), CompilerOptions::default(), &[], true).unwrap();
-
-        // Verify the output is a valid container by reading it back
-        let mut file = std::fs::File::open(output.path()).unwrap();
-        let container = ironplc_container::Container::read_from(&mut file).unwrap();
-        assert_eq!(container.header.num_variables, 2);
-        assert_eq!(container.header.num_functions, 2);
-    }
-
-    #[test]
-    fn compile_when_structured_variable_then_error() {
-        use std::io::Write;
-
-        let mut source = tempfile::NamedTempFile::new().unwrap();
-        write!(
-            source,
-            "FUNCTION MY_FUNC : BOOL
-  VAR_INPUT
-      x : BYTE;
-  END_VAR
-      IF setup.EXTENDED_ASCII THEN
-          MY_FUNC := TRUE;
-      ELSE
-          MY_FUNC := FALSE;
-      END_IF;
-  END_FUNCTION
-  PROGRAM main
-  VAR
-      result : BOOL;
-  END_VAR
-      result := MY_FUNC(x := BYTE#65);
-  END_PROGRAM"
-        )
-        .unwrap();
-
-        let output = tempfile::NamedTempFile::new().unwrap();
-        let result = compile(
-            &[source.path().to_path_buf()],
-            output.path(),
-            CompilerOptions::default(),
-            &[],
-            true,
-        );
-        assert!(result.is_err());
-    }
-}
+#[cfg(test)]
+mod tests;

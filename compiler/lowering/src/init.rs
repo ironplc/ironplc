@@ -24,21 +24,22 @@
 //! A function's or method's prologue stores the value of each `VAR`,
 //! `VAR_TEMP` and `VAR_OUTPUT` the analyzer flags as starting again on every
 //! call, in declaration order, then of its result, as codegen's prologue
-//! does (REQ-LOW-lowering-195). A program's or function block's prologue
+//! does (REQ-LOW-lowering-238). A program's or function block's prologue
 //! stores the value of each of its `VAR_TEMP`, which the analyzer flags the
 //! same way, in declaration order (REQ-LOW-lowering-201).
 
+use ironplc_dsl::temporal_storage::TemporalPolicies;
 use std::collections::HashMap;
 
 use ironplc_dsl::common::{VarDecl, VariableType};
-use ironplc_dsl::core::{Id, Located, SourceSpan};
+use ironplc_dsl::core::{Located, SourceSpan};
 use ironplc_dsl::diagnostic::Diagnostic;
 use ironplc_dsl::textual::{SymbolicVariableKind, Variable};
 use ironplc_dsl::type_id::TypeId as AstTypeId;
 use ironplc_ir::execution::{ExecutionModel, InstanceOf};
 use ironplc_ir::lowered::{
-    ExecutionBindings, Expr, ExprKind, Owner, Place, Projection, ScalarType, Signedness, Stmt,
-    StrExpr, TypeKind, VarId,
+    Arg, ExecutionBindings, Expr, Owner, Param, Place, ScalarType, Section, Signedness, Stmt,
+    StrExpr, TypeId, TypeKind, VarId,
 };
 
 use crate::execution_model::Declarations;
@@ -65,20 +66,30 @@ impl Stores {
 }
 
 /// What reading a completed initializer needs: the representation of every
-/// type, and the fields of every function block.
+/// type, the fields of every function block, the most characters a string
+/// declared without a length holds, and the policies that decide a time or
+/// date's storage.
 pub(crate) struct Values {
     types: HashMap<AstTypeId, ironplc_analyzer::SemanticType>,
     blocks: BlockMembers,
+    default_string_length: u16,
+    temporal_policies: TemporalPolicies,
 }
 
 impl Values {
-    pub(crate) fn of(types: &ironplc_analyzer::TypeEnvironment) -> Self {
+    pub(crate) fn of(
+        types: &ironplc_analyzer::TypeEnvironment,
+        default_string_length: u16,
+        temporal_policies: TemporalPolicies,
+    ) -> Self {
         Self {
             types: types
                 .iter_ids()
                 .map(|(id, attributes)| (id, attributes.representation.clone()))
                 .collect(),
             blocks: initial_value::block_members(types),
+            default_string_length,
+            temporal_policies,
         }
     }
 }
@@ -88,10 +99,11 @@ impl Values {
 enum Reach<'f> {
     /// A global's initializer, which names other globals.
     Global,
-    /// The initializer of a field of the program instance, the variable,
-    /// whose body is the frame: it names the program's variables, reached
-    /// through the instance, as `init` runs in no body.
-    Instance(&'f BodyFrame<'f>, VarId),
+    /// The initializer of a field of a program instance, in `init`, which
+    /// runs in no body: the frame of the program's body held by the
+    /// variable that holds the instance ([`BodyFrame::held_by`]), so that
+    /// the program's variables are reached through the instance itself.
+    Init(&'f BodyFrame<'f>),
     /// The initializer of a variable of the body of the frame, which runs
     /// in that body.
     Body(&'f BodyFrame<'f>),
@@ -152,24 +164,24 @@ impl<'a> Lowering<'a> {
             return Ok(());
         };
         let span = name.span();
-        let place = match decl.var_type {
-            VariableType::Var | VariableType::Input | VariableType::Output => {
-                let this = self.program.var(instance, &span)?;
-                self.field_named(this, name, &span)
-            }
-            VariableType::Global => self.named_place(frame, name, &span),
+        match decl.var_type {
+            VariableType::Var
+            | VariableType::Input
+            | VariableType::Output
+            | VariableType::Global => {}
             // A `VAR_IN_OUT` is bound by a call, a `VAR_TEMP` starts again
             // in each scan, a `VAR_EXTERNAL` is its global's and an access
             // path names another variable.
             VariableType::InOut
             | VariableType::VarTemp
+            | VariableType::VarInst
+            | VariableType::VarStat
             | VariableType::External
             | VariableType::Access => return Ok(()),
-        };
-        match place {
-            Ok(place) => {
-                self.store_declaration(Reach::Instance(frame, instance), place, decl, values, init)
-            }
+        }
+        let held = frame.held_by(self.program.var(instance, &span)?);
+        match self.named_place(&held, name, &span) {
+            Ok(place) => self.store_declaration(Reach::Init(&held), place, decl, values, init),
             Err(unlowered) => {
                 init.unsupported.push(unlowered.not_yet_at(span)?);
                 Ok(())
@@ -180,7 +192,7 @@ impl<'a> Lowering<'a> {
     /// The prologue of `body`, whose frame is `frame`: the store of the
     /// value each of its declarations that starts again on every call starts
     /// with, in declaration order, then a function's or method's result's
-    /// (REQ-LOW-lowering-195, REQ-LOW-lowering-201).
+    /// (REQ-LOW-lowering-238, REQ-LOW-lowering-201).
     pub(crate) fn lower_prologue(
         &mut self,
         body: Body<'a>,
@@ -223,13 +235,41 @@ impl<'a> Lowering<'a> {
         stores: &mut Stores,
     ) -> Result<(), Diagnostic> {
         let span = decl.identifier.span();
-        let value = initial_value::read(decl, &values.types, &values.blocks)?;
+        let value = initial_value::read(
+            decl,
+            &values.types,
+            &values.blocks,
+            values.default_string_length,
+            values.temporal_policies,
+        )?;
         let mut statements = Vec::new();
         match self.store_value(reach, place, &value, &span, &mut statements) {
             Ok(()) => stores.statements.extend(statements),
             Err(unlowered) => stores.unsupported.push(unlowered.not_yet_at(span)?),
         }
         Ok(())
+    }
+
+    /// The `VAR_IN_OUT` fields of the function block instance at `place`,
+    /// its inherited ones included; none for any other place.
+    fn in_out_fields(&self, place: &Place, span: &SourceSpan) -> Lowered<Vec<Place>> {
+        let types = self.program.types();
+        if !matches!(types.kind(place.ty()), Some(TypeKind::FunctionBlock { .. })) {
+            return Ok(Vec::new());
+        }
+        let fields = types.fields(place.ty()).ok_or(Unlowered::NotYet)?;
+        let mut in_outs = Vec::new();
+        for (position, field) in fields.iter().enumerate() {
+            if field.section != Some(Section::InOut) {
+                continue;
+            }
+            let idx = self
+                .program
+                .field_idx(place.ty(), position)
+                .ok_or(Unlowered::NotYet)?;
+            in_outs.push(self.program.field(place.clone(), idx, span)?);
+        }
+        Ok(in_outs)
     }
 
     /// Adds the stores of `value` at `place` to `statements`.
@@ -292,8 +332,17 @@ impl<'a> Lowering<'a> {
             }
             InitialValue::Structure(fields) => {
                 for FieldValue { name, value } in fields {
-                    let field = self.field_named(place.clone(), name, span)?;
+                    let field = self.field_of(place.clone(), name, span)?;
                     self.store_value(reach, field, value, span, statements)?;
+                }
+                // A function block's `VAR_IN_OUT` names no variable until a
+                // call binds it, and starts `NULL` (REQ-LOW-lowering-232).
+                for field in self.in_out_fields(&place, span)? {
+                    statements.push(self.program.assign(
+                        field,
+                        Expr::null(span.clone()),
+                        span.clone(),
+                    )?);
                 }
             }
             // A member initializer that is an expression is lowered in the
@@ -302,95 +351,136 @@ impl<'a> Lowering<'a> {
             // itself, as `init` has no instance parameter. One of a global
             // is not lowered yet.
             InitialValue::Expression(expr) => {
-                let held;
                 let frame = match reach {
-                    Reach::Body(frame) => frame,
-                    Reach::Instance(frame, instance) => {
-                        held = frame.held_by(instance);
-                        &held
-                    }
+                    Reach::Body(frame) | Reach::Init(frame) => frame,
                     Reach::Global => return Err(Unlowered::NotYet),
                 };
-                statements.push(self.store_at(frame, place, expr, span.clone())?);
+                statements.extend(self.store_at(frame, place, expr, span.clone())?);
             }
         }
         Ok(())
     }
 
-    /// The field `name` of the record at `place`, matched without regard to
-    /// case as IEC identifiers are. A record with no field of that name is
-    /// not lowered.
-    fn field_named(&self, place: Place, name: &Id, span: &SourceSpan) -> Lowered<Place> {
-        let wanted = name.to_string().to_lowercase();
-        let position = self
-            .program
-            .types()
-            .fields(place.ty())
-            .and_then(|fields| {
-                fields
-                    .iter()
-                    .position(|field| field.name.to_string().to_lowercase() == wanted)
-            })
-            .ok_or(Unlowered::NotYet)?;
-        let field = self
-            .program
-            .field_idx(place.ty(), position)
-            .ok_or(Unlowered::NotYet)?;
-        Ok(self.program.field(place, field, span)?)
+    /// The argument, for the parameter `param`, of the value `decl`, a
+    /// `VAR_INPUT` a function call omits, starts with, at `span`, the call
+    /// (REQ-LOW-lowering-210): a constant of a scalar, a string or `NULL`.
+    /// An input of an array, a structure or a function block, and a
+    /// reference to a variable, is not lowered yet.
+    pub(crate) fn initial_arg(
+        &self,
+        decl: &VarDecl,
+        param: Param,
+        span: &SourceSpan,
+    ) -> Lowered<Arg> {
+        let value = initial_value::read(
+            decl,
+            &self.values.types,
+            &self.values.blocks,
+            self.values.default_string_length,
+            self.values.temporal_policies,
+        )?;
+        match (value, param) {
+            (InitialValue::Scalar(scalar), Param::Value(operated)) => {
+                Ok(Arg::Value(scalar_expr(scalar.value, operated, span)?))
+            }
+            (InitialValue::String(string), Param::Str(encoding)) => Ok(Arg::Str(StrExpr::literal(
+                string.chars,
+                encoding,
+                span.clone(),
+            )?)),
+            (InitialValue::Reference(ReferenceValue::Null), Param::Value(_)) => {
+                Ok(Arg::Value(Expr::null(span.clone())))
+            }
+            (
+                InitialValue::Scalar(_)
+                | InitialValue::String(_)
+                | InitialValue::Reference(_)
+                | InitialValue::Array(_)
+                | InitialValue::Structure(_)
+                | InitialValue::Expression(_),
+                _,
+            ) => Err(Unlowered::NotYet),
+        }
+    }
+
+    /// The stores, at `place` in the body of `frame`, of the value `decl`, an
+    /// input of an array, a structure or a function block type that a call
+    /// omits, starts with (REQ-LOW-lowering-211). A value that names a
+    /// variable, or holds an expression, is not lowered yet: its names are
+    /// the ones where the input is declared, not where the call is.
+    pub(crate) fn store_omitted(
+        &mut self,
+        frame: &BodyFrame,
+        place: Place,
+        decl: &VarDecl,
+        span: &SourceSpan,
+    ) -> Lowered<Vec<Stmt>> {
+        let value = initial_value::read(
+            decl,
+            &self.values.types,
+            &self.values.blocks,
+            self.values.default_string_length,
+            self.values.temporal_policies,
+        )?;
+        if !is_constant(&value) {
+            return Err(Unlowered::NotYet);
+        }
+        let mut statements = Vec::new();
+        self.store_value(Reach::Body(frame), place, &value, span, &mut statements)?;
+        Ok(statements)
+    }
+
+    /// The argument for a parameter passed a copy of the type `ty`, of the
+    /// value `decl`, an input of an array, a structure or a function block
+    /// type that a call at `span` omits, starts with: a copy of a variable of
+    /// the body of `frame`, named `label`, that the body's prologue gives the
+    /// value (REQ-LOW-lowering-211). Nothing writes the variable after, so it
+    /// holds the value at every call that copies it.
+    pub(crate) fn omitted_copy(
+        &mut self,
+        frame: &BodyFrame,
+        label: String,
+        decl: &VarDecl,
+        ty: TypeId,
+        span: &SourceSpan,
+    ) -> Lowered<Arg> {
+        if self.omitted_inputs.is_none() {
+            return Err(Unlowered::NotYet);
+        }
+        let place = self.temporary(frame, label, ty, span)?;
+        let stores = self.store_omitted(frame, place.clone(), decl, span)?;
+        self.omitted_inputs
+            .get_or_insert_with(Vec::new)
+            .extend(stores);
+        Ok(Arg::Copy(place))
     }
 
     /// The place `REF(variable)` refers to, reached as `reach` says: a
-    /// global, what a body names, or, in the initializer of a field of a
-    /// program instance, what the program's body names reached through the
-    /// instance rather than the body's instance parameter. Any other place
-    /// is not lowered yet.
+    /// global, what a body names, or, in `init`, what the program's body
+    /// names, reached through the instance itself. `init` runs in no body,
+    /// so a variable a body owns is no place it reaches.
     fn reference_target(&mut self, reach: Reach<'_>, variable: &Variable) -> Lowered<Place> {
-        let (frame, instance) = match reach {
-            Reach::Global => {
-                return match variable {
-                    Variable::Symbolic(SymbolicVariableKind::Named(named)) => {
-                        self.global_place(&named.name, &named.name.span())
-                    }
-                    Variable::Symbolic(_) | Variable::Direct(_) => Err(Unlowered::NotYet),
-                };
-            }
-            Reach::Body(frame) => return self.variable_place(frame, variable),
-            Reach::Instance(frame, instance) => (frame, instance),
-        };
-        let place = self.variable_place(frame, variable)?;
-        let span = variable.span();
-        let owner = self
-            .program
-            .variables()
-            .get(place.root())
-            .map(|var| var.owner());
-        let this = frame.instance.as_ref().map(|instance| instance.this);
-        if owner == Some(Owner::Global) {
-            return Ok(place);
-        }
-        let ([Projection::Deref, path @ ..], true) = (place.path(), this == Some(place.root()))
-        else {
-            return Err(Unlowered::NotYet);
-        };
-        let mut rebased = self.program.var(instance, &span)?;
-        for projection in path {
-            rebased = match projection {
-                Projection::Field(field) => self.program.field(rebased, *field, &span)?,
-                Projection::Deref => self.program.deref(rebased, &span)?,
-                Projection::Index(subscripts) => {
-                    // A subscript that reads a place would read it through
-                    // the instance parameter too.
-                    let constant = subscripts
-                        .iter()
-                        .all(|subscript| matches!(subscript.kind(), ExprKind::Const(_)));
-                    if !constant {
-                        return Err(Unlowered::NotYet);
-                    }
-                    self.program.index(rebased, subscripts.clone(), &span)?
+        match reach {
+            Reach::Global => match variable {
+                Variable::Symbolic(SymbolicVariableKind::Named(named)) => {
+                    self.global_place(&named.name, &named.name.span())
                 }
-            };
+                Variable::Symbolic(_) | Variable::Direct(_) => Err(Unlowered::NotYet),
+            },
+            Reach::Body(frame) => self.variable_place(frame, variable),
+            Reach::Init(frame) => {
+                let place = self.variable_place(frame, variable)?;
+                let owner = self
+                    .program
+                    .variables()
+                    .get(place.root())
+                    .map(|var| var.owner());
+                if owner != Some(Owner::Global) {
+                    return Err(Unlowered::NotYet);
+                }
+                Ok(place)
+            }
         }
-        Ok(rebased)
     }
 }
 
@@ -432,4 +522,17 @@ fn subscripted<'v>(
             .collect();
     }
     (subscripts.len() == elements.len()).then(|| subscripts.into_iter().zip(elements).collect())
+}
+
+/// Whether `value` is constants alone: no reference to a variable and no
+/// expression, in it or in any of its fields and elements.
+fn is_constant(value: &InitialValue) -> bool {
+    match value {
+        InitialValue::Scalar(_)
+        | InitialValue::String(_)
+        | InitialValue::Reference(ReferenceValue::Null) => true,
+        InitialValue::Reference(ReferenceValue::To(_)) | InitialValue::Expression(_) => false,
+        InitialValue::Array(elements) => elements.iter().all(is_constant),
+        InitialValue::Structure(fields) => fields.iter().all(|field| is_constant(&field.value)),
+    }
 }

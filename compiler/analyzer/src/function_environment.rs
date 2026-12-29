@@ -44,8 +44,17 @@ pub struct FunctionSignature {
     /// Only meaningful when `is_extensible` is true. None means no upper limit.
     pub max_inputs: Option<usize>,
     /// The operation a standard function stands for, which code generation
-    /// compiles a call to it as. `None` for a user-defined function.
+    /// compiles a call to it as. `None` for a user-defined function, and for
+    /// an entry of a library definition or a base set that names no
+    /// operation ([`Self::is_declared_only`]).
     pub builtin_function: Option<BuiltinFunction>,
+    /// For an entry whose vendor lists its inputs in another order than its
+    /// operation's, the index in `parameters` of each input in the vendor's
+    /// order: the order a positional call supplies them in. `parameters`
+    /// are in the operation's order, which normal form and every later stage
+    /// read them in (REQ-BSD-analyzer-010). `None` when the two orders are
+    /// one.
+    pub positional_order: Option<Vec<usize>>,
 }
 
 impl FunctionSignature {
@@ -64,6 +73,7 @@ impl FunctionSignature {
             is_extensible: false,
             max_inputs: None,
             builtin_function: None,
+            positional_order: None,
         }
     }
 
@@ -83,6 +93,7 @@ impl FunctionSignature {
             is_extensible: false,
             max_inputs: None,
             builtin_function: Some(builtin_function),
+            positional_order: None,
         }
     }
 
@@ -108,12 +119,20 @@ impl FunctionSignature {
             is_extensible: true,
             max_inputs,
             builtin_function: Some(builtin_function),
+            positional_order: None,
         }
     }
 
     /// Returns true if this is a standard library function.
     pub fn is_stdlib(&self) -> bool {
         self.span.is_builtin()
+    }
+
+    /// Returns true for an entry of a library definition or a base set that
+    /// names no operation: IronPLC declares it, so a call of it is told why
+    /// it does not compile, but cannot run it (REQ-BSD-analyzer-011).
+    pub fn is_declared_only(&self) -> bool {
+        self.is_stdlib() && self.builtin_function.is_none()
     }
 
     /// Returns the number of declared parameters a call passes an argument
@@ -156,8 +175,16 @@ impl FunctionSignature {
             .filter(|param| param.input_expr().is_some())
             .count()
             .max(self.input_parameter_count());
-        let parameters: Vec<SemanticFunctionParameter> =
+        let mut parameters: Vec<SemanticFunctionParameter> =
             self.input_parameters().take(count).collect();
+        // A positional input binds in the vendor's order, where an entry
+        // lists its inputs in another order than its operation's.
+        if let Some(order) = &self.positional_order {
+            parameters = order
+                .iter()
+                .filter_map(|index| parameters.get(*index).cloned())
+                .collect();
+        }
         let mut position = 0;
         params.iter().filter_map(move |param| match param {
             ParamAssignmentKind::PositionalInput(_) => {
@@ -220,6 +247,10 @@ impl FunctionSignature {
 pub struct FunctionEnvironment {
     /// Map from lowercase function name to signature
     table: HashMap<String, FunctionSignature>,
+    /// Map from the lowercase name of a base set's overload to the functions
+    /// it stands for (ADR-0094). Each overload also has a signature in
+    /// `table`, so that its name is declared.
+    overloads: HashMap<String, Vec<Id>>,
 }
 
 impl FunctionEnvironment {
@@ -227,7 +258,41 @@ impl FunctionEnvironment {
     pub fn new() -> Self {
         Self {
             table: HashMap::new(),
+            overloads: HashMap::new(),
         }
+    }
+
+    /// Declares the overload `signature` names, which stands for the
+    /// functions `implementations`: `signature` declares the name, and a call
+    /// of it is a call of the implementation its argument's type selects
+    /// (ADR-0094).
+    ///
+    /// Returns an error if a function already exists with the same name.
+    pub fn insert_overload(
+        &mut self,
+        signature: FunctionSignature,
+        implementations: Vec<Id>,
+    ) -> Result<(), Diagnostic> {
+        let key = signature.name.lower_case().to_string();
+        self.insert(signature)?;
+        self.overloads.insert(key, implementations);
+        Ok(())
+    }
+
+    /// The functions the overload `name` stands for, or `None` when `name`
+    /// is no overload. Uses case-insensitive lookup.
+    pub fn overload(&self, name: &Id) -> Option<&[Id]> {
+        self.overloads
+            .get(&name.lower_case().to_string())
+            .map(Vec::as_slice)
+    }
+
+    /// Returns an iterator over every overload's signature and the functions
+    /// it stands for.
+    pub fn overloads(&self) -> impl Iterator<Item = (&FunctionSignature, &[Id])> {
+        self.overloads.iter().filter_map(|(key, implementations)| {
+            Some((self.table.get(key)?, implementations.as_slice()))
+        })
     }
 
     /// Inserts a function signature into the environment.
@@ -247,6 +312,18 @@ impl FunctionEnvironment {
         }
         self.table.insert(key, signature);
         Ok(())
+    }
+
+    /// Replaces the signature of the function `signature` names with
+    /// `signature`, returning the one it replaces, or inserts it where there
+    /// is none. The analyzer narrows a standard function to the signature
+    /// the selected dialect declares this way, before any program is
+    /// analyzed.
+    ///
+    /// Uses case-insensitive lookup (stores lowercase key).
+    pub fn replace(&mut self, signature: FunctionSignature) -> Option<FunctionSignature> {
+        let key = signature.name.lower_case().to_string();
+        self.table.insert(key, signature)
     }
 
     /// Gets a function signature by name.
@@ -381,6 +458,25 @@ mod tests {
     }
 
     #[test]
+    fn function_environment_replace_when_exists_then_returns_replaced_signature() {
+        let mut env = FunctionEnvironment::new();
+        env.insert(create_test_signature("INT_TO_REAL", "REAL"))
+            .unwrap();
+
+        let replaced = env.replace(create_test_signature("int_to_real", "LREAL"));
+
+        assert_eq!(
+            replaced.and_then(|sig| sig.return_type),
+            create_test_signature("INT_TO_REAL", "REAL").return_type
+        );
+        assert_eq!(env.iter().count(), 1);
+        assert_eq!(
+            env.get(&Id::from("INT_TO_REAL")).unwrap().return_type,
+            create_test_signature("INT_TO_REAL", "LREAL").return_type
+        );
+    }
+
+    #[test]
     fn function_environment_get_when_case_insensitive_then_finds_function() {
         let mut env = FunctionEnvironment::new();
         let sig = create_test_signature("INT_TO_REAL", "REAL");
@@ -445,6 +541,7 @@ mod tests {
                 is_output: false,
                 is_inout: false,
                 is_reference: false,
+                is_read_only: false,
             },
             SemanticFunctionParameter {
                 name: Id::from("IN2"),
@@ -453,6 +550,7 @@ mod tests {
                 is_output: false,
                 is_inout: false,
                 is_reference: false,
+                is_read_only: false,
             },
             SemanticFunctionParameter {
                 name: Id::from("OUT1"),
@@ -461,6 +559,7 @@ mod tests {
                 is_output: true,
                 is_inout: false,
                 is_reference: false,
+                is_read_only: false,
             },
         ];
 
@@ -482,6 +581,7 @@ mod tests {
             is_output: false,
             is_inout: false,
             is_reference: false,
+            is_read_only: false,
         }
     }
 

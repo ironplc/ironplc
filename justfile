@@ -129,9 +129,21 @@ commit-version authorname authoremail version:
   git tag -a "v{{version}}" -m "Create tagged release v{{version}}"
 
 # Updates dependencies to latest versions
-update:
+update: update-rust-toolchain
   cd compiler && just update
   cd integrations/vscode && just update
+  cd playground && just update
+  cd docs && just update
+
+# Moves the pin in rust-toolchain.toml to the latest stable Rust release.
+update-rust-toolchain:
+  #! /bin/bash
+  set -euo pipefail
+  rustup toolchain install stable --profile minimal --no-self-update
+  latest="$(rustc +stable --version | cut -d' ' -f2)"
+  sed -i.bak "s/^channel = .*/channel = \"${latest}\"/" rust-toolchain.toml
+  rm rust-toolchain.toml.bak
+  grep '^channel' rust-toolchain.toml
 
 # This is only valid for Windows hosts
 e2e_fspath := env_var_or_default('USERPROFILE', '') + "\\.vscode\\extensions\\"
@@ -178,10 +190,12 @@ endtoend-smoke-test compiler-version extension-version extension-name:
   # VS code does have a command line to install an extension, but after
   # many tries, I think it is broken, so instead, just install directly
   # Expands to a folder called "ironplc\extension"
-  # Some versions of Expand-Archive only work with the ZIP file extension
-  Copy-Item -Path "ironplc.vsix" -Destination "ironplc.zip"
-  Expand-Archive ironplc.zip
-  # Move the folder 
+  # Extract with .NET directly, not Expand-Archive. These lines run in Windows
+  # PowerShell 5.1, which inherits PowerShell 7's module path when just is
+  # started from pwsh (as in CI). Expand-Archive then resolves to PowerShell 7's
+  # Archive module, which calls an overload that .NET Framework does not have.
+  Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::ExtractToDirectory("$PWD\ironplc.vsix", "$PWD\ironplc")
+  # Move the folder
   New-Item -ItemType Directory -Force -Path "{{env_var('USERPROFILE')}}\.vscode\extensions\"
   Move-Item ironplc\extension "{{env_var('USERPROFILE')}}\.vscode\extensions\{{extension-name}}-{{extension-version}}"
   Get-ChildItem "{{env_var('USERPROFILE')}}\.vscode\extensions\{{extension-name}}-{{extension-version}}"
@@ -403,9 +417,9 @@ library-e2e-brew compiler-version:
 
 # Fill the repository's Homebrew formula for the requested release and install it.
 # Homebrew has no way to pin a version on a plain tap, so we fill the formula
-# template with the release's tarball + checksum and install that. `sed` (not
-# `just publish`) avoids an envsubst/gettext dependency on macOS. The mac tarball
-# matches the runner architecture; the install logic under test is arch-agnostic.
+# template for the release and install that. `just publish` does the filling
+# because it is what the release job runs: a formula filled any other way would
+# not be the formula that users install.
 #
 # Homebrew refuses to install a formula that is not in a tap ("Homebrew requires
 # formulae to be in a tap"), so the filled-in formula goes into a throwaway local
@@ -415,12 +429,7 @@ library-e2e-brew compiler-version:
 library-e2e-brew-download compiler-version:
   #!/usr/bin/env sh
   set -eu
-  case "$(uname -m)" in
-    arm64|aarch64) MAC="ironplcc-aarch64-macos.tar.gz" ;;
-    *)             MAC="ironplcc-x86_64-macos.tar.gz" ;;
-  esac
-  URL="https://github.com/ironplc/ironplc/releases/download/v{{compiler-version}}"
-  SHA="$(curl -fsSL "$URL/$MAC.sha256" | cut -d' ' -f1)"
+  (cd compiler && just publish "{{compiler-version}}")
   # Start from a clean slate so the recipe can be re-run locally.
   brew uninstall --force ironplc >/dev/null 2>&1 || true
   brew untap --force ironplc/e2e >/dev/null 2>&1 || true
@@ -428,16 +437,27 @@ library-e2e-brew-download compiler-version:
   TAP="$(brew --repository ironplc/e2e)"
   mkdir -p "$TAP/Formula"
   # The file name must match the formula's class name (Ironplc).
-  sed -e "s#\${VERSION}#{{compiler-version}}#g" -e "s#\${MACFILENAME}#$MAC#g" \
-      -e "s#\${MACSHA256}#$SHA#g" -e "s#\${LINUXFILENAME}#$MAC#g" -e "s#\${LINUXSHA256}#$SHA#g" \
-      compiler/homebrew/Formula/ironplc.rb > "$TAP/Formula/ironplc.rb"
+  cp compiler/target/homebrew/Formula/ironplc.rb "$TAP/Formula/ironplc.rb"
   brew install --formula ironplc/e2e/ironplc
 
 # Compile + run against the Homebrew keg: binaries are symlinked into the keg bin
 # and current_exe() resolves them back to libexec, where resources/libs lives.
+#
+# The processor check is here and not in verify.sh because it is about which
+# archive the formula chose, and verify.sh also runs the Intel package on an
+# Apple Silicon runner on purpose. Without it, a formula that installs the Intel
+# archive everywhere passes on any runner that has Rosetta 2.
 [macos]
 library-e2e-brew-test:
-  PREFIX="$(brew --prefix ironplc)"; sh tests/e2e/library/verify.sh "$PREFIX/bin/ironplcc" "$PREFIX/bin/ironplcvm"
+  #!/usr/bin/env sh
+  set -eu
+  PREFIX="$(brew --prefix ironplc)"
+  INSTALLED="$(file -b "$PREFIX/libexec/ironplcc")"
+  case "$INSTALLED" in
+    *"$(uname -m)"*) ;;
+    *) echo "Homebrew installed a build for another processor: $INSTALLED (this machine is $(uname -m))" >&2; exit 1 ;;
+  esac
+  sh tests/e2e/library/verify.sh "$PREFIX/bin/ironplcc" "$PREFIX/bin/ironplcvm"
 
 # Windows uses the NSIS installer, which installs to a fixed Program Files path.
 # Each line is a separate PowerShell process (set windows-shell), so each step is
@@ -590,4 +610,116 @@ opencode-e2e compiler-version="" model="qwen2.5:1.5b":
 [windows]
 opencode-e2e compiler-version="" model="qwen2.5:1.5b":
   @echo "opencode-e2e is Unix-only"
+  exit 1
+
+# Open Industry Project (OIP) end-to-end test - Unix only.
+#
+# Proves that IronPLC's OIP controller module works with a pinned version of
+# OIP, the way a user's CI would use it: compile an existing Structured Text
+# program with `--output-format oip`, then run OIP's own tools on the result.
+# See tests/e2e/oip/README.md for the fixture, and
+# specs/design/oip-controller-module.md for the module.
+#
+# OIP is fetched at oip_commit below, never copied into this repository. The
+# pin is a full commit SHA because a tag can move. OIP had no release or tag
+# when this commit was pinned, so there is no name to record beside it. Change
+# the pin only in a pull request of its own, after
+# `just oip-e2e-test <ironplcc> <new-commit>` passes.
+oip_commit := "cd4b1d420df19aea7884d25b668b9ac65b511ae1"
+
+# Structured like library-e2e: install the published compiler, then run the
+# test recipe on it. Runs in deployment.yaml (via partial_oip_e2e.yaml). Also
+# runnable manually, or from the Actions tab via partial_oip_e2e.yaml's
+# workflow_dispatch.
+#
+# compiler-version: a required, bare release version like "0.265.0" (no
+#                   leading "v"). It must be a release that has OIP output.
+# oip-commit:       empty (the default) to use oip_commit; otherwise a full OIP
+#                   commit SHA to try without changing the pin.
+[unix]
+oip-e2e compiler-version oip-commit="":
+  @just _install-script-smoke-clean
+  @just _install-script-smoke-run "{{compiler-version}}"
+  @just oip-e2e-test "$HOME/.ironplc/bin/ironplcc" "{{oip-commit}}"
+
+# The test itself, against any ironplcc: the installed one above, or one built
+# from source (`just oip-e2e-test compiler/target/release/ironplcc`). Needs git,
+# and the Node version OIP's .nvmrc names at the commit, on the PATH. Nothing
+# here needs a display or a browser: OIP's check-module and test-project run in
+# Node.
+#
+# ironplcc:   path to the compiler to test.
+# oip-commit: empty (the default) to use oip_commit; otherwise a full OIP
+#             commit SHA to try without changing the pin.
+[unix]
+oip-e2e-test ironplcc oip-commit="":
+  #!/usr/bin/env sh
+  set -eu
+  fixture="$PWD/tests/e2e/oip"
+  work="$PWD/target/oip-e2e"
+  ironplcc="$(cd "$(dirname -- "{{ironplcc}}")" && pwd)/$(basename -- "{{ironplcc}}")"
+  commit="{{oip-commit}}"
+  [ -n "$commit" ] || commit="{{oip_commit}}"
+  # A branch name or a short SHA would make the result depend on when it ran.
+  if ! printf '%s' "$commit" | grep -Eq '^[0-9a-f]{40}$'; then
+    echo "FAIL: the OIP commit must be a full 40-character SHA, got '$commit'" >&2
+    exit 1
+  fi
+  rm -rf "$work"
+  mkdir -p "$work/out"
+
+  echo "== Compile the fixture with $ironplcc"
+  "$ironplcc" version
+  "$ironplcc" compile --output-format oip -o "$work/out/line.wasm" "$fixture/main.st"
+
+  echo "== Fetch OIP at $commit"
+  git init -q "$work/oip"
+  cd "$work/oip"
+  git remote add origin https://github.com/Open-Industry-Project/Open-Industry-Project.git
+  git fetch -q --depth 1 origin "$commit"
+  git -c advice.detachedHead=false checkout -q FETCH_HEAD
+  # OIP names the Node major version it needs in .nvmrc. Say so plainly rather
+  # than let npm or one of its scripts fail in a way that hides the cause.
+  want="$(tr -d ' v\r\n' < .nvmrc)"
+  have="$(node -p 'process.versions.node.split(".")[0]')"
+  if [ "$have" -lt "${want%%.*}" ]; then
+    echo "FAIL: OIP at $commit needs Node $want; node on the PATH is $(node --version)" >&2
+    exit 1
+  fi
+  npm ci --no-audit --no-fund
+
+  echo "== check-module: the module conforms to controller module interface 1"
+  npm run check-module -- "$work/out/line.wasm" "$work/out/line.json" | tee "$work/check-module.log"
+  grep -q 'it conforms to controller module interface 1' "$work/check-module.log" \
+    || { echo "FAIL: check-module did not report that the module conforms" >&2; exit 1; }
+
+  echo "== test-project: the fixture's project test passes with the module"
+  npm run test-project -- "$fixture/project" --module "$work/out/line.wasm" --manifest "$work/out/line.json" \
+    --junit "$work/pass.xml"
+  # Exit 0 also means "no tests", so require the one test to have run and passed.
+  grep -q '<testsuites [^>]*tests="1" failures="0" errors="0"' "$work/pass.xml" \
+    || { echo "FAIL: test-project did not run and pass the fixture's test" >&2; cat "$work/pass.xml" >&2; exit 1; }
+
+  echo "== test-project: a wrong expectation fails"
+  # A runner that passes everything would pass the step above. This test expects
+  # the belt to still run after it has stopped, so the runner must report a
+  # failed check, which is exit 1. Exit 3 means it could not run the test at all.
+  status=0
+  npm run test-project -- "$fixture/project" --only must-fail/wrong-expectation.test.json \
+    --module "$work/out/line.wasm" --manifest "$work/out/line.json" --junit "$work/fail.xml" || status=$?
+  if [ "$status" -ne 1 ] || ! grep -q '<testsuites [^>]*tests="1" failures="1" errors="0"' "$work/fail.xml"; then
+    echo "FAIL: test-project should have failed the wrong expectation with exit 1, got exit $status" >&2
+    cat "$work/fail.xml" >&2 || true
+    exit 1
+  fi
+  echo "== OIP end-to-end test passed against OIP $commit"
+
+[windows]
+oip-e2e compiler-version oip-commit="":
+  @echo "oip-e2e is Unix-only"
+  exit 1
+
+[windows]
+oip-e2e-test ironplcc oip-commit="":
+  @echo "oip-e2e-test is Unix-only"
   exit 1

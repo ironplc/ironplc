@@ -128,6 +128,21 @@ END_METHOD
 END_FUNCTION_BLOCK
 "
 )]
+// The block's own body renders after its methods, the only place the
+// grammar accepts it.
+#[case::method_and_block_body(
+    "
+FUNCTION_BLOCK FB_Motor
+VAR
+    bRunning : BOOL;
+END_VAR
+METHOD Start
+    bRunning := TRUE;
+END_METHOD
+    bRunning := NOT bRunning;
+END_FUNCTION_BLOCK
+"
+)]
 fn write_to_string_when_method_source_then_round_trips(#[case] source: &'static str) {
     let options = CompilerOptions {
         allow_fb_inheritance: true,

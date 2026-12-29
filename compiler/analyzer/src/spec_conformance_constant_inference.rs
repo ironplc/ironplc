@@ -259,6 +259,19 @@ fn analyzer_spec_req_cvi_011_for_control_variable_is_a_write() {
     assert_eq!(DeclarationQualifier::Unspecified, qualifier(&library, "x"));
 }
 
+/// An element of an array that a `FOR` loop counts with writes the array.
+#[test]
+fn analyze_when_for_control_is_array_element_then_array_is_written() {
+    let options = CompilerOptions {
+        allow_array_element_for_control: true,
+        ..CompilerOptions::default()
+    };
+    let program = "PROGRAM main VAR o : ARRAY[1..2] OF DINT; n : DINT; END_VAR
+FOR o[1] := 0 TO 3 DO n := n + 1; END_FOR; END_PROGRAM";
+    let (library, _) = analyze_with(program, &options);
+    assert_eq!(DeclarationQualifier::Unspecified, qualifier(&library, "o"));
+}
+
 /// REQ-CVI-analyzer-012: An output binding `Q => v` writes `v`.
 #[spec_test(REQ_CVI_analyzer_012)]
 fn analyzer_spec_req_cvi_012_output_binding_is_a_write() {
@@ -715,6 +728,27 @@ fn analyzer_spec_req_cvi_050_statement_write_to_constant_is_p4064(#[case] body: 
     assert!(codes.contains(&"P4064".to_string()), "codes {codes:?}");
 }
 
+/// REQ-CVI-analyzer-050: An instance initializer that sets a member the
+/// block declares `CONSTANT` is P4064.
+#[spec_test(REQ_CVI_analyzer_050)]
+fn analyzer_spec_req_cvi_050_instance_initializer_sets_constant_is_p4064() {
+    let (_, codes) = analyze_default(
+        "
+FUNCTION_BLOCK FB_Table
+VAR CONSTANT
+    k : INT := 1;
+END_VAR
+END_FUNCTION_BLOCK
+
+PROGRAM main
+VAR
+    t : FB_Table := (k := 2);
+END_VAR
+END_PROGRAM",
+    );
+    assert!(codes.contains(&"P4064".to_string()), "codes {codes:?}");
+}
+
 /// REQ-CVI-analyzer-051: A write through a `VAR_EXTERNAL` is checked against
 /// that declaration's qualifier, not the global's nor another unit's.
 #[rstest]
@@ -765,14 +799,25 @@ END_CONFIGURATION"
     assert_eq!(expected, codes);
 }
 
-/// REQ-CVI-analyzer-052: Taking the address of a constant is not P4064.
+/// REQ-CVI-analyzer-052: Passing a constant where the parameter cannot be
+/// determined is not P4064.
+#[spec_test(REQ_CVI_analyzer_052)]
+fn analyzer_spec_req_cvi_052_constant_passed_to_unknown_callee_is_not_p4064() {
+    let (_, codes) = analyze_with(
+        &program_with_constant("Undeclared(v := k);"),
+        &ref_to_options(),
+    );
+    assert!(!codes.contains(&"P4064".to_string()), "codes {codes:?}");
+}
+
+/// REQ-CVI-analyzer-054: Taking the address of a constant is P4119.
 #[rstest]
 #[case::ref_function("p := REF(k);")]
 #[case::adr_function("p := ADR(k);")]
-#[spec_test(REQ_CVI_analyzer_052)]
-fn analyzer_spec_req_cvi_052_address_of_constant_is_not_p4064(#[case] body: &str) {
+#[spec_test(REQ_CVI_analyzer_054)]
+fn analyzer_spec_req_cvi_054_address_of_constant_is_p4119(#[case] body: &str) {
     let (_, codes) = analyze_with(&program_with_constant(body), &ref_to_options());
-    assert!(!codes.contains(&"P4064".to_string()), "codes {codes:?}");
+    assert!(codes.contains(&"P4119".to_string()), "codes {codes:?}");
 }
 
 /// REQ-CVI-analyzer-053: A write through a path that does not resolve to one
@@ -827,10 +872,11 @@ END_VAR
 VAR
     inferred : INT := 5;
     written : INT := 9;
+    greeting : STRING := 'Hello';
     n : INT;
 END_VAR
     written := written + 1;
-    n := declared + inferred + limit + written;
+    n := declared + inferred + limit + written + LEN(greeting);
 END_PROGRAM";
     let options = CompilerOptions::default();
     let library = parse_program(program, &FileId::default(), &options).unwrap();
@@ -846,5 +892,102 @@ END_PROGRAM";
     assert_eq!(value_of("declared").as_deref(), Some("3"));
     assert_eq!(value_of("inferred").as_deref(), Some("5"));
     assert_eq!(value_of("limit").as_deref(), Some("7"));
+    assert_eq!(value_of("greeting").as_deref(), Some("'Hello'"));
     assert_eq!(value_of("written"), None);
+}
+
+/// REQ-CVI-analyzer-062: the symbol environment records which variables
+/// are constant after inference, globals and a program's variables alike,
+/// and keeps the qualifier each was written with.
+#[spec_test(REQ_CVI_analyzer_062)]
+fn analyzer_spec_req_cvi_062_environment_records_which_variables_are_constant() {
+    let program = "
+CONFIGURATION config
+    VAR_GLOBAL
+        limit : INT := 7;
+        counter : INT := 0;
+    END_VAR
+    RESOURCE resource1 ON PLC
+        TASK plc_task(INTERVAL := T#100ms,PRIORITY := 1);
+        PROGRAM plc_task_instance WITH plc_task : main;
+    END_RESOURCE
+END_CONFIGURATION
+
+PROGRAM main
+VAR_EXTERNAL
+    limit : INT;
+    counter : INT;
+END_VAR
+VAR CONSTANT
+    declared : INT := 3;
+END_VAR
+VAR
+    inferred : INT := 5;
+    written : INT := 9;
+END_VAR
+    written := written + declared + inferred + limit;
+    counter := counter + 1;
+END_PROGRAM";
+    let options = CompilerOptions::default();
+    let library = parse_program(program, &FileId::default(), &options).unwrap();
+    let (_, context) = analyze(&[&library], &options).unwrap();
+    let main = ScopeKind::Named(ScopePath::from(Id::from("main")));
+    let global = |name: &str| {
+        let (_, info) = context.symbols().global_variable(&Id::from(name)).unwrap();
+        (info.is_constant_after_inference(), info.is_constant())
+    };
+    let local = |name: &str| {
+        let info = context.symbols().find(&Id::from(name), &main).unwrap();
+        (info.is_constant_after_inference(), info.is_constant())
+    };
+
+    assert_eq!(global("limit"), (true, false));
+    assert_eq!(global("counter"), (false, false));
+    assert_eq!(local("declared"), (true, true));
+    assert_eq!(local("inferred"), (true, false));
+    assert_eq!(local("written"), (false, false));
+}
+
+/// REQ-CVI-analyzer-061: a declared constant that a program connection
+/// writes has no value there; one nothing writes keeps its value.
+#[spec_test(REQ_CVI_analyzer_061)]
+fn analyzer_spec_req_cvi_061_environment_records_no_value_for_a_written_constant() {
+    let program = "
+PROGRAM main
+VAR_OUTPUT
+    result : INT;
+END_VAR
+END_PROGRAM
+
+CONFIGURATION config
+    VAR_GLOBAL CONSTANT
+        connected : INT := 5;
+        kept : STRING := 'xyz';
+    END_VAR
+    RESOURCE res ON PLC
+        TASK fast(INTERVAL := T#10ms, PRIORITY := 1);
+        PROGRAM prog WITH fast : main(result => connected);
+    END_RESOURCE
+END_CONFIGURATION";
+    let options = CompilerOptions::default();
+    let library = parse_program(program, &FileId::default(), &options).unwrap();
+    let (_, context) = analyze(&[&library], &options).unwrap();
+    // The connection is not P4064 (REQ-CVI-analyzer-052).
+    assert!(
+        !context
+            .diagnostics()
+            .iter()
+            .any(|diagnostic| diagnostic.code == "P4064"),
+        "{:?}",
+        context.diagnostics()
+    );
+    let value_of = |name: &str| {
+        context
+            .symbols()
+            .constant_value(&Id::from(name), &ScopeKind::Global)
+            .map(ToString::to_string)
+    };
+
+    assert_eq!(value_of("connected"), None);
+    assert_eq!(value_of("kept").as_deref(), Some("'xyz'"));
 }

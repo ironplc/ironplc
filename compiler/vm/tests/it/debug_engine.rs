@@ -5,6 +5,7 @@
 use crate::common::{single_function_container, steel_thread_container, VmBuffers};
 use core::time::Duration;
 use ironplc_container::{opcode, ContainerBuilder, FunctionId, VarIndex};
+use ironplc_vm::error::Trap;
 use ironplc_vm::{
     BreakpointTable, DebugHook, DebuggerHook, HookAction, PauseReason, Phase, RoundOutcome,
 };
@@ -99,7 +100,7 @@ fn run_round_debug_when_call_then_call_and_return_callbacks_bracket_callee() {
     let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
 
     let mut hook = RecordingHook::default();
-    let outcome = vm.run_round_debug(0, &mut hook).unwrap();
+    let outcome = vm.run_round_debug(Duration::ZERO, &mut hook).unwrap();
     assert_eq!(outcome, RoundOutcome::Completed);
     assert_eq!(vm.read_variable(VarIndex::new(0)).unwrap(), 42);
 
@@ -167,7 +168,7 @@ fn run_round_debug_when_breakpoint_in_entry_then_pauses_there_and_resumes_to_com
     let mut hook = DebuggerHook::new(&table);
 
     // First round pauses at the breakpoint.
-    let outcome = vm.run_round_debug(0, &mut hook).unwrap();
+    let outcome = vm.run_round_debug(Duration::ZERO, &mut hook).unwrap();
     assert_eq!(outcome, RoundOutcome::Paused(PauseReason::Breakpoint(id)));
     assert_eq!(vm.phase(), Phase::PausedAt(PauseReason::Breakpoint(id)));
 
@@ -182,7 +183,7 @@ fn run_round_debug_when_breakpoint_in_entry_then_pauses_there_and_resumes_to_com
     assert_eq!(vm.read_variable(VarIndex::new(1)).unwrap(), 0);
 
     // Resuming completes the scan; final state matches an unhooked run.
-    let outcome = vm.run_round_debug(0, &mut hook).unwrap();
+    let outcome = vm.run_round_debug(Duration::ZERO, &mut hook).unwrap();
     assert_eq!(outcome, RoundOutcome::Completed);
     assert_eq!(vm.phase(), Phase::CompletedScan);
     assert_eq!(vm.read_variable(VarIndex::new(0)).unwrap(), 10);
@@ -215,7 +216,7 @@ fn run_round_debug_when_breakpoint_in_callee_then_frame_stack_shows_caller_benea
     let id = table.add(func2, 3); // second LOAD_VAR inside the callee
     let mut hook = DebuggerHook::new(&table);
 
-    let outcome = vm.run_round_debug(0, &mut hook).unwrap();
+    let outcome = vm.run_round_debug(Duration::ZERO, &mut hook).unwrap();
     assert_eq!(outcome, RoundOutcome::Paused(PauseReason::Breakpoint(id)));
 
     // Two frames: SCAN beneath, callee on top at the breakpoint offset.
@@ -226,7 +227,7 @@ fn run_round_debug_when_breakpoint_in_callee_then_frame_stack_shows_caller_benea
     assert_eq!(frames[1].pc, 3);
 
     // Resume runs to completion with the correct result.
-    let outcome = vm.run_round_debug(0, &mut hook).unwrap();
+    let outcome = vm.run_round_debug(Duration::ZERO, &mut hook).unwrap();
     assert_eq!(outcome, RoundOutcome::Completed);
     assert_eq!(vm.read_variable(VarIndex::new(0)).unwrap(), 42);
 }
@@ -275,7 +276,7 @@ fn run_round_debug_when_paused_at_every_instruction_then_final_state_matches_unh
     let c = call_container(&scan_bytecode, &[(&func_body, 4, 1, 1)], 3, &[21]);
     let mut rb = VmBuffers::from_container(&c);
     let mut reference = crate::common::load_and_start(&c, &mut rb).unwrap();
-    reference.run_round(0).unwrap();
+    reference.run_round(Duration::ZERO).unwrap();
     let ref_vars: Vec<i32> = (0..3)
         .map(|i| reference.read_variable(VarIndex::new(i)).unwrap())
         .collect();
@@ -289,7 +290,7 @@ fn run_round_debug_when_paused_at_every_instruction_then_final_state_matches_unh
     loop {
         rounds += 1;
         assert!(rounds < 1000, "pause/resume did not converge");
-        match debugged.run_round_debug(0, &mut hook).unwrap() {
+        match debugged.run_round_debug(Duration::ZERO, &mut hook).unwrap() {
             RoundOutcome::Paused(_) => continue,
             RoundOutcome::Completed | RoundOutcome::PausedAfterScan => break,
         }
@@ -312,9 +313,128 @@ fn run_round_debug_when_trap_then_returns_fault_and_phase_faulted() {
 
     let table = BreakpointTable::new();
     let mut hook = DebuggerHook::new(&table);
-    let err = vm.run_round_debug(0, &mut hook).unwrap_err();
-    assert_eq!(err.trap, ironplc_vm::error::Trap::InvalidInstruction(0xFF));
+    let err = vm.run_round_debug(Duration::ZERO, &mut hook).unwrap_err();
+    assert_eq!(err.trap, Trap::InvalidInstruction(0xFF));
     assert_eq!(vm.phase(), Phase::Faulted);
+}
+
+/// Runs one debug round of `container`, which must trap, and returns the trap
+/// with the `(function, pc)` of each frame it left, outermost first.
+fn trap_and_frames(container: &ironplc_container::Container) -> (Trap, Vec<(FunctionId, usize)>) {
+    let mut b = VmBuffers::from_container(container);
+    let mut vm = crate::common::load_and_start(container, &mut b).unwrap();
+    let table = BreakpointTable::new();
+    let mut hook = DebuggerHook::new(&table);
+    let fault = vm.run_round_debug(Duration::ZERO, &mut hook).unwrap_err();
+    let frames = vm
+        .debug_frames()
+        .iter()
+        .map(|f| (f.function_id, f.pc))
+        .collect();
+    (fault.trap, frames)
+}
+
+/// Divides by zero at offset 2.
+const DIVIDE_BY_ZERO: [u8; 4] = [
+    opcode::LOAD_TRUE,
+    opcode::LOAD_FALSE,
+    opcode::DIV_I32,
+    opcode::RET_VOID,
+];
+
+#[test]
+fn debug_frames_when_trap_in_entry_then_pc_is_the_failing_instruction() {
+    let c = call_container(&DIVIDE_BY_ZERO, &[], 1, &[]);
+
+    let (trap, frames) = trap_and_frames(&c);
+
+    assert_eq!(trap, Trap::DivideByZero);
+    assert_eq!(frames, vec![(FunctionId::SCAN, 2)]);
+}
+
+#[test]
+fn debug_frames_when_trap_has_operand_bytes_then_pc_is_the_opcode() {
+    // The variable index is out of range, which the VM finds only after it
+    // has read the operand bytes.
+    let scan = [
+        opcode::LOAD_TRUE,
+        opcode::STORE_VAR_I32,
+        0x63,
+        0x00,
+        opcode::RET_VOID,
+    ];
+    let c = call_container(&scan, &[], 1, &[]);
+
+    let (_, frames) = trap_and_frames(&c);
+
+    assert_eq!(frames, vec![(FunctionId::SCAN, 1)]);
+}
+
+#[test]
+fn debug_frames_when_trap_in_callee_then_caller_is_beneath() {
+    #[rustfmt::skip]
+    let scan = [
+        opcode::CALL, 0x02, 0x00, 0x01, 0x00,
+        opcode::RET_VOID,
+    ];
+    let c = call_container(&scan, &[(&DIVIDE_BY_ZERO, 2, 0, 0)], 1, &[]);
+
+    let (trap, frames) = trap_and_frames(&c);
+
+    assert_eq!(trap, Trap::DivideByZero);
+    // The caller holds its return address, just past the five-byte CALL.
+    assert_eq!(frames, vec![(FunctionId::SCAN, 5), (FunctionId::new(2), 2)]);
+}
+
+#[test]
+fn debug_frames_when_call_overflows_frame_stack_then_pc_is_the_call() {
+    // `call_container` allows two frames: SCAN and one callee. The callee's
+    // own call has nowhere to go.
+    #[rustfmt::skip]
+    let scan = [
+        opcode::CALL, 0x02, 0x00, 0x01, 0x00,
+        opcode::RET_VOID,
+    ];
+    #[rustfmt::skip]
+    let callee = [
+        opcode::LOAD_TRUE,
+        opcode::POP,
+        opcode::CALL, 0x03, 0x00, 0x01, 0x00,
+        opcode::RET_VOID,
+    ];
+    let c = call_container(
+        &scan,
+        &[(&callee, 1, 0, 0), (&[opcode::RET_VOID], 0, 0, 0)],
+        1,
+        &[],
+    );
+
+    let (trap, frames) = trap_and_frames(&c);
+
+    assert_eq!(trap, Trap::CallStackOverflow);
+    assert_eq!(frames, vec![(FunctionId::SCAN, 5), (FunctionId::new(2), 2)]);
+}
+
+#[test]
+fn debug_frames_when_trap_after_resume_then_replaces_the_paused_frames() {
+    #[rustfmt::skip]
+    let scan = [
+        opcode::CALL, 0x02, 0x00, 0x01, 0x00,
+        opcode::RET_VOID,
+    ];
+    let c = call_container(&scan, &[(&DIVIDE_BY_ZERO, 2, 0, 0)], 1, &[]);
+    let mut b = VmBuffers::from_container(&c);
+    let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
+    let table = BreakpointTable::new();
+    let mut hook = DebuggerHook::new(&table);
+    hook.stop_on_entry();
+    vm.run_round_debug(Duration::ZERO, &mut hook).unwrap();
+    assert_eq!(vm.debug_frames().len(), 1);
+
+    vm.run_round_debug(Duration::ZERO, &mut hook).unwrap_err();
+
+    assert_eq!(vm.debug_frames().len(), 2);
+    assert_eq!(vm.debug_frames()[1].pc, 2);
 }
 
 /// Container whose scan calls a doubling function, with fixed offsets used by
@@ -350,7 +470,7 @@ fn run_round_debug_when_step_over_call_then_lands_after_call_in_caller() {
 
     // Pause on the CALL.
     assert!(matches!(
-        vm.run_round_debug(0, &mut hook).unwrap(),
+        vm.run_round_debug(Duration::ZERO, &mut hook).unwrap(),
         RoundOutcome::Paused(PauseReason::Breakpoint(_))
     ));
     assert_eq!(vm.debug_frames().last().unwrap().pc, 3);
@@ -358,7 +478,7 @@ fn run_round_debug_when_step_over_call_then_lands_after_call_in_caller() {
     // Step over the call: land on the next instruction in SCAN, not inside
     // the callee.
     hook.step_over();
-    let outcome = vm.run_round_debug(0, &mut hook).unwrap();
+    let outcome = vm.run_round_debug(Duration::ZERO, &mut hook).unwrap();
     assert_eq!(outcome, RoundOutcome::Paused(PauseReason::Step));
     let frames = vm.debug_frames();
     assert_eq!(frames.len(), 1, "must be back in the caller only");
@@ -377,13 +497,13 @@ fn run_round_debug_when_step_in_call_then_lands_on_first_callee_instruction() {
     let mut hook = DebuggerHook::new(&table);
 
     assert!(matches!(
-        vm.run_round_debug(0, &mut hook).unwrap(),
+        vm.run_round_debug(Duration::ZERO, &mut hook).unwrap(),
         RoundOutcome::Paused(PauseReason::Breakpoint(_))
     ));
 
     // Step in: descend into the callee, landing on its first instruction.
     hook.step_in();
-    let outcome = vm.run_round_debug(0, &mut hook).unwrap();
+    let outcome = vm.run_round_debug(Duration::ZERO, &mut hook).unwrap();
     assert_eq!(outcome, RoundOutcome::Paused(PauseReason::Step));
     let frames = vm.debug_frames();
     assert_eq!(frames.len(), 2, "must have descended one frame");
@@ -405,7 +525,7 @@ fn run_round_debug_when_step_out_of_callee_then_lands_in_caller_after_call() {
 
     // Pause inside the callee.
     assert!(matches!(
-        vm.run_round_debug(0, &mut hook).unwrap(),
+        vm.run_round_debug(Duration::ZERO, &mut hook).unwrap(),
         RoundOutcome::Paused(PauseReason::Breakpoint(_))
     ));
     assert_eq!(vm.debug_frames().len(), 2);
@@ -413,7 +533,7 @@ fn run_round_debug_when_step_out_of_callee_then_lands_in_caller_after_call() {
     // Step out: run the callee to its return, landing back in SCAN just
     // after the CALL.
     hook.step_out();
-    let outcome = vm.run_round_debug(0, &mut hook).unwrap();
+    let outcome = vm.run_round_debug(Duration::ZERO, &mut hook).unwrap();
     assert_eq!(outcome, RoundOutcome::Paused(PauseReason::Step));
     let frames = vm.debug_frames();
     assert_eq!(frames.len(), 1, "must have returned to the caller");
@@ -448,7 +568,7 @@ fn run_round_debug_when_step_scan_then_runs_the_cycle_out_and_pauses_after_scan(
     // Pause mid-scan: the increment has not been stored yet.
     let mut hook = DebuggerHook::new(&table);
     assert!(matches!(
-        vm.run_round_debug(0, &mut hook).unwrap(),
+        vm.run_round_debug(Duration::ZERO, &mut hook).unwrap(),
         RoundOutcome::Paused(PauseReason::Breakpoint(_))
     ));
     assert_eq!(vm.read_variable(VarIndex::new(0)).unwrap(), 0);
@@ -457,7 +577,7 @@ fn run_round_debug_when_step_scan_then_runs_the_cycle_out_and_pauses_after_scan(
     // A scan step finishes the cycle rather than stopping at an instruction.
     hook.step_scan();
     assert_eq!(
-        vm.run_round_debug(0, &mut hook).unwrap(),
+        vm.run_round_debug(Duration::ZERO, &mut hook).unwrap(),
         RoundOutcome::PausedAfterScan
     );
     assert_eq!(vm.read_variable(VarIndex::new(0)).unwrap(), 1);
@@ -480,7 +600,7 @@ fn run_round_debug_when_scan_step_landing_then_stops_at_next_scan_first_instruct
     let mut hook = DebuggerHook::new(&table);
     hook.step_scan();
     assert_eq!(
-        vm.run_round_debug(0, &mut hook).unwrap(),
+        vm.run_round_debug(Duration::ZERO, &mut hook).unwrap(),
         RoundOutcome::PausedAfterScan
     );
 
@@ -489,7 +609,8 @@ fn run_round_debug_when_scan_step_landing_then_stops_at_next_scan_first_instruct
     let mut hook = DebuggerHook::new(&table);
     hook.land_scan_step();
     assert_eq!(
-        vm.run_round_debug(1000, &mut hook).unwrap(),
+        vm.run_round_debug(Duration::from_micros(1000), &mut hook)
+            .unwrap(),
         RoundOutcome::Paused(PauseReason::Step)
     );
     let frames = vm.debug_frames();
@@ -514,14 +635,14 @@ fn run_round_debug_when_step_scan_spans_a_call_then_does_not_stop_on_return() {
     table.add(FunctionId::new(2), 0); // inside the callee
     let mut hook = DebuggerHook::new(&table);
     assert!(matches!(
-        vm.run_round_debug(0, &mut hook).unwrap(),
+        vm.run_round_debug(Duration::ZERO, &mut hook).unwrap(),
         RoundOutcome::Paused(PauseReason::Breakpoint(_))
     ));
     assert_eq!(vm.debug_frames().len(), 2);
 
     hook.step_scan();
     assert_eq!(
-        vm.run_round_debug(0, &mut hook).unwrap(),
+        vm.run_round_debug(Duration::ZERO, &mut hook).unwrap(),
         RoundOutcome::PausedAfterScan
     );
     // The callee's result was stored: the whole scan ran.
@@ -541,14 +662,14 @@ fn run_round_debug_when_breakpoint_during_step_scan_then_stops_at_the_breakpoint
     table.add(FunctionId::SCAN, 7);
     let mut hook = DebuggerHook::new(&table);
     assert!(matches!(
-        vm.run_round_debug(0, &mut hook).unwrap(),
+        vm.run_round_debug(Duration::ZERO, &mut hook).unwrap(),
         RoundOutcome::Paused(PauseReason::Breakpoint(_))
     ));
     assert_eq!(vm.debug_frames().last().unwrap().pc, 0);
 
     hook.step_scan();
     assert!(matches!(
-        vm.run_round_debug(0, &mut hook).unwrap(),
+        vm.run_round_debug(Duration::ZERO, &mut hook).unwrap(),
         RoundOutcome::Paused(PauseReason::Breakpoint(_))
     ));
     assert_eq!(vm.debug_frames().last().unwrap().pc, 7);
@@ -557,8 +678,8 @@ fn run_round_debug_when_breakpoint_during_step_scan_then_stops_at_the_breakpoint
 
 #[test]
 fn run_round_debug_when_no_step_scan_then_completed_scan_is_not_a_pause() {
-    // The `stepping_scan` default must not turn every completed scan into a
-    // stop for hooks that never arm a scan step.
+    // The `step_in_flight` default must not turn every completed scan into a
+    // stop for hooks that never arm a step.
     let c = incrementing_scan_container();
     let mut b = VmBuffers::from_container(&c);
     let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
@@ -566,7 +687,7 @@ fn run_round_debug_when_no_step_scan_then_completed_scan_is_not_a_pause() {
     let table = BreakpointTable::new();
     let mut hook = DebuggerHook::new(&table);
     assert_eq!(
-        vm.run_round_debug(0, &mut hook).unwrap(),
+        vm.run_round_debug(Duration::ZERO, &mut hook).unwrap(),
         RoundOutcome::Completed
     );
 }
@@ -586,7 +707,8 @@ fn uptime_when_scan_resumed_then_keeps_the_starting_clock() {
 
     // Fresh scan at 5 ms: the pause reports that scan's clock.
     assert!(matches!(
-        vm.run_round_debug(5_000, &mut hook).unwrap(),
+        vm.run_round_debug(Duration::from_micros(5_000), &mut hook)
+            .unwrap(),
         RoundOutcome::Paused(PauseReason::Breakpoint(_))
     ));
     assert_eq!(vm.uptime(), Duration::from_millis(5));
@@ -594,7 +716,8 @@ fn uptime_when_scan_resumed_then_keeps_the_starting_clock() {
     // Resuming the same scan with a later clock leaves it where it was.
     hook.suppress_next_breakpoint();
     assert_eq!(
-        vm.run_round_debug(9_000, &mut hook).unwrap(),
+        vm.run_round_debug(Duration::from_micros(9_000), &mut hook)
+            .unwrap(),
         RoundOutcome::Completed
     );
     assert_eq!(vm.uptime(), Duration::from_millis(5));
@@ -602,7 +725,8 @@ fn uptime_when_scan_resumed_then_keeps_the_starting_clock() {
     // The next scan is fresh, so it picks the new clock up.
     let mut hook = DebuggerHook::new(&table);
     assert!(matches!(
-        vm.run_round_debug(11_000, &mut hook).unwrap(),
+        vm.run_round_debug(Duration::from_micros(11_000), &mut hook)
+            .unwrap(),
         RoundOutcome::Paused(PauseReason::Breakpoint(_))
     ));
     assert_eq!(vm.uptime(), Duration::from_millis(11));

@@ -79,6 +79,8 @@ Example
    result := WORD#16#F0F0 OR WORD#16#FF00;      (* operator form *)
    result := OR(WORD#16#F0F0, WORD#16#FF00, WORD#16#000F);    (* result = 16#FFFF *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

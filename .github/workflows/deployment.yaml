@@ -21,6 +21,12 @@ on:
         type: boolean
         description: 'If set, run as a dry run and do not create the release artifacts'
         default: true
+      # Read by the end to end test jobs as
+      # `inputs.dryrun && inputs.dryrun-test-version-override || needs.release.outputs.version`.
+      # The override must come first: the release job always computes the next
+      # version, even in a dry run, so `needs.release.outputs.version` is never
+      # empty. It applies to dry runs only, so a real release always tests the
+      # version it publishes.
       dryrun-test-version-override:
         type: string
         description: 'If set, provide a version number for end to end tests (instead of creating a new version for testing)'
@@ -97,8 +103,8 @@ jobs:
     uses: ./.github/workflows/partial_integration_test.yaml
     if: ${{ !inputs.dryrun || inputs.dryrun-test-version-override }}
     with:
-      extension-version: ${{ needs.release.outputs.version || inputs.dryrun-test-version-override }}
-      compiler-version: ${{ needs.release.outputs.version || inputs.dryrun-test-version-override  }}
+      extension-version: ${{ inputs.dryrun && inputs.dryrun-test-version-override || needs.release.outputs.version }}
+      compiler-version: ${{ inputs.dryrun && inputs.dryrun-test-version-override || needs.release.outputs.version }}
       ironplcc-installer-x86_64-windows-filename: "ironplcc-x86_64-windows.exe"
       # Smoke test the Visual Studio Marketplace build: it is the channel most
       # users install from, and its extension ID (ironplc.ironplc-vscode)
@@ -120,7 +126,7 @@ jobs:
     uses: ./.github/workflows/partial_install_script_test.yaml
     if: ${{ !inputs.dryrun || inputs.dryrun-test-version-override }}
     with:
-      compiler-version: ${{ needs.release.outputs.version || inputs.dryrun-test-version-override }}
+      compiler-version: ${{ inputs.dryrun && inputs.dryrun-test-version-override || needs.release.outputs.version }}
 
   opencode-e2e-test:
     name: OpenCode Integration E2E Test
@@ -131,7 +137,7 @@ jobs:
     uses: ./.github/workflows/partial_opencode_e2e.yaml
     if: ${{ !inputs.dryrun || inputs.dryrun-test-version-override }}
     with:
-      compiler-version: ${{ needs.release.outputs.version || inputs.dryrun-test-version-override }}
+      compiler-version: ${{ inputs.dryrun && inputs.dryrun-test-version-override || needs.release.outputs.version }}
       model: "qwen2.5:1.5b"
 
   library-e2e-test:
@@ -143,7 +149,19 @@ jobs:
     uses: ./.github/workflows/partial_library_e2e.yaml
     if: ${{ !inputs.dryrun || inputs.dryrun-test-version-override }}
     with:
-      compiler-version: ${{ needs.release.outputs.version || inputs.dryrun-test-version-override }}
+      compiler-version: ${{ inputs.dryrun && inputs.dryrun-test-version-override || needs.release.outputs.version }}
+
+  oip-e2e-test:
+    name: Open Industry Project E2E Test
+    # Install the just-published compiler, compile a program with
+    # --output-format oip, and check the module with a pinned version of the
+    # Open Industry Project: its check-module script and its headless
+    # project-test runner.
+    needs: [release, upload-release-artifacts]
+    uses: ./.github/workflows/partial_oip_e2e.yaml
+    if: ${{ !inputs.dryrun || inputs.dryrun-test-version-override }}
+    with:
+      compiler-version: ${{ inputs.dryrun && inputs.dryrun-test-version-override || needs.release.outputs.version }}
 
   playground-e2e-test:
     name: Playground E2E Test
@@ -158,7 +176,7 @@ jobs:
     # if those are failing so we depend on those. In particular,
     # install-script-smoke-test must pass before we publish the
     # docs site, because the site serves install.sh.
-    needs: [release, smoke-test, install-script-smoke-test, opencode-e2e-test, library-e2e-test, playground-e2e-test]
+    needs: [release, smoke-test, install-script-smoke-test, opencode-e2e-test, library-e2e-test, oip-e2e-test, playground-e2e-test]
     # peaceiris/actions-gh-pages pushes the gh-pages branch via GITHUB_TOKEN.
     permissions:
       contents: write
@@ -174,7 +192,7 @@ jobs:
     # Scopes VS_MARKETPLACE_TOKEN, OVSX_PAT to deployments from main.
     # See specs/adrs/0032-ci-gating-and-secret-scoping.md.
     environment: production
-    # irongut/EditRelease flips the release to latest via GITHUB_TOKEN.
+    # The last step marks the release as the latest via GITHUB_TOKEN.
     permissions:
       contents: write
     defaults:
@@ -183,16 +201,16 @@ jobs:
     steps:
       # Checkout the repository/fetch input artifacts
       - name: Checkout tag ${{ needs.release.outputs.commit-tag }}
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: ${{ needs.release.outputs.commit-tag }}
         with:
           ref: ${{ needs.release.outputs.commit-tag  }}
       - name: Checkout HEAD
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: ${{ !needs.release.outputs.commit-tag }}
       # The Open VSX build (extension ID ironplc.ironplc).
       - name: Download VSIX Build Artifact
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ironplc-vscode-extension.vsix
           path: ./integrations/vscode
@@ -201,14 +219,16 @@ jobs:
       # and each VSIX carries its own extension ID, so each registry is
       # published from its own artifact.
       - name: Download Marketplace VSIX Build Artifact
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ironplc-vscode-extension-marketplace.vsix
           path: ./integrations/vscode
       
       # Configure the execution environment
-      - uses: taiki-e/install-action@01159adff8f38113be7211e869405f6f6abf02d7 # just
-      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+        with:
+          tool: just
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
 
       # Execute build recipes
       - name: Install dependencies
@@ -227,15 +247,16 @@ jobs:
         env:
           OVSX_PAT: ${{ secrets.OVSX_PAT }}
 
-      # Save artifacts
+      # Take the release out of prerelease and mark it as the latest one.
+      # `make_latest` has to be explicit: without it, GitHub can keep calling an
+      # older release the latest. install.sh installs the release that GitHub
+      # calls the latest.
       - name: Publish GitHub Release
         if: ${{ !inputs.dryrun }}
-        uses: irongut/EditRelease@ccf529ad26dddf9996e7dd0f24ca5da4ea507cc2 # v1.2.0
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          id: ${{ needs.release.outputs.gh-release-id }}
-          prerelease: false
-          makeLatest: true
+        run: gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" -F prerelease=false -f make_latest=true --jq .html_url
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_ID: ${{ needs.release.outputs.gh-release-id }}
 
   publish-playground:
     name: Publish Playground to playground.ironplc.com
@@ -246,7 +267,7 @@ jobs:
     environment: production
     steps:
       - name: Download playground artifact
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ironplc-playground
           path: ./playground-dist
@@ -277,19 +298,21 @@ jobs:
         working-directory: ./compiler
     steps:
       # Fetch input artifacts and code
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: ${{ !inputs.dryrun }}
         with:
           ref: ${{ needs.release.outputs.commit-tag }}
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: ${{ inputs.dryrun }}
 
       # Configure the execution environment
-      - uses: taiki-e/install-action@01159adff8f38113be7211e869405f6f6abf02d7 # just
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+        with:
+          tool: just
 
       # Execute build recipes
       - name: Build Homebrew repository
-        run: just publish ${{ needs.release.outputs.version }} ironplcc-x86_64-macos.tar.gz ironplcc-x86_64-linux-musl.tar.gz
+        run: just publish ${{ needs.release.outputs.version }}
 
       # Save artifacts
       - name: Copy to Homebrew Tap Repository

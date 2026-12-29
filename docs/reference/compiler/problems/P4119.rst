@@ -1,0 +1,41 @@
+=====
+P4119
+=====
+
+.. problem-summary:: P4119
+
+This error occurs when ``REF`` or ``ADR`` takes the address of a variable
+declared ``CONSTANT``. A constant holds its initial value for the whole run,
+and the compiler relies on that: it may keep one copy of a constant for every
+instance of a function block. A write through the address would change the
+constant, so the compiler does not let its address be taken.
+
+Example
+-------
+
+The following code will generate error P4119:
+
+.. code-block::
+
+   FUNCTION_BLOCK Table
+   VAR CONSTANT
+       Values : ARRAY[1..3] OF INT := [1, 2, 3];
+   END_VAR
+   VAR
+       p : REF_TO ARRAY[1..3] OF INT;
+   END_VAR
+       p := REF(Values);  (* Error: Values is a constant *)
+   END_FUNCTION_BLOCK
+
+To fix this error, read the constant directly, or declare the variable
+without ``CONSTANT`` if the program needs its address:
+
+.. code-block::
+
+   FUNCTION_BLOCK Table
+   VAR
+       Values : ARRAY[1..3] OF INT := [1, 2, 3];
+       p : REF_TO ARRAY[1..3] OF INT;
+   END_VAR
+       p := REF(Values);
+   END_FUNCTION_BLOCK

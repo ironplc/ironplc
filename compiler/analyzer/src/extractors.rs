@@ -108,7 +108,9 @@ impl From<&SemanticType> for TypeSymbolKind {
         match semantic_type {
             SemanticType::Enumeration { .. } => TypeSymbolKind::Enumeration,
             SemanticType::Structure { .. } => TypeSymbolKind::Structure,
-            SemanticType::Array { .. } => TypeSymbolKind::Array,
+            SemanticType::Array { .. } | SemanticType::VariableLengthArray { .. } => {
+                TypeSymbolKind::Array
+            }
             SemanticType::Subrange { .. } => TypeSymbolKind::Subrange,
             SemanticType::String { .. } => TypeSymbolKind::String,
             SemanticType::Reference { .. } => TypeSymbolKind::Reference,

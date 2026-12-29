@@ -160,7 +160,9 @@ pub const OP_CLASS_FB_STORE_PARAM: u8 = 0x27;
 pub const OP_CLASS_FB_LOAD_PARAM: u8 = 0x28;
 /// Op class: invoke FB body.
 pub const OP_CLASS_FB_CALL: u8 = 0x29;
-/// Op class: load array element.
+/// Op class: reach an element of an array's storage. Type tag selects what
+/// is pushed: 0 = LOAD_ARRAY (the element's value), 1 = REF_ELEM (a
+/// data-region reference to the element). Tags 2 and 3 are free.
 pub const OP_CLASS_LOAD_ARRAY: u8 = 0x2A;
 /// Op class: store into an array's storage. Type tag selects the granularity:
 /// 0 = STORE_ARRAY (one element at a runtime index), 1 = COPY_REGION (the
@@ -554,6 +556,20 @@ declare_instruction_set! {
     /// Pops 1 (flat index), pushes 1 (element value). Net stack: 0.
     LOAD_ARRAY = (OP_CLASS_LOAD_ARRAY, 0) => [VarIndex, ArrayDescIndex];
 
+    /// Push a data-region reference to an array element or structure field
+    /// (`crate::reference`), as a `VAR_IN_OUT` argument `arr[i]` or `s.x`
+    /// is passed.
+    /// Operand 1: u16 variable table index (little-endian). The slot holds
+    ///            the array's or structure's data-region byte offset.
+    /// Operand 2: u16 array descriptor index (little-endian).
+    /// Pops 1 (flat index, checked against the descriptor as `LOAD_ARRAY`
+    /// checks it), pushes 1 (the reference). Net stack: 0. The element is
+    /// `index` times the descriptor's stride past the offset.
+    ///
+    /// A type-tag variant of `LOAD_ARRAY`: the same element, reached the
+    /// same way, with its reference pushed instead of its value.
+    REF_ELEM = (OP_CLASS_LOAD_ARRAY, 1) => [VarIndex, ArrayDescIndex];
+
     /// Store a value to an array element.
     /// Operand 1: u16 variable table index (little-endian).
     /// Operand 2: u16 array descriptor index (little-endian).
@@ -663,13 +679,14 @@ declare_instruction_set! {
     /// Operand: u16 variable index (little-endian).
     LOAD_VAR_F64 = (OP_CLASS_LOAD_VAR, T_F64) => [VarIndex];
 
-    /// Indirect load: pops a reference (variable index) from the stack,
-    /// loads the referenced variable's value, and pushes it.
+    /// Indirect load: pops a reference from the stack, loads the value it
+    /// names, and pushes it. The reference is a variable reference or a
+    /// data-region reference to an 8-byte slot (`crate::reference`).
     /// No operand. Stack: [..., ref] → [..., value].
     LOAD_INDIRECT = (OP_CLASS_LOAD_INDIRECT, 0) => [];
 
-    /// Indirect store: pops a value and a reference (variable index) from the stack,
-    /// stores the value into the referenced variable.
+    /// Indirect store: pops a reference and a value from the stack, and
+    /// stores the value in what the reference names, as for `LOAD_INDIRECT`.
     /// No operand. Stack: [..., value, ref] → [...].
     STORE_INDIRECT = (OP_CLASS_STORE_INDIRECT, 0) => [];
 

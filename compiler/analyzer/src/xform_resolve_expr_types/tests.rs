@@ -20,6 +20,7 @@ mod enumerated_value;
 mod expr_type;
 mod inputs_of_one_type;
 mod member;
+mod omitted_input;
 mod single_assignment;
 mod subscript;
 
@@ -51,6 +52,13 @@ fn run_pass_with_options(program: &str, options: &CompilerOptions) -> Resolved {
     let mut function_environment = FunctionEnvironmentBuilder::new()
         .with_stdlib_functions()
         .build();
+    // As the analyzer does, ATAN2 is a standard function only with a base set
+    // of Edition 3.
+    if options.base_set == ironplc_parser::options::BaseSetName::Iec61131_3Ed3 {
+        function_environment
+            .insert(crate::intermediates::stdlib_function::get_atan2_function())
+            .unwrap();
+    }
     let mut symbol_environment = SymbolEnvironment::new();
     let library = crate::xform_resolve_decl_types::apply(library, &mut type_environment).unwrap();
     let (library, _diagnostics) = xform_resolve_symbol_and_function_environment::apply(
@@ -60,9 +68,14 @@ fn run_pass_with_options(program: &str, options: &CompilerOptions) -> Resolved {
         &mut type_environment,
     )
     .unwrap();
-    let library = xform_resolve_late_bound_expr_kind::apply(library, &symbol_environment)
-        .unwrap()
-        .0;
+    let library = xform_resolve_late_bound_expr_kind::apply(
+        library,
+        &symbol_environment,
+        &type_environment,
+        &function_environment,
+    )
+    .unwrap()
+    .0;
     let (library, diagnostics) = apply(
         library,
         &symbol_environment,
@@ -625,13 +638,13 @@ FUNCTION_BLOCK FB_TEST
 VAR
     target : INT;
 END_VAR
-    target := q;
 METHOD m
 VAR
     q : INT;
 END_VAR
     q := 1;
 END_METHOD
+    target := q;
 END_FUNCTION_BLOCK";
 
     let result = run_pass_with_options(program, &opts_with_fb_inheritance());
@@ -698,4 +711,60 @@ END_PROGRAM";
         types.last().unwrap().as_ref().map(|t| t.to_string()),
         Some("int".into())
     );
+}
+
+/// A receiver that follows steps types the call from the block the variable
+/// it is has: here an element of an array of pointers, dereferenced.
+#[test]
+fn apply_when_method_call_through_pointer_element_then_resolves_return_type() {
+    let program = "
+FUNCTION_BLOCK FB_Motor
+METHOD GetSpeed : REAL
+    GetSpeed := 1.0;
+END_METHOD
+END_FUNCTION_BLOCK
+
+PROGRAM main
+VAR
+    ps : ARRAY[1..2] OF POINTER TO FB_Motor;
+    v : REAL;
+END_VAR
+v := ps[1]^.GetSpeed();
+END_PROGRAM";
+    let options = CompilerOptions {
+        allow_fb_inheritance: true,
+        allow_pointer_to: true,
+        ..CompilerOptions::default()
+    };
+
+    let result = run_pass_with_options(program, &options);
+    let types = collect_assignment_types(&result);
+
+    assert_eq!(
+        types.last().unwrap().as_ref().map(|t| t.to_string()),
+        Some("real".into())
+    );
+}
+
+/// A receiver whose variable is not a function block gives the call no type.
+#[test]
+fn apply_when_method_call_through_pointer_to_non_block_then_unresolved() {
+    let program = "
+PROGRAM main
+VAR
+    p : POINTER TO INT;
+    v : REAL;
+END_VAR
+v := p^.GetSpeed();
+END_PROGRAM";
+    let options = CompilerOptions {
+        allow_fb_inheritance: true,
+        allow_pointer_to: true,
+        ..CompilerOptions::default()
+    };
+
+    let result = run_pass_with_options(program, &options);
+    let types = collect_assignment_types(&result);
+
+    assert_eq!(types.last().unwrap(), &None);
 }

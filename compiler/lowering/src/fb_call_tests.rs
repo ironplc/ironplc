@@ -92,9 +92,10 @@ fn lower_statement_when_block_called_inside_if_then_among_its_statements() {
     );
 }
 
-/// A call that binds a `VAR_IN_OUT` is not lowered.
+/// REQ-LOW-lowering-232: a call that binds a `VAR_IN_OUT` assigns the field
+/// a reference to the variable it names, before the call.
 #[test]
-fn lower_statement_when_in_out_bound_then_unsupported() {
+fn lower_statement_when_in_out_bound_then_field_assigned_reference() {
     let outcome = lower(
         "FUNCTION_BLOCK Acc
          VAR_IN_OUT total : DINT; END_VAR
@@ -105,7 +106,10 @@ fn lower_statement_when_in_out_bound_then_unsupported() {
          END_PROGRAM",
         "main",
     );
-    assert_eq!(outcome.statements, ["unsupported"]);
+    assert_eq!(
+        outcome.statements,
+        ["assign v0^.f0.f0 (ref_to v0^.f1)\nfb-call v0^.f0 pou1"]
+    );
 }
 
 /// REQ-LOW-lowering-069: a call of a standard timer lowers as a call of any

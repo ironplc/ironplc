@@ -12,7 +12,8 @@ use std::path::Path;
 use ironplc_container::opcode;
 use ironplc_container::opcode::{DecodeStop, DecodedInstruction, Instruction, Operand};
 use ironplc_container::{
-    ConstType, Container, FLAG_HAS_DEBUG_SECTION, FLAG_HAS_SYSTEM_UPTIME, FLAG_HAS_TYPE_SECTION,
+    ConstType, Container, FLAG_HAS_DEBUG_SECTION, FLAG_HAS_SYSTEM_TIME_OF_DAY,
+    FLAG_HAS_SYSTEM_UPTIME, FLAG_HAS_TYPE_SECTION,
 };
 use serde_json::{json, Value};
 
@@ -65,6 +66,7 @@ fn disassemble_header(container: &Container) -> Value {
         "flags": {
             "raw": flags,
             "hasSystemUptime": (flags & FLAG_HAS_SYSTEM_UPTIME) != 0,
+            "hasSystemTimeOfDay": (flags & FLAG_HAS_SYSTEM_TIME_OF_DAY) != 0,
             // No flag bit marks a signature section; its directory entry does.
             "hasContentSignature": h.sig_section_offset != 0,
             "hasDebugSection": (flags & FLAG_HAS_DEBUG_SECTION) != 0,
@@ -554,7 +556,7 @@ mod tests {
     fn disassemble_when_steel_thread_then_header_has_format_version() {
         let container = steel_thread_container();
         let result = disassemble(&container);
-        assert_eq!(result["header"]["formatVersion"], 4);
+        assert_eq!(result["header"]["formatVersion"], 7);
     }
 
     #[test]
@@ -572,11 +574,23 @@ mod tests {
     }
 
     #[test]
+    fn disassemble_when_time_of_day_flag_set_then_reports_time_of_day() {
+        let mut container = ContainerBuilder::new().num_variables(1).build();
+        container.header.flags |= FLAG_HAS_SYSTEM_TIME_OF_DAY;
+
+        let result = disassemble(&container);
+
+        assert_eq!(result["header"]["flags"]["hasSystemTimeOfDay"], true);
+        assert_eq!(result["header"]["flags"]["hasSystemUptime"], false);
+    }
+
+    #[test]
     fn disassemble_when_system_uptime_flag_set_then_reports_uptime_not_signature() {
         let mut container = steel_thread_container();
         container.header.flags |= FLAG_HAS_SYSTEM_UPTIME;
         let result = disassemble(&container);
         assert_eq!(result["header"]["flags"]["hasSystemUptime"], true);
+        assert_eq!(result["header"]["flags"]["hasSystemTimeOfDay"], false);
         assert_eq!(result["header"]["flags"]["hasContentSignature"], false);
     }
 
@@ -733,7 +747,7 @@ mod tests {
         tmp.flush().unwrap();
 
         let result = disassemble_file(tmp.path());
-        assert_eq!(result["header"]["formatVersion"], 4);
+        assert_eq!(result["header"]["formatVersion"], 7);
         assert_eq!(result["header"]["numVariables"], 2);
     }
 
@@ -982,8 +996,12 @@ mod tests {
     #[case::sel_i32(opcode::builtin::SEL_I32, "SEL_I32 (0x0347)")]
     #[case::shl_i32(opcode::builtin::SHL_I32, "SHL_I32 (0x0348)")]
     #[case::rol_u8(opcode::builtin::ROL_U8, "ROL_U8 (0x0350)")]
-    #[case::bcd_to_int_32(opcode::builtin::BCD_TO_INT_32, "BCD_TO_INT_32 (0x0393)")]
-    #[case::int_to_bcd_64(opcode::builtin::INT_TO_BCD_64, "INT_TO_BCD_64 (0x0398)")]
+    #[case::bcd_to_int_32(opcode::builtin::BCD_TO_INT_32_TRAP, "BCD_TO_INT_32_TRAP (0x0508)")]
+    #[case::int_to_bcd_64(
+        opcode::builtin::INT_TO_BCD_64_LOW_DIGITS,
+        "INT_TO_BCD_64_LOW_DIGITS (0x051D)"
+    )]
+    #[case::retired_bcd(0x0393, "0x0393")]
     #[case::sqrt_f32(opcode::builtin::SQRT_F32, "SQRT_F32 (0x035E)")]
     #[case::unknown_id(0x00FF, "0x00FF")]
     fn decode_when_builtin_then_operand_shows_name(

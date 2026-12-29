@@ -2,8 +2,8 @@
   "name": "ironplc",
   "displayName": "IronPLC",
   "publisher": "ironplc",
-  "description": "IEC 61131-3 Structured Text language support with real-time error checking, syntax highlighting, and build tools for PLC programs.",
-  "version": "0.250.0",
+  "description": "Structured Text (IEC 61131-3) support with real-time error checking and build tools, and profiles for TwinCAT, CODESYS, RuSTy, and strict IEC 61131-3.",
+  "version": "0.267.0",
   "icon": "images/logo.png",
   "engines": {
     "vscode": "^1.75.0",
@@ -15,6 +15,15 @@
   },
   "categories": [
     "Programming Languages"
+  ],
+  "keywords": [
+    "iec 61131-3",
+    "structured text",
+    "plc",
+    "twincat",
+    "codesys",
+    "rusty",
+    "plcopen"
   ],
   "homepage": "https://www.ironplc.com",
   "repository": {
@@ -32,6 +41,7 @@
     "onLanguage:twincat-pou",
     "onLanguage:twincat-gvl",
     "onLanguage:twincat-dut",
+    "onLanguage:twincat-tto",
     "onLanguage:plcopen-xml",
     "onDebugResolve:ironplc"
   ],
@@ -124,8 +134,16 @@
           "default": "",
           "editPresentation": "singlelineText"
         },
-        "ironplc.dialect": {
-          "markdownDescription": "Language dialect preset. Controls IEC edition and extensions.\n\n- `iec61131-3-ed2`: Strict IEC 61131-3:2003 (Edition 2)\n- `iec61131-3-ed3`: IEC 61131-3:2013 (Edition 3) with `LTIME`, `REF_TO`, and the object-oriented keywords (`EXTENDS`, `INTERFACE`, `METHOD`, etc.)\n- `rusty`: RuSTy-compatible — Edition 2 base with `REF_TO` and the extensions RuSTy accepts\n- `codesys`: CODESYS-compatible — Edition 2 base with `REF_TO` and the CODESYS extensions\n- `twincat`: TwinCAT-compatible — Edition 2 base with the extensions TwinCAT shares with CODESYS (no `REF_TO`; TwinCAT uses `REFERENCE TO`/`POINTER TO`)",
+        "ironplc.ignoredLibraries": {
+          "markdownDescription": "Library references to ignore, by exact name, for example `Tc3_Module`. A project-file reference to a listed library activates nothing and reports no P6011. List only libraries your project uses nothing from. Reload the window after changing this setting.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "ironplc.profile": {
+          "markdownDescription": "The target: its language dialect, behavior policies and base set (the standard functions and function blocks a program has with no library reference). `ironplc.dialect` and `ironplc.baseSet` change what it selects. Reload the window after changing this setting.",
           "type": "string",
           "default": "iec61131-3-ed2",
           "enum": [
@@ -133,21 +151,88 @@
             "iec61131-3-ed3",
             "rusty",
             "codesys",
-            "twincat"
+            "twincat",
+            "oip"
           ],
           "enumItemLabels": [
             "IEC 61131-3:2003 (Edition 2)",
             "IEC 61131-3:2013 (Edition 3)",
-            "RuSTy-compatible",
-            "CODESYS-compatible",
-            "TwinCAT-compatible"
+            "RuSTy",
+            "CODESYS",
+            "Beckhoff TwinCAT 3",
+            "Open Industry Project (experimental)"
           ],
           "enumDescriptions": [
             "IEC 61131-3:2003 (Edition 2)",
             "IEC 61131-3:2013 (Edition 3)",
+            "RuSTy",
+            "CODESYS",
+            "Beckhoff TwinCAT 3",
+            "Open Industry Project (experimental)"
+          ]
+        },
+        "ironplc.dialect": {
+          "markdownDescription": "Language dialect, replacing the dialect `ironplc.profile` selects: the IEC edition and extensions. The profile's behavior policies and base set stay. Leave empty to use the profile's.\n\n- `iec61131-3-ed2`: Strict IEC 61131-3:2003 (Edition 2)\n- `iec61131-3-ed3`: IEC 61131-3:2013 (Edition 3) with `LTIME`, `REF_TO`, and the object-oriented keywords (`EXTENDS`, `INTERFACE`, `METHOD`, etc.)\n- `rusty`: RuSTy-compatible — Edition 2 base with `REF_TO` and the extensions RuSTy accepts\n- `codesys`: CODESYS-compatible — Edition 2 base with `REF_TO` and the CODESYS extensions\n- `twincat`: TwinCAT-compatible — Edition 2 base with the extensions TwinCAT shares with CODESYS (no `REF_TO`; TwinCAT uses `REFERENCE TO`/`POINTER TO`)\n- `oip`: Open Industry Project-compatible (experimental) — Edition 3 base with the extensions OIP accepts",
+          "type": "string",
+          "default": "",
+          "enum": [
+            "",
+            "iec61131-3-ed2",
+            "iec61131-3-ed3",
+            "rusty",
+            "codesys",
+            "twincat",
+            "oip"
+          ],
+          "enumItemLabels": [
+            "The profile's",
+            "IEC 61131-3:2003 (Edition 2)",
+            "IEC 61131-3:2013 (Edition 3)",
             "RuSTy-compatible",
             "CODESYS-compatible",
-            "TwinCAT-compatible"
+            "TwinCAT-compatible",
+            "Open Industry Project-compatible (experimental)"
+          ],
+          "enumDescriptions": [
+            "The dialect ironplc.profile selects",
+            "IEC 61131-3:2003 (Edition 2)",
+            "IEC 61131-3:2013 (Edition 3)",
+            "RuSTy-compatible",
+            "CODESYS-compatible",
+            "TwinCAT-compatible",
+            "Open Industry Project-compatible (experimental)"
+          ]
+        },
+        "ironplc.baseSet": {
+          "markdownDescription": "Base set: the standard functions and function blocks a program has with no library reference, replacing what `ironplc.profile` selects. Leave empty to use the profile's. Reload the window after changing this setting.",
+          "type": "string",
+          "default": "",
+          "enum": [
+            "",
+            "iec61131-3-ed2",
+            "iec61131-3-ed3",
+            "rusty",
+            "codesys",
+            "twincat",
+            "oip"
+          ],
+          "enumItemLabels": [
+            "The profile's",
+            "IEC 61131-3:2003 (Edition 2)",
+            "IEC 61131-3:2013 (Edition 3)",
+            "RuSTy",
+            "CODESYS",
+            "Beckhoff TwinCAT 3",
+            "Open Industry Project (experimental)"
+          ],
+          "enumDescriptions": [
+            "The base set ironplc.profile selects",
+            "IEC 61131-3:2003 (Edition 2)",
+            "IEC 61131-3:2013 (Edition 3)",
+            "RuSTy",
+            "CODESYS",
+            "Beckhoff TwinCAT 3",
+            "Open Industry Project (experimental)"
           ]
         }
       }
@@ -199,6 +284,17 @@
         "configuration": "./decl/61131-3-st-language-configuration.json"
       },
       {
+        "id": "twincat-tto",
+        "aliases": [
+          "TwinCAT Task (.TcTTO)",
+          "TwinCAT Task"
+        ],
+        "extensions": [
+          ".TcTTO"
+        ],
+        "configuration": "./decl/plcopen-xml-language-configuration.json"
+      },
+      {
         "id": "plcopen-xml",
         "aliases": [
           "PLCopen XML",
@@ -247,6 +343,11 @@
         "embeddedLanguages": {
           "meta.embedded.block.st": "61131-3-st"
         }
+      },
+      {
+        "language": "twincat-tto",
+        "scopeName": "source.plcopen-xml",
+        "path": "./syntaxes/plcopen-xml.tmLanguage.json"
       }
     ],
     "customEditors": [
@@ -360,30 +461,30 @@
     "watch": "tsc -watch -p ./",
     "pretest": "npm run compile && npm run lint",
     "validate-grammars": "node scripts/validate-grammars.js",
-    "lint": "eslint src/**/*.ts && npm run validate-grammars",
-    "test:unit": "c8 --check-coverage --lines 80 --include 'out/*.js' mocha --ui tdd 'out/test/unit/**/*.test.js'",
+    "lint": "eslint src --max-warnings 0 && npm run validate-grammars",
+    "test:unit": "c8 --check-coverage --lines 80 --include 'out/**/*.js' --exclude 'out/test/**' --exclude 'out/screenshots/**' mocha --ui tdd 'out/test/unit/**/*.test.js'",
     "test:functional": "node ./out/test/functional/runTest.js",
-    "test:grammar": "vscode-tmgrammar-snap -s source.plcopen-xml \"tests/grammar/snap/**/*.xml\" && vscode-tmgrammar-snap \"tests/grammar/snap/**/*.st\" && vscode-tmgrammar-snap \"tests/grammar/snap/**/*.TcPOU\" && vscode-tmgrammar-snap \"tests/grammar/snap/**/*.TcGVL\" && vscode-tmgrammar-snap \"tests/grammar/snap/**/*.TcDUT\"",
-    "test:grammar:update": "vscode-tmgrammar-snap -u -s source.plcopen-xml \"tests/grammar/snap/**/*.xml\" && vscode-tmgrammar-snap -u \"tests/grammar/snap/**/*.st\" && vscode-tmgrammar-snap -u \"tests/grammar/snap/**/*.TcPOU\" && vscode-tmgrammar-snap -u \"tests/grammar/snap/**/*.TcGVL\" && vscode-tmgrammar-snap -u \"tests/grammar/snap/**/*.TcDUT\"",
+    "test:grammar": "vscode-tmgrammar-snap -s source.plcopen-xml \"tests/grammar/snap/**/*.xml\" && vscode-tmgrammar-snap \"tests/grammar/snap/**/*.st\" && vscode-tmgrammar-snap \"tests/grammar/snap/**/*.TcPOU\" && vscode-tmgrammar-snap \"tests/grammar/snap/**/*.TcGVL\" && vscode-tmgrammar-snap \"tests/grammar/snap/**/*.TcDUT\" && vscode-tmgrammar-snap \"tests/grammar/snap/**/*.TcTTO\"",
+    "test:grammar:update": "vscode-tmgrammar-snap -u -s source.plcopen-xml \"tests/grammar/snap/**/*.xml\" && vscode-tmgrammar-snap -u \"tests/grammar/snap/**/*.st\" && vscode-tmgrammar-snap -u \"tests/grammar/snap/**/*.TcPOU\" && vscode-tmgrammar-snap -u \"tests/grammar/snap/**/*.TcGVL\" && vscode-tmgrammar-snap -u \"tests/grammar/snap/**/*.TcDUT\" && vscode-tmgrammar-snap -u \"tests/grammar/snap/**/*.TcTTO\"",
     "check-invariants": "node out/test/checkInvariants.js"
   },
   "devDependencies": {
-    "@stylistic/eslint-plugin": "^5",
+    "@stylistic/eslint-plugin": "^6",
     "@stylistic/eslint-plugin-ts": "^4",
     "@types/mocha": "^10.0.0",
     "@types/node": "26.x",
     "@types/upng-js": "^2.1.5",
     "@types/vscode": "^1.75.0",
-    "@typescript-eslint/eslint-plugin": "^8.72.0",
-    "@typescript-eslint/parser": "^8.72.0",
-    "@vscode/test-electron": "^3.0.0",
+    "@typescript-eslint/eslint-plugin": "^8.77.0",
+    "@typescript-eslint/parser": "^8.77.0",
+    "@vscode/test-electron": "^4.0.0",
     "@vscode/vsce": "^4.0.0",
     "ajv": "^8.17.1",
     "ajv-draft-04": "^1.0.0",
     "c8": "^12.0.0",
     "esbuild": "^0.28.1",
     "eslint": "^10.7.0",
-    "glob": "^13.0.6",
+    "glob": "^15.0.10",
     "mocha": "^12.0.0",
     "ovsx": "^1.0.2",
     "playwright": "^1.52.0",
@@ -392,7 +493,7 @@
     "vscode-tmgrammar-test": "^0.1.3"
   },
   "dependencies": {
-    "vscode-languageclient": "^10"
+    "vscode-languageclient": "^12"
   },
   "overrides": {
     "serialize-javascript": "^7.0.5",

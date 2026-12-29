@@ -43,7 +43,7 @@ use ironplc_problems::Problem;
 use std::convert::Infallible;
 
 use crate::{
-    callee_resolution::{instance_type, CallParameters, FunctionBlocks},
+    callee_resolution::{receiver_block, CallParameters, FunctionBlocks},
     result::SemanticResult,
     rule_support::{run_rule, DiagnosticVisitor},
     semantic_context::SemanticContext,
@@ -54,17 +54,23 @@ use ironplc_parser::options::CompilerOptions;
 pub fn apply(
     lib: &Library,
     context: &SemanticContext,
-    _options: &CompilerOptions,
+    options: &CompilerOptions,
 ) -> SemanticResult {
     let function_blocks = FunctionBlocks::from_library(lib, context.types());
 
     // Walk the library to find all references to function blocks
-    run_rule(RuleFunctionBlockUse::new(&function_blocks, context), lib)
+    run_rule(
+        RuleFunctionBlockUse::new(&function_blocks, context, options),
+        lib,
+    )
 }
 
 struct RuleFunctionBlockUse<'a> {
     function_blocks: &'a FunctionBlocks<'a>,
     context: &'a SemanticContext,
+
+    /// Which call forms bind.
+    options: &'a CompilerOptions,
 
     /// The scope the walk is in, which an instance is looked up from.
     scope: ScopeTracker,
@@ -72,10 +78,15 @@ struct RuleFunctionBlockUse<'a> {
     diagnostics: Vec<Diagnostic>,
 }
 impl<'a> RuleFunctionBlockUse<'a> {
-    fn new(function_blocks: &'a FunctionBlocks<'a>, context: &'a SemanticContext) -> Self {
+    fn new(
+        function_blocks: &'a FunctionBlocks<'a>,
+        context: &'a SemanticContext,
+        options: &'a CompilerOptions,
+    ) -> Self {
         Self {
             function_blocks,
             context,
+            options,
             scope: ScopeTracker::default(),
             diagnostics: Vec::new(),
         }
@@ -98,6 +109,7 @@ impl<'a> RuleFunctionBlockUse<'a> {
                 owner_name: &block.to_string(),
                 decl_label: "Function block declaration",
             },
+            self.options,
         )
     }
 
@@ -106,7 +118,7 @@ impl<'a> RuleFunctionBlockUse<'a> {
             Problem::FunctionBlockNotInScope,
             Label::span(fb_call.span(), "Function block invocation"),
         )
-        .with_context_id("invocation", &fb_call.var_name)
+        .with_context("invocation", &fb_call.instance.to_string())
     }
 }
 
@@ -131,8 +143,8 @@ impl Visitor<Infallible> for RuleFunctionBlockUse<'_> {
     fn visit_fb_call(&mut self, fb_call: &FbCall) -> Result<Self::Value, Infallible> {
         // Check if function block is defined because you cannot
         // call a function block that doesn't exist
-        let function_block_name = instance_type(
-            &fb_call.var_name,
+        let function_block_name = receiver_block(
+            &fb_call.instance,
             &self.scope.current(),
             self.context.symbols(),
             self.context.types(),
@@ -228,9 +240,54 @@ FUNCTION_BLOCK Caller
 VAR
 FB_INSTANCE : Callee;
 END_VAR
-FB_INSTANCE(IN1 := TRUE, FALSE);
+FB_INSTANCE(IN2 := TRUE, FALSE);
 END_FUNCTION_BLOCK",
         [Problem::FunctionCallMixedArgTypes]
+    );
+
+    // Named first inputs, then positional ones, is its own extension
+    // (`allow_positional_after_named_call`), so without it the call reports
+    // that extension's code rather than a mix.
+    rule_err!(
+        apply_when_named_first_input_then_positional_then_positional_after_named_not_allowed,
+        "
+FUNCTION_BLOCK Callee
+VAR_INPUT
+IN1: BOOL;
+IN2: BOOL;
+END_VAR
+END_FUNCTION_BLOCK
+
+FUNCTION_BLOCK Caller
+VAR
+FB_INSTANCE : Callee;
+END_VAR
+FB_INSTANCE(IN1 := TRUE, FALSE);
+END_FUNCTION_BLOCK",
+        [Problem::PositionalAfterNamedCallNotAllowed]
+    );
+
+    rule_ok!(
+        #[spec_test(REQ_CB_analyzer_075)]
+        apply_when_named_first_input_then_positional_allowed_then_ok,
+        "
+FUNCTION_BLOCK Callee
+VAR_INPUT
+IN1: BOOL;
+IN2: BOOL;
+END_VAR
+END_FUNCTION_BLOCK
+
+FUNCTION_BLOCK Caller
+VAR
+FB_INSTANCE : Callee;
+END_VAR
+FB_INSTANCE(IN1 := TRUE, FALSE);
+END_FUNCTION_BLOCK",
+        ironplc_parser::options::CompilerOptions {
+            allow_positional_after_named_call: true,
+            ..ironplc_parser::options::CompilerOptions::default()
+        }
     );
 
     rule_err!(
@@ -559,5 +616,70 @@ END_PROGRAM"
         apply_when_standard_block_input_named_twice_then_duplicate,
         &timer_call("t(IN := TRUE, IN := FALSE);"),
         [Problem::FunctionCallDuplicateNamedArg]
+    );
+
+    /// The options that bind positional inputs before named ones.
+    fn positional_prefix() -> ironplc_parser::options::CompilerOptions {
+        ironplc_parser::options::CompilerOptions {
+            allow_positional_prefix_call: true,
+            ..ironplc_parser::options::CompilerOptions::default()
+        }
+    }
+
+    /// A block with two inputs and an output, and a program that calls an
+    /// instance of it with `call`.
+    fn block_call(call: &str) -> String {
+        format!(
+            "
+FUNCTION_BLOCK Callee
+VAR_INPUT IN1 : BOOL; IN2 : BOOL; END_VAR
+VAR_OUTPUT Q : BOOL; END_VAR
+END_FUNCTION_BLOCK
+PROGRAM main
+VAR inst : Callee; t : BOOL; END_VAR
+{call}
+END_PROGRAM"
+        )
+    }
+
+    rule_ok!(
+        #[spec_test(REQ_CB_analyzer_063)]
+        apply_when_block_positional_prefix_allowed_then_ok,
+        &block_call("inst(TRUE, Q => t, IN2 := FALSE);"),
+        positional_prefix()
+    );
+
+    rule_err!(
+        /// With no named input the call is positional, and supplies every
+        /// input.
+        #[spec_test(REQ_CB_analyzer_021)]
+        apply_when_block_positional_without_named_input_then_requires_formal,
+        &block_call("inst(TRUE, Q => t);"),
+        [Problem::FunctionInvocationRequiresFormal],
+        positional_prefix()
+    );
+
+    rule_err!(
+        #[spec_test(REQ_CB_analyzer_064)]
+        apply_when_block_positional_after_named_then_only_mixed,
+        &block_call("inst(IN2 := FALSE, TRUE, TRUE, TRUE);"),
+        [Problem::FunctionCallMixedArgTypes],
+        positional_prefix()
+    );
+
+    rule_err!(
+        #[spec_test(REQ_CB_analyzer_065)]
+        apply_when_block_named_input_bound_by_position_then_duplicate,
+        &block_call("inst(TRUE, IN1 := FALSE);"),
+        [Problem::FunctionCallDuplicateNamedArg],
+        positional_prefix()
+    );
+
+    rule_err!(
+        #[spec_test(REQ_CB_analyzer_066)]
+        apply_when_block_positional_prefix_more_than_inputs_then_requires_formal,
+        &block_call("inst(TRUE, FALSE, TRUE, Q => t, IN2 := FALSE);"),
+        [Problem::FunctionInvocationRequiresFormal],
+        positional_prefix()
     );
 }

@@ -13,8 +13,8 @@ use super::ids::PouId;
 use super::print::write_stmt;
 use super::stmt::Stmt;
 use super::types::{
-    AddressArea, AddressSize, DirectAddress, Encoding, Field, Nullability, Retention, Section,
-    TemporalKind, TypeEntry, TypeKind,
+    DirectAddress, Encoding, Field, Nullability, Retention, Section, TemporalKind, TypeEntry,
+    TypeKind,
 };
 use super::variables::{Owner, PouKind, Variable};
 use super::whole::Program;
@@ -56,14 +56,24 @@ fn write_type(f: &mut fmt::Formatter<'_>, entry: &TypeEntry) -> fmt::Result {
         }
         TypeKind::BitString { width } => write!(f, " bits{}", width.bits()),
         TypeKind::Real { width } => write!(f, " f{}", width.bits()),
-        TypeKind::Temporal { kind, width } => {
+        TypeKind::Temporal {
+            kind,
+            width,
+            signed,
+        } => {
+            // A date or a time of day is always unsigned, so only an
+            // unsigned duration is marked.
+            let sign = match (kind, signed) {
+                (TemporalKind::Time, false) => "u",
+                _ => "",
+            };
             let kind = match kind {
                 TemporalKind::Time => "time",
                 TemporalKind::Date => "date",
                 TemporalKind::TimeOfDay => "tod",
                 TemporalKind::DateAndTime => "dt",
             };
-            write!(f, " {kind}{}", width.bits())
+            write!(f, " {sign}{kind}{}", width.bits())
         }
         TypeKind::Enumeration { values, underlying } => {
             write!(f, " enum {underlying}")?;
@@ -149,7 +159,7 @@ fn write_declared(
     retention: Retention,
 ) -> fmt::Result {
     if let Some(location) = location {
-        write!(f, " at {}", address_text(location))?;
+        write!(f, " at {location}")?;
     }
     match retention {
         Retention::None => Ok(()),
@@ -157,25 +167,6 @@ fn write_declared(
         Retention::NonRetain => f.write_str(" non-retain"),
         Retention::Persistent => f.write_str(" persistent"),
     }
-}
-
-/// `address` as IEC 61131-3 writes it: `%IX0.1`, `%QW4`, `%M*`.
-fn address_text(address: &DirectAddress) -> String {
-    let area = match address.area {
-        AddressArea::Input => "I",
-        AddressArea::Output => "Q",
-        AddressArea::Memory => "M",
-    };
-    let size = match address.size {
-        AddressSize::Bit => "X",
-        AddressSize::Byte => "B",
-        AddressSize::Word => "W",
-        AddressSize::DoubleWord => "D",
-        AddressSize::LongWord => "L",
-        AddressSize::Unspecified => return format!("%{area}*"),
-    };
-    let path: Vec<String> = address.path.iter().map(ToString::to_string).collect();
-    format!("%{area}{size}{}", path.join("."))
 }
 
 fn section_text(section: Section) -> &'static str {

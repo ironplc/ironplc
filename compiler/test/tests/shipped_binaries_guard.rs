@@ -24,6 +24,11 @@
 //!
 //! The guard asserts all five agree. Adding a binary therefore fails here until
 //! every installer carries it.
+//!
+//! The Homebrew formula also has to offer every macOS and Linux package that
+//! the release builds, because one formula serves every processor. A package it
+//! does not offer is replaced by one for another processor, which fails only on
+//! a user's machine.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -199,6 +204,28 @@ fn formula_symlinked_binaries(formula: &str) -> Vec<String> {
     out
 }
 
+/// The file name at the end of each `url` a Homebrew formula downloads from.
+fn formula_packages(formula: &str) -> Vec<String> {
+    formula
+        .lines()
+        .filter(|line| line.trim_start().starts_with("url "))
+        .flat_map(quoted_strings)
+        .filter_map(|url| url.rsplit('/').next().map(str::to_string))
+        .collect()
+}
+
+/// The macOS and Linux packages in the build matrix of the compiler workflow.
+/// Windows packages are installers (`.exe`), not archives.
+fn unix_packages(workflow: &str) -> Vec<String> {
+    workflow
+        .lines()
+        .filter_map(|line| line.trim_start().strip_prefix("artifact: "))
+        .map(str::trim)
+        .filter(|name| name.ends_with(".tar.gz"))
+        .map(str::to_string)
+        .collect()
+}
+
 /// The names in `expected` that `actual` is missing, and vice versa, formatted
 /// as a problem line for `label` (empty when the two agree).
 fn compare(label: &str, expected: &BTreeSet<String>, actual: &BTreeSet<String>) -> Vec<String> {
@@ -280,6 +307,32 @@ fn every_built_binary_is_shipped_by_every_installer() {
         problems.is_empty(),
         "shipped-binaries guard failed (built: {built:?}):\n  {}",
         problems.join("\n  ")
+    );
+}
+
+/// Every macOS and Linux package the release builds is one the Homebrew formula
+/// can install.
+#[test]
+fn every_unix_package_is_offered_by_the_homebrew_formula() {
+    let compiler_dir = compiler_dir();
+    let workflow =
+        fs::read_to_string(compiler_dir.join("../.github/workflows/partial_compiler.yaml"))
+            .unwrap();
+    let formula = fs::read_to_string(compiler_dir.join("homebrew/Formula/ironplc.rb")).unwrap();
+
+    let built: BTreeSet<String> = unix_packages(&workflow).into_iter().collect();
+    assert!(
+        !built.is_empty(),
+        "found no .tar.gz packages in partial_compiler.yaml — did the build matrix change?"
+    );
+    let offered: BTreeSet<String> = formula_packages(&formula).into_iter().collect();
+
+    let missing: Vec<&String> = built.difference(&offered).collect();
+    let unknown: Vec<&String> = offered.difference(&built).collect();
+    assert!(
+        missing.is_empty() && unknown.is_empty(),
+        "Homebrew formula does not match the packages the release builds: \
+         not offered: {missing:?}, not built: {unknown:?}"
     );
 }
 
@@ -456,6 +509,37 @@ fn formula_symlinked_binaries_when_several_then_extracts_each() {
         formula_symlinked_binaries(formula),
         vec!["ironplcc", "ironplcvmd"]
     );
+}
+
+#[test]
+fn formula_packages_when_several_urls_then_extracts_each_file_name() {
+    let formula = r#"
+    homepage "https://www.example.com"
+    # url "https://example.com/v1/commented.tar.gz"
+    on_arm do
+        url "https://example.com/v${VERSION}/a-arm.tar.gz"
+        sha256 "${ARM}"
+    end
+    on_intel do
+        url "https://example.com/v${VERSION}/a-intel.tar.gz"
+    end
+"#;
+    assert_eq!(
+        formula_packages(formula),
+        vec!["a-arm.tar.gz", "a-intel.tar.gz"]
+    );
+}
+
+#[test]
+fn unix_packages_when_windows_installer_in_matrix_then_excludes_it() {
+    let workflow = "
+          - os: windows-2025
+            artifact: a-windows.exe
+          - os: macos-latest
+            artifact: a-macos.tar.gz
+          - name: ${{ matrix.artifact }}
+";
+    assert_eq!(unix_packages(workflow), vec!["a-macos.tar.gz"]);
 }
 
 #[test]

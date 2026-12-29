@@ -219,9 +219,9 @@ impl Emitter {
         }
     }
 
-    // Source-map recording. `compile_stmt` sets a position per statement,
-    // `compile.rs` carries the entries through the optimizer's offset
-    // remapping into the container's LINE_MAP (tag 1), and
+    // Source-map recording. `compile_stmt::record_position` sets a position
+    // per statement, `compile.rs` carries the entries through the
+    // optimizer's offset remapping into the container's LINE_MAP (tag 1), and
     // `codegen/tests/it/end_to_end_debug_line_map.rs` asserts the result
     // against real source. See `specs/design/debugger-support.md`
     // §"Source Position Tracking".
@@ -511,6 +511,16 @@ impl Emitter {
         self.bytecode.extend_from_slice(&var_index.to_le_bytes());
         self.bytecode.extend_from_slice(&desc_index.to_le_bytes());
         // Pop index, push value = no net change
+        self.pop_stack(1);
+        self.push_stack(1);
+    }
+
+    /// Emits REF_ELEM with var_index and desc_index operands.
+    /// Pops 1 (flat index), pushes 1 (the element's reference). Net: 0.
+    pub fn emit_ref_elem(&mut self, var_index: VarIndex, desc_index: u16) {
+        self.emit_opcode(opcode::REF_ELEM);
+        self.bytecode.extend_from_slice(&var_index.to_le_bytes());
+        self.bytecode.extend_from_slice(&desc_index.to_le_bytes());
         self.pop_stack(1);
         self.push_stack(1);
     }
@@ -977,7 +987,8 @@ impl Emitter {
     }
 
     /// Emits CALL with a function ID and variable offset.
-    /// Pops `num_params` arguments and pushes one return value.
+    /// Pops `num_params` arguments and pushes one return value, or none when
+    /// `has_return_value` is false.
     /// `var_offset` is the absolute variable table index where the
     /// function's parameters start.
     pub fn emit_call(
@@ -985,6 +996,7 @@ impl Emitter {
         function_id: FunctionId,
         num_params: u16,
         var_offset: VarIndex,
+        has_return_value: bool,
         callee_max_stack: u16,
     ) {
         self.emit_opcode(opcode::CALL);
@@ -995,12 +1007,14 @@ impl Emitter {
         }
         // Account for the callee's stack usage on the shared stack.
         // The callee will use up to callee_max_stack slots on top of the
-        // current depth, then leave exactly one return value.
+        // current depth, then leave its return value, if it has one.
         if callee_max_stack > 0 {
             self.push_stack(callee_max_stack);
             self.pop_stack(callee_max_stack);
         }
-        self.push_stack(1);
+        if has_return_value {
+            self.push_stack(1);
+        }
     }
 
     /// Emits RET (return with value on stack).
@@ -1896,7 +1910,7 @@ mod tests {
         let mut em = Emitter::new();
         em.emit_load_const_i32(0); // arg 1
         em.emit_load_const_i32(1); // arg 2
-        em.emit_call(FunctionId::new(2), 2, VarIndex::new(5), 0); // CALL function 2, 2 params, var_offset=5
+        em.emit_call(FunctionId::new(2), 2, VarIndex::new(5), true, 0); // CALL function 2, 2 params, var_offset=5
 
         // LOAD_CONST pool:0, LOAD_CONST pool:1, CALL func:2 var_offset:5
         assert_eq!(
@@ -1922,7 +1936,7 @@ mod tests {
         let mut em = Emitter::new();
         em.emit_load_const_i32(0); // stack: 1
         em.emit_load_const_i32(1); // stack: 2
-        em.emit_call(FunctionId::new(2), 2, VarIndex::new(5), 0); // pop 2 args, push 1 result = stack: 1
+        em.emit_call(FunctionId::new(2), 2, VarIndex::new(5), true, 0); // pop 2 args, push 1 result = stack: 1
         em.emit_store_var_i32(VarIndex::new(0)); // stack: 0
 
         assert_eq!(em.max_stack_depth(), 2);
@@ -2247,7 +2261,8 @@ mod tests {
         em.emit_len_str(0);
         em.emit_find_str(0, 0);
         em.emit_builtin(opcode::builtin::CMP_STR).unwrap();
-        em.emit_builtin(opcode::builtin::CONV_STR_TO_I32).unwrap();
+        em.emit_builtin(opcode::builtin::CONV_STR_TO_I32_REJECT_TRAP)
+            .unwrap();
 
         assert_eq!(em.max_temp_depth(), 0);
     }

@@ -6,11 +6,12 @@ use crate::code_section::{CodeSection, FuncEntry};
 use crate::constant_pool::{ConstEntry, ConstantPool};
 use crate::container::Container;
 use crate::debug_section::{
-    DebugSection, EnumDefEntry, FuncNameEntry, LineMapEntry, SourceFileEntry, StringLayoutEntry,
-    VarNameEntry,
+    DebugSection, EnumDefEntry, FuncNameEntry, LineMapEntry, ReadOnlyVarEntry, SourceFileEntry,
+    StringLayoutEntry, TaskNameEntry, VarNameEntry,
 };
 use crate::header::FileHeader;
 use crate::id_types::{FunctionId, InstanceId, TaskId, VarIndex};
+use crate::object_table::ObjectTable;
 use crate::task_table::{ProgramInstanceEntry, TaskEntry, TaskTable};
 use crate::task_type::TaskType;
 use crate::type_section::{ArrayDescriptor, FbTypeDescriptor, TypeSection, UserFbDescriptor};
@@ -39,12 +40,15 @@ pub struct ContainerBuilder {
     array_descriptors: Vec<ArrayDescriptor>,
     array_descriptor_cache: HashMap<ArrayDescriptorKey, u16>,
     user_fb_types: Vec<UserFbDescriptor>,
+    object_table: ObjectTable,
     debug_var_names: Vec<VarNameEntry>,
     debug_func_names: Vec<FuncNameEntry>,
     debug_line_map: Vec<LineMapEntry>,
     debug_string_layouts: Vec<StringLayoutEntry>,
     debug_source_files: Vec<SourceFileEntry>,
     debug_enum_defs: Vec<EnumDefEntry>,
+    debug_read_only_vars: Option<Vec<ReadOnlyVarEntry>>,
+    debug_task_names: Vec<TaskNameEntry>,
 }
 
 impl ContainerBuilder {
@@ -68,12 +72,15 @@ impl ContainerBuilder {
             array_descriptors: Vec::new(),
             array_descriptor_cache: HashMap::new(),
             user_fb_types: Vec::new(),
+            object_table: ObjectTable::default(),
             debug_var_names: Vec::new(),
             debug_func_names: Vec::new(),
             debug_line_map: Vec::new(),
             debug_string_layouts: Vec::new(),
             debug_source_files: Vec::new(),
             debug_enum_defs: Vec::new(),
+            debug_read_only_vars: None,
+            debug_task_names: Vec::new(),
         }
     }
 
@@ -252,6 +259,20 @@ impl ContainerBuilder {
         self
     }
 
+    /// Records `entries`, which may be none, as the variables nothing outside
+    /// the program may write (debug section Tag 11). A container built
+    /// without them records nothing of which variables are read-only.
+    pub fn read_only_vars(mut self, entries: Vec<ReadOnlyVarEntry>) -> Self {
+        self.debug_read_only_vars = Some(entries);
+        self
+    }
+
+    /// Adds a task's name to the debug section (Tag 13).
+    pub fn add_task_name(mut self, entry: TaskNameEntry) -> Self {
+        self.debug_task_names.push(entry);
+        self
+    }
+
     /// Adds a STRING variable layout entry to the debug section.
     pub fn add_string_layout(mut self, entry: StringLayoutEntry) -> Self {
         self.debug_string_layouts.push(entry);
@@ -267,6 +288,13 @@ impl ContainerBuilder {
     /// Adds a user-defined FB descriptor to the type section.
     pub fn add_user_fb_type(mut self, desc: UserFbDescriptor) -> Self {
         self.user_fb_types.push(desc);
+        self
+    }
+
+    /// Sets the object table of the type section: each variable a reference
+    /// can name.
+    pub fn object_table(mut self, table: ObjectTable) -> Self {
+        self.object_table = table;
         self
     }
 
@@ -348,11 +376,13 @@ impl ContainerBuilder {
         let type_section = if !self.fb_types.is_empty()
             || !self.array_descriptors.is_empty()
             || !self.user_fb_types.is_empty()
+            || !self.object_table.is_empty()
         {
             Some(TypeSection {
                 fb_types: self.fb_types,
                 array_descriptors: self.array_descriptors,
                 user_fb_types: self.user_fb_types,
+                object_table: self.object_table,
             })
         } else {
             None
@@ -401,6 +431,8 @@ impl ContainerBuilder {
             && self.debug_string_layouts.is_empty()
             && self.debug_source_files.is_empty()
             && self.debug_enum_defs.is_empty()
+            && self.debug_read_only_vars.is_none()
+            && self.debug_task_names.is_empty()
         {
             None
         } else {
@@ -413,6 +445,8 @@ impl ContainerBuilder {
                 string_layouts: self.debug_string_layouts,
                 source_files: self.debug_source_files,
                 enum_defs: self.debug_enum_defs,
+                read_only_vars: self.debug_read_only_vars,
+                task_names: self.debug_task_names,
             })
         };
 

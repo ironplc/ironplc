@@ -4,7 +4,7 @@
 //! Three families are checked:
 //!
 //! - The arithmetic operators `+`, `-`, `*`, `/` and `MOD`, and the calls
-//!   `ADD`, `SUB`, `MUL` and `DIV`. IEC 61131-3 defines each as a numeric
+//!   `ADD`, `SUB`, `MUL`, `DIV` and `MOD`. IEC 61131-3 defines each as a numeric
 //!   overload (Table 24) and, for the first four, a set of typed overloads
 //!   on the time and date types (Table 30). The rule asks
 //!   [`resolve_arithmetic_overload`] whether any overload applies to the
@@ -22,8 +22,8 @@
 //!   diagnostic. Issue #1567 fixed the functional spelling of the same
 //!   family by declaring it `ANY_BIT`; this holds the operator spelling to
 //!   that row.
-//! - Negation, `-x`, of a `BOOL`, a time of day, a date or a date and
-//!   time. See [`RuleOperatorOperandTypeCheck::check_negation`].
+//! - Negation, `-x`, and unary plus, `+x`, of a `BOOL`, a time of day, a
+//!   date or a date and time. See [`RuleOperatorOperandTypeCheck::check_sign`].
 //!
 //! The operands of `AND`, `OR` and `XOR`, in the operator and the function
 //! form, and of the short-circuit `AND_THEN` and `OR_ELSE`, must also have a
@@ -82,7 +82,7 @@ use ironplc_problems::Problem;
 use std::convert::Infallible;
 
 use crate::intermediates::arithmetic_overload::{
-    resolve_arithmetic_fold, resolve_arithmetic_overload, FoldFailure,
+    in_numeric_category, resolve_arithmetic_fold, resolve_arithmetic_overload, FoldFailure,
 };
 use crate::intermediates::operator_function_form::{
     form_of_operator, operator_function_form, FormOf, OperatorFunctionForm,
@@ -156,9 +156,9 @@ fn checked_compare_form(op: &CompareOp) -> Option<&'static OperatorFunctionForm>
 fn checked_unary_form(op: &UnaryOp) -> Option<&'static OperatorFunctionForm> {
     match op {
         UnaryOp::Not => form_of_operator(&FormOf::Not),
-        // Negation has no function form to hold it to; `check_negation`
-        // checks it.
-        UnaryOp::Neg => None,
+        // Negation and unary plus have no function form to hold them to;
+        // `check_sign` checks them.
+        UnaryOp::Neg | UnaryOp::Pos => None,
     }
 }
 
@@ -201,13 +201,15 @@ impl RuleOperatorOperandTypeCheck<'_> {
         }
     }
 
-    /// Reports P4049 when a call to `ADD`, `SUB`, `MUL` or `DIV`, folded from
-    /// the left, has a step no overload applies to, labelled at the name.
+    /// Reports P4049 when a call to `ADD`, `SUB`, `MUL`, `DIV` or `MOD`,
+    /// folded from the left, has a step no overload applies to, labelled at
+    /// the name.
     ///
-    /// Only these four are checked here: they are the arithmetic functions
-    /// with typed overloads, and the function-call rule leaves their inputs
-    /// to this one. `MOD(a, b)` has no overloads and is checked against its
-    /// signature by the function-call rule.
+    /// The function-call rule leaves the inputs of the first four, which have
+    /// typed overloads, to this one. `MOD` has none, so the function-call
+    /// rule reports an input outside its category (P4026), and this one only
+    /// a pair of inputs neither of which widens to the other: `MOD(d, u)` on
+    /// a `DINT` and a `UDINT`, as `d MOD u` is.
     fn check_arithmetic_call(&mut self, function: &Function) {
         let Some(form) = operator_function_form(&function.name.to_string()) else {
             return;
@@ -215,9 +217,6 @@ impl RuleOperatorOperandTypeCheck<'_> {
         let FormOf::Arithmetic(op) = &form.operator else {
             return;
         };
-        if form.typed_overloads().is_empty() {
-            return;
-        }
         let names: Option<Vec<Option<TypeName>>> = function
             .param_assignment
             .iter()
@@ -227,6 +226,14 @@ impl RuleOperatorOperandTypeCheck<'_> {
         let Some(names) = names else {
             return;
         };
+        if form.typed_overloads().is_empty()
+            && names
+                .iter()
+                .flatten()
+                .any(|name| !in_numeric_category(form, name, self.options))
+        {
+            return;
+        }
         let inputs: Vec<Option<&TypeName>> = names.iter().map(Option::as_ref).collect();
         if let Err(FoldFailure { left, right }) = resolve_arithmetic_fold(op, &inputs, self.options)
         {
@@ -275,8 +282,8 @@ impl RuleOperatorOperandTypeCheck<'_> {
         }
     }
 
-    /// Reports P4049 when `operand`, negated, is a `BOOL`, a time of day, a
-    /// date or a date and time, in any dialect.
+    /// Reports P4049 when `operand`, negated or with a unary plus (`op`), is
+    /// a `BOOL`, a time of day, a date or a date and time, in any dialect.
     ///
     /// IEC 61131-3 defines negation over `ANY_NUM` (Table 24), and IronPLC
     /// negates a duration too, as the signed integer it is stored as
@@ -284,7 +291,10 @@ impl RuleOperatorOperandTypeCheck<'_> {
     /// of day, a date and a date and time count from an epoch, so none of
     /// them has a negative. A bit string is not checked here: it is negated
     /// as the integer of its width.
-    fn check_negation(&mut self, operand: &Expr) {
+    ///
+    /// Unary plus, a dialect extension (`allow_unary_plus`), takes the
+    /// operands negation does: it is the identity on the same values.
+    fn check_sign(&mut self, op: &UnaryOp, operand: &Expr) {
         let Some(ExprType::Concrete(id) | ExprType::Inferred(id)) = &operand.expr_type else {
             return;
         };
@@ -307,6 +317,7 @@ impl RuleOperatorOperandTypeCheck<'_> {
             | SemanticType::Enumeration { .. }
             | SemanticType::Structure { .. }
             | SemanticType::Array { .. }
+            | SemanticType::VariableLengthArray { .. }
             | SemanticType::FunctionBlock { .. }
             | SemanticType::Interface { .. } => false,
         };
@@ -321,7 +332,7 @@ impl RuleOperatorOperandTypeCheck<'_> {
                 Problem::OperatorOperandTypeMismatch,
                 Label::span(operand.span(), "Operand"),
             )
-            .with_context("operator", &"-".to_string())
+            .with_context("operator", &op.to_string())
             .with_context("expected", &"ANY_NUM or ANY_DURATION".to_string())
             .with_context("actual", &actual.to_string()),
         );
@@ -385,7 +396,7 @@ impl Visitor<Infallible> for RuleOperatorOperandTypeCheck<'_> {
             }
             ExprKind::UnaryOp(unary) => match checked_unary_form(&unary.op) {
                 Some(form) => self.check_operands(form, form.name, &[&unary.term]),
-                None => self.check_negation(&unary.term),
+                None => self.check_sign(&unary.op, &unary.term),
             },
             _ => {}
         }
@@ -659,7 +670,8 @@ END_VAR
     t := ADD(t, t, r);
 END_PROGRAM",
         Problem::OperatorOperandTypeMismatch,
-        "ADD");
+        "ADD"
+    );
 
     rule_ok!(
         apply_when_add_call_on_times_then_ok,
@@ -673,8 +685,8 @@ END_PROGRAM"
     );
 
     rule_ok!(
-        /// MOD has no overloads, so its function form is left to the
-        /// function-call rule.
+        /// MOD has no typed overloads, so an argument outside its category
+        /// is left to the function-call rule.
         apply_when_mod_call_on_real_then_not_this_rule,
         "
 PROGRAM main

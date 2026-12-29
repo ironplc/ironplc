@@ -101,6 +101,79 @@ Where nothing says which enumeration is meant, such as an assignment to a
 ``DINT``, the value is ambiguous and the compiler reports
 :doc:`/reference/compiler/problems/P2043`.
 
+Values Written with Their Type
+------------------------------
+
+An initial value, the default of a ``TYPE`` declaration, a value in a
+structure or array initializer, a ``CASE`` label and a value in an expression
+can name the enumeration a value belongs to, as ``Color#Green``:
+
+.. playground::
+
+   TYPE
+       Color : (Red, Green) := Color#Green;
+       Light : (Off, Green);
+   END_TYPE
+
+   PROGRAM main
+       VAR
+           shade : Color := Color#Red;
+           lamp : Light := Light#Green;
+           count : INT;
+       END_VAR
+
+       CASE lamp OF
+           Light#Off: count := 0;
+           Light#Green: count := 1;
+       END_CASE;
+
+       IF shade = Color#Red THEN
+           lamp := Light#Off;
+       END_IF;
+   END_PROGRAM
+
+In an initializer or a ``CASE`` label, the type written before the value must
+be the enumeration the value is used as, or an alias of it. A value written
+with another enumeration is :doc:`/reference/compiler/problems/P2045`, even
+when that enumeration declares a value of the same name.
+
+Values Written with a Period (Language Extension)
+-------------------------------------------------
+
+.. include:: ../../../../includes/requires-dialect-extension.rst
+
+Where a value can be written with its type, it can also be written with a
+period in place of ``#``, as ``Color.Green``. The value is checked as
+``Color#Green`` is:
+
+.. playground::
+   :allows: dotted-enum-value
+
+   TYPE
+       Color : (Red, Green);
+   END_TYPE
+
+   PROGRAM main
+       VAR
+           shade : Color := Color.Green;
+           count : INT;
+       END_VAR
+
+       CASE shade OF
+           Color.Red: count := 0;
+           Color.Green: count := 1;
+       END_CASE;
+
+       IF shade = Color.Green THEN
+           shade := Color.Red;
+       END_IF;
+   END_PROGRAM
+
+In an expression and in a structure initializer, a name written with a period
+may also be a variable, such as a field of a structure. ``Color.Green`` there
+is the enumerated value when ``Color`` is an enumeration and no variable named
+``Color`` is in scope. A variable named ``Color`` takes precedence.
+
 Explicit Values
 ---------------
 
@@ -171,9 +244,13 @@ Related Problem Codes
 - :doc:`/reference/compiler/problems/P2043` — Enumerated value is ambiguous
 - :doc:`/reference/compiler/problems/P2044` — Enumeration value is outside
   the range of ``DINT``
+- :doc:`/reference/compiler/problems/P2045` — Enumerated value is written
+  with another enumeration's type
 - :doc:`/reference/compiler/problems/P4055` — Explicit enumeration member
   value requires a dialect or flag
 - :doc:`/reference/compiler/problems/P4056` — Enumeration base-type suffix
+  requires a dialect or flag
+- :doc:`/reference/compiler/problems/P4104` — ``Type.value`` enumerated value
   requires a dialect or flag
 
 See Also

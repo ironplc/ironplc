@@ -84,9 +84,11 @@ pub trait Fold<E> {
 
     dispatch!(SignedInteger);
     dispatch!(SignedIntegerRef);
+    dispatch!(ConstantRef);
 
     // 2.2.1
     dispatch!(IntegerLiteral);
+    dispatch!(TypedInteger);
 
     // 2.2.1
     leaf!(RealLiteral);
@@ -163,6 +165,9 @@ pub trait Fold<E> {
     dispatch!(StructureElementDeclaration);
 
     // 2.3.3.1
+    dispatch!(StructureInitializationTypeDeclaration);
+
+    // 2.3.3.1
     dispatch!(StructureInitializationDeclaration);
 
     // 2.3.3.1
@@ -172,6 +177,7 @@ pub trait Fold<E> {
     dispatch!(StringDeclaration);
 
     dispatch!(ReferenceTarget);
+    dispatch!(ReferenceSpec);
     dispatch!(ReferenceDeclaration);
     dispatch!(ReferenceInitializer);
     dispatch!(ReferenceInitialValue);
@@ -182,6 +188,10 @@ pub trait Fold<E> {
 
     dispatch!(ArraySubranges);
 
+    dispatch!(ArrayBounds);
+
+    dispatch!(VariableBound);
+
     // 2.4.2.1
     dispatch!(Subrange);
 
@@ -189,8 +199,6 @@ pub trait Fold<E> {
 
     // 2.4.3
     dispatch!(VarDecl);
-
-    dispatch!(EdgeVarDecl);
 
     // 2.4.3.1
     dispatch!(AddressAssignment);
@@ -238,7 +246,12 @@ pub trait Fold<E> {
 
     dispatch!(LibraryElementKind);
 
+    // Extension
+    dispatch!(GlobalVariableList);
+
     dispatch!(FunctionReturnType);
+    dispatch!(SubrangeReturnType);
+    dispatch!(ReferenceReturnType);
 
     // 2.5.1
     dispatch!(FunctionDeclaration);
@@ -343,9 +356,13 @@ pub trait Fold<E> {
 
     // 3.2.3
     dispatch!(FbCall);
+    dispatch!(FunctionCallStatement);
     dispatch!(MethodCall);
+    dispatch!(BaseBodyCall);
 
-    dispatch!(MethodReceiver);
+    dispatch!(InstancePath);
+    dispatch!(PathHead);
+    dispatch!(PathStep);
 
     // 3.2.3
     dispatch!(PositionalInput);
@@ -371,6 +388,7 @@ pub trait Fold<E> {
     dispatch!(UnaryExpr);
 
     dispatch!(ImplicitConversion);
+    dispatch!(OmittedInput);
 
     dispatch!(Function);
 
@@ -415,4 +433,8 @@ pub trait Fold<E> {
     dispatch!(DerefVariable);
 
     dispatch!(SelfRefVariable);
+
+    dispatch!(ThisPointer);
+
+    dispatch!(ListVariable);
 }

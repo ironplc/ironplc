@@ -116,12 +116,12 @@ on each expression from its operands' types:
 
 | Expression | Type |
 |---|---|
-| Untyped literal (`5`, `1.5`) | `Literal(ANY_INT)`, `Literal(ANY_REAL)` |
+| Untyped literal (`5`, `16#A5`, `1.5`) | `Literal(UnsignedIntLiteral)` for an unsigned integer literal, which is judged and shown as `ANY_INT`; `Literal(ANY_INT)` for a signed one; `Literal(ANY_REAL)` for a real |
 | Typed literal, string, time, boolean | the elementary type |
 | Variable | its declaration's `type_id`; an element or field, the element's or field's type; an element of a reference to an array, the referenced array's element type |
-| Arithmetic operator | the result of the overload that applies (see [Arithmetic Operator Overloads](arithmetic-operator-overloads.md)), else the concrete operand's type |
-| Unary operator, parenthesised expression | the operand's type |
-| `AND`, `OR`, `XOR`, `AND_THEN`, `OR_ELSE` | the concrete operand's type |
+| Arithmetic operator | the result of the overload that applies (see [Arithmetic Operator Overloads](arithmetic-operator-overloads.md)), else the concrete operand's type; of untyped integer literals, `ANY_INT` (see *Untyped integer literals*) |
+| Unary operator, parenthesised expression | the operand's type; a negation or `NOT` of an untyped integer literal, see *Untyped integer literals* |
+| `AND`, `OR`, `XOR`, `AND_THEN`, `OR_ELSE` | the concrete operand's type; of untyped integer literals, see *Untyped integer literals* |
 | Comparison | `BOOL`; the operands compare at the type one widens to (see [Comparison Operand Type](comparison-operand-type.md)) |
 | Function call | the overload's result, else the declared return type, else for a generic return type the argument bound to it |
 | Enumerated value | its enumeration, when qualified |
@@ -129,6 +129,86 @@ on each expression from its operands' types:
 | Dereference | the referenced type (`TypeEnvironment::referenced_type`) |
 | `NULL` | `Null` |
 | Implicit conversion | the type it converts to, recorded when the node is inserted |
+
+### Unary plus
+
+Unary plus (`+x`) is a dialect extension: IEC 61131-3 defines only negation
+and `NOT` as unary operators, and a plus sign belongs to a literal only when
+it is written directly against the digits (`+0.5`). The parser recognizes
+it everywhere; the analyzer rejects it unless `--allow-unary-plus` is set,
+before constant folding can fold it away, so a unary plus in a `VAR`
+initializer is reported as one in a statement is. Where it is allowed it is
+the identity: it takes the operands negation takes and has its operand's
+type, and lowering passes its operand through, so no back end sees it.
+
+**REQ-ETR-analyzer-017** Without `--allow-unary-plus`, a unary plus reports P4110, in a statement and in a `VAR` initializer: `y := (+x)` and `y := ( +    0.5 * x)` each report it, while `y := +0.5 * x`, whose sign belongs to the literal, does not.
+
+**REQ-ETR-analyzer-018** A unary plus has the type of its operand and accepts the operands negation accepts: with `--allow-unary-plus`, `+n` on a `DINT` is a `DINT`, and `+x` on a `BOOL`, a `TOD`, a `DATE` or a `DT` reports P4049.
+
+### Untyped integer literals
+
+IEC 61131-3 defines an integer literal as one that represents a value of an
+integer type or of `BOOL`, `BYTE`, `WORD`, `DWORD` or `LWORD` (IEC
+61131-3:2003 §1.3.43), and its grammar lets the same unprefixed text be a
+`bit_string_literal` as well as an `integer_literal` (Annex B.1.2.1), so an
+unsigned integer literal written without a prefix stands for a bit string
+where its context expects one (ADR-0067). An integer whose width its context
+picks, such as the result of `TRUNC`, is not a literal and does not. The two
+have different categories, so the relation can tell them apart:
+`UnsignedIntLiteral` (shown as `ANY_INT`) for the literal and `ANY_INT` for
+the integer.
+
+An operation whose result takes its type from untyped literal operands
+computes a value of the category it is declared on, and the literals stand
+for the part of that category they can be: an arithmetic operation, a
+negation or a numeric function (`ABS`) computes an integer, `ANY_INT`; a
+bitwise operation, a shift or a rotation computes a bit string,
+`UntypedBitString` (shown as `ANY_BIT`), which a `BYTE`, `WORD`, `DWORD` or
+`LWORD` accepts and an integer or `BOOL` does not; a selection (`SEL`, `MUX`,
+`MAX`, `MIN`, `LIMIT`, `MOVE`) or parentheses leave the literals a literal.
+`ABS` of a literal is replaced by the literal's absolute value after
+resolution, and the constant keeps the call's type. With
+`--allow-untyped-int-to-bit-string`, which the CODESYS, TwinCAT and RuSTy
+dialects enable, `ANY_INT` is accepted where a bit string is expected, and a
+bitwise operation on literals is `ANY_INT` too, so it may also be stored in
+an integer, as those dialects accept.
+
+The same definition makes the literals 0 and 1 stand for Boolean data
+(§2.2.1), so a literal is accepted where a `BOOL` is stored (ADR-0086): by an
+assignment, an argument, an input or a result, or as an initial value. The
+category alone does not say that a value is a literal: a selection has the
+category of its first input, so `SEL(c, 0, TRUNC(r))` has a literal's. Every
+input a selection chooses between is therefore asked. An operand of an
+operator, a condition and a `CASE` label are not stored, so a number there is
+judged by its type.
+
+Whether the number is 0 or 1 is a question about its value, as whether 300 is
+a `BYTE` is, so the same rule answers it (`rule_constant_range`), with a
+problem of its own: a `BOOL` holds no range of integers. An accepted literal is
+written as `FALSE` or `TRUE`, by the pass that records the type of a literal
+and by the resolver of initial values, so a backend compiles a `BOOL` from a
+Boolean literal only. The rules and the passes read one statement of what a
+constant is as a value of a type, `constant_value::of`.
+
+**REQ-ETR-analyzer-012** An unsigned integer literal written without a type prefix is `UnsignedIntLiteral`, decimal or based: `165` and `16#A5`. A negative integer literal, and a call to `TRUNC`, `BCD_TO_INT` or `SIZEOF`, are `ANY_INT`.
+
+**REQ-ETR-analyzer-013** An arithmetic operation, a negation or a numeric function whose result takes its type from untyped integer literals is `ANY_INT`: `16#0F + 1`, `-5`, `ABS(5)` and `ADD(1, 2)`.
+
+**REQ-ETR-analyzer-014** A bitwise operation, a shift or a rotation whose result takes its type from untyped integer literals is `UntypedBitString`: `16#0F AND 16#F0`, `NOT 16#0F`, `XOR(1, 2)` and `SHL(16#0001, 2)`; with `--allow-untyped-int-to-bit-string` each is `ANY_INT`.
+
+**REQ-ETR-analyzer-015** A selection or a parenthesised expression of untyped integer literals is `UnsignedIntLiteral`: `MAX(1, 2)`, `SEL(TRUE, 1, 2)` and `(16#A5)`.
+
+**REQ-ETR-analyzer-016** An `UnsignedIntLiteral` or `UntypedBitString` value is accepted where a `BYTE`, `WORD`, `DWORD` or `LWORD` is expected in every dialect, and an `ANY_INT` value there only with `--allow-untyped-int-to-bit-string`; an `UntypedBitString` value is not accepted where an integer or `BOOL` is: `ob := 16#A5`, `ob := 165` and `ob := 16#0F AND 16#F0` on a `BYTE` are accepted, `w := TRUNC(r)` and `ob := 16#0F + 1` report P4027 and P4035 without the flag and are accepted with it, and `i := 16#0F AND 16#F0` on an `INT` and `x := 16#0F AND 16#F0` on a `BOOL` report P4035.
+
+**REQ-ETR-analyzer-019** The integer literals `0` and `1`, decimal or based, written without a type prefix, are accepted in every dialect where a `BOOL` is stored: assigned to a variable, an array element, a field, a bit of a bit string (`w.0 := 1`) or a function's result; passed as an argument of a function or a method, as an input of a function block, or as a `BOOL` input of a standard function (`SEL(1, a, b)`, `BOOL_TO_INT(1)`); and selected, `x := SEL(c, 0, 1)`, `x := MAX(0, 1)` and `x := MOVE(1)`.
+
+**REQ-ETR-analyzer-020** Any other unsigned integer literal in one of those places reports P2053, once, and nothing else: `x := 2`, `f(2)` and `x := SEL(c, 0, 2)`.
+
+**REQ-ETR-analyzer-021** A number that is not such a literal, or is not stored, is judged by its type, in every dialect, and reports no P2053 whatever its value: `x := -1`, `x := i`, `x := INT#1`, `x := 1.0`, `x := 1 + 1`, `x := NOT 1` and `x := 1 AND 0` report P4035, `f(-1)` P4026, `x := SEL(c, 0, TRUNC(r))` P4027, `c = 1` and `c AND 1` P4049, `IF 1` and `WHILE 0` P4072, and the label of `CASE c OF 2:` P4053.
+
+**REQ-ETR-analyzer-022** An initial value of a `BOOL` that is an integer literal is judged by its value alone, whatever its prefix, as one of a `BYTE` is: `0`, `1` and `INT#1` are accepted, and `2`, `-1` and `INT#2` report P2053, for a variable, an element of an array initializer, a field of a structure or function block instance initializer, and the default of a type or a structure field.
+
+**REQ-ETR-codegen-001** Where a `BOOL` is stored, the literal `0` is `FALSE` and `1` is `TRUE`.
 
 A variable reference is typed by one walk, by type id
 (`variable_type::type_id`): the variable's declared type, then
@@ -147,6 +227,14 @@ array (`rows[1][2]`), and an element of a multi-dimensional array by one list
 (`m[1, 2]`). A list with too few or too many subscripts selects no element and
 has no type; `rule_array_subscript_count` reports it (P4085). An array type
 that records no dimensions has none to count against.
+
+A list on something that is not an array, nor a reference to one, selects no
+element and has no type either; `rule_array_subscript_operand` reports it
+(P4097), whatever the dialect. Lowering indexes only an array (see
+[Lowered Program](lowered-program.md)), so the analyzer rejects every other
+list before it is lowered.
+
+**REQ-ETR-analyzer-011** A subscript list on something that is not an array, nor a reference to one, reports P4097: with `x : DINT`, `q : STRING`, `a : ARRAY[1..3] OF DINT` and `pd : REF_TO DINT`, `x[1]`, `q[1]`, `a[1][2]`, `pd[1]` and `pd^[1]` each report it, and `a[1]` does not.
 
 **REQ-ETR-analyzer-008** With `Row : ARRAY[1..3] OF DINT`, `rows : ARRAY[1..2] OF Row` and `m : ARRAY[1..2, 1..3] OF DINT`, `rows[1]` is a `Row`, `rows[1][2]` and `m[1, 2]` are `DINT`, and `rows[1, 2]`, `m[1]` and `m[1][2]` have no type.
 
@@ -247,6 +335,10 @@ an expression with no type is.
 An output assignment of a function block call stores a value the analyzer recorded but the program does not write: the output the call leaves (see [Call Binding](call-binding.md)). The annotated rendering writes that value's comment after the output.
 
 **REQ-ETR-plc2plc-007** An output assignment is written with the comment of the value it stores after the output's name: `f(q (* REAL -> LREAL *) => out)`, and `f(NOT done (* BOOL *) => flag)` for a negated output.
+
+A call of a standard function lists an input for each input the function declares, including one the call omits, whose value the analyzer wrote (see [Call Binding](call-binding.md)). The program wrote nothing for it, so it is not rendered.
+
+**REQ-ETR-plc2plc-008** A function call is rendered without the inputs the analyzer wrote for the ones it omits: `LIMIT(IN := v, MX := 5)` is written with its `IN` and `MX` and no `MN`.
 
 **REQ-ETR-analyzer-001** `value_type::spelling` writes an elementary type in upper case, any other named type by its declared name, and an anonymous type by its shape: `DINT`, `Color`, `ARRAY[1..2] OF DINT`.
 

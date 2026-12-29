@@ -73,10 +73,12 @@ Example
 -------
 
 .. playground-with-program::
-   :dialect: iec61131-3-ed3
+   :profile: iec61131-3-ed3
    :vars: result : LTIME;
 
    result := SUB_LTOD_LTOD(LTOD#10:00:00, LTOD#08:30:00);   (* result = LTIME#1h30m *)
+
+.. include:: /includes/base-set-note.rst
 
 See Also
 --------

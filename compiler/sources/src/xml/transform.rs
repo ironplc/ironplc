@@ -5,15 +5,15 @@
 
 use ironplc_dsl::{
     common::{
-        next_block_id, ArrayDeclaration, ArrayElementType, ArraySubranges, Boolean, BooleanLiteral,
-        ConstantKind, DataTypeDeclarationKind, DeclarationQualifier, ElementaryTypeName,
-        EnumeratedSpecificationInit, EnumeratedSpecificationValues, EnumeratedValue,
-        EnumerationDeclaration, FunctionBlockBodyKind, FunctionBlockDeclaration,
-        FunctionDeclaration, FunctionReturnType, InitialValueAssignmentKind, Integer, Library,
-        LibraryElementKind, ProgramDeclaration, SignedInteger, SignedIntegerRef, SimpleDeclaration,
-        SimpleInitializer, SpecificationKind, StructureDeclaration, StructureElementDeclaration,
-        Subrange, SubrangeDeclaration, SubrangeSpecification, TypeName, VarDecl,
-        VariableIdentifier, VariableType,
+        next_block_id, ArrayBounds, ArrayDeclaration, ArrayElementType, ArraySubranges, Boolean,
+        BooleanLiteral, ConstantKind, DataTypeDeclarationKind, DeclarationQualifier,
+        ElementaryTypeName, EnumeratedSpecificationInit, EnumeratedSpecificationValues,
+        EnumeratedValue, EnumerationDeclaration, FunctionBlockBodyKind, FunctionBlockDeclaration,
+        FunctionDeclaration, FunctionReturnType, InitialValueAssignmentKind, Integer,
+        LateResolvedInitializer, Library, LibraryElementKind, MemberLayout, ProgramDeclaration,
+        SignedInteger, SignedIntegerRef, SimpleDeclaration, SimpleInitializer, SpecificationKind,
+        StructureDeclaration, StructureElementDeclaration, Subrange, SubrangeDeclaration,
+        SubrangeSpecification, TypeName, VarDecl, VariableIdentifier, VariableType,
     },
     configuration::{
         ConfigurationDeclaration, ProgramConfiguration, ResourceDeclaration, TaskConfiguration,
@@ -29,6 +29,8 @@ use ironplc_dsl::{
 };
 use ironplc_parser::options::CompilerOptions;
 use ironplc_problems::Problem;
+
+mod members;
 
 use super::schema::{
     ArrayType, Configuration, DataType, DataTypeDecl, Dimension, EnumType, Instances, Interface,
@@ -134,6 +136,7 @@ fn transform_enum_decl(
         .map(|v| EnumeratedValue {
             type_name: Some(type_name.clone()),
             value: make_id(&v.name, file_id),
+            dotted: false,
             explicit_value: None,
         })
         .collect();
@@ -164,7 +167,7 @@ fn transform_array_decl(
     Ok(DataTypeDeclarationKind::Array(ArrayDeclaration {
         type_name: type_name.clone(),
         spec: SpecificationKind::Inline(ArraySubranges {
-            ranges: subranges,
+            bounds: ArrayBounds::Fixed(subranges),
             type_name: ArrayElementType::Named(base_type_name),
             ref_to: None,
         }),
@@ -223,6 +226,7 @@ fn transform_struct_decl(
             let member_type = transform_data_type(&member.member_type, file_id)?;
             Ok(StructureElementDeclaration {
                 name: make_id(&member.name, file_id),
+                address: None,
                 init: InitialValueAssignmentKind::Simple(SimpleInitializer {
                     type_name: member_type,
                     initial_value: None,
@@ -234,6 +238,7 @@ fn transform_struct_decl(
     Ok(DataTypeDeclarationKind::Structure(StructureDeclaration {
         type_name: type_name.clone(),
         elements: elements?,
+        layout: MemberLayout::Sequential,
     }))
 }
 
@@ -464,9 +469,8 @@ fn transform_function(
     Ok(LibraryElementKind::FunctionDeclaration(
         FunctionDeclaration {
             name,
-            return_type,
+            return_type: Some(return_type),
             variables,
-            edge_variables: vec![],
             body,
             result: Default::default(),
         },
@@ -489,16 +493,14 @@ fn transform_function_block(
         FunctionBlockDeclaration {
             name,
             variables,
-            edge_variables: vec![],
             body,
             span,
-            // PLCopen XML has no EXTENDS/IMPLEMENTS/ABSTRACT concept.
+            // TC6 has no EXTENDS, IMPLEMENTS or ABSTRACT. CODESYS exports
+            // EXTENDS and IMPLEMENTS in the POU's <addData>, which is not
+            // read yet.
             oop: None,
-            // TwinCAT's .TcPOU XML stores each method as a separate
-            // <Method> element, not nested under the POU body handled
-            // here. Wiring those into `methods` is a follow-up slice.
-            methods: vec![],
-            properties: vec![],
+            methods: members::transform_methods(pou, file_id, compiler_options)?,
+            properties: members::transform_properties(pou, file_id, compiler_options)?,
         },
     ))
 }
@@ -519,6 +521,8 @@ fn transform_program(
         variables,
         access_variables: vec![],
         body,
+        methods: members::transform_methods(pou, file_id, compiler_options)?,
+        properties: members::transform_properties(pou, file_id, compiler_options)?,
     }))
 }
 
@@ -587,6 +591,8 @@ fn transform_var_list(
 ) -> Result<Vec<VarDecl>, Diagnostic> {
     let qualifier = if var_list.constant {
         DeclarationQualifier::Constant
+    } else if var_list.retain && var_list.persistent {
+        DeclarationQualifier::RetainPersistent
     } else if var_list.retain {
         DeclarationQualifier::Retain
     } else if var_list.nonretain {
@@ -614,10 +620,18 @@ fn transform_variable(
     let identifier = VariableIdentifier::Symbol(make_id(&var.name, file_id));
     let type_name = transform_data_type(&var.var_type, file_id)?;
 
-    let initializer = InitialValueAssignmentKind::Simple(SimpleInitializer {
-        type_name,
-        initial_value: None, // TODO: Handle initial values
-    });
+    // A `<derived>` type names a function block, a structure, an enumeration
+    // or an alias, and only the type resolver can tell which, as for
+    // `x : T` in structured text.
+    let initializer = match &var.var_type {
+        DataType::Derived(_) => {
+            InitialValueAssignmentKind::LateResolvedType(LateResolvedInitializer::bare(type_name))
+        }
+        _ => InitialValueAssignmentKind::Simple(SimpleInitializer {
+            type_name,
+            initial_value: None, // TODO: Handle initial values
+        }),
+    };
 
     Ok(VarDecl {
         identifier,
@@ -627,6 +641,7 @@ fn transform_variable(
         block: next_block_id(),
         type_id: None,
         reset_on_call: false,
+        edge: None,
     })
 }
 
@@ -2123,6 +2138,39 @@ END_IF;
         assert_eq!(
             prog_decl.variables[0].qualifier,
             DeclarationQualifier::Persistent
+        );
+    }
+
+    #[test]
+    fn transform_when_var_list_retain_and_persistent_then_qualifier_is_retain_persistent() {
+        let xml = format!(
+            r#"{}
+  <types>
+    <dataTypes/>
+    <pous>
+      <pou name="TestProg" pouType="program">
+        <interface>
+          <localVars retain="true" persistent="true">
+            <variable name="nCounter">
+              <type><DINT/></type>
+            </variable>
+          </localVars>
+        </interface>
+      </pou>
+    </pous>
+  </types>
+</project>"#,
+            minimal_project_header()
+        );
+
+        let project = parse_project(&xml);
+        let file_id = test_file_id();
+        let library = transform_project(&project, &file_id, &CompilerOptions::default()).unwrap();
+
+        let prog_decl = cast!(&library.elements[0], LibraryElementKind::ProgramDeclaration);
+        assert_eq!(
+            prog_decl.variables[0].qualifier,
+            DeclarationQualifier::RetainPersistent
         );
     }
 

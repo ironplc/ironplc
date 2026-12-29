@@ -21,7 +21,7 @@ LTIME_OF_DAY
 An ``LTIME_OF_DAY`` is stored as a count of milliseconds since midnight, as a
 :doc:`time-of-day` is, in 64 bits. The seconds of a literal may have a
 fraction: ``LTOD#10:00:00.250`` is 250 milliseconds past ten. A fraction finer
-than a millisecond is truncated.
+than a millisecond is reported as :doc:`P2052 </reference/compiler/problems/P2052>`.
 
 Literals
 --------
@@ -32,11 +32,13 @@ Literals
    LTIME_OF_DAY#08:00:00
    LTOD#23:59:59.999
 
+.. include:: ../../../../includes/daytime-without-seconds.rst
+
 Example
 -------
 
 .. playground-with-program::
-   :dialect: iec61131-3-ed3
+   :profile: iec61131-3-ed3
    :vars: shift_start : LTIME_OF_DAY; now : LTIME_OF_DAY; started : BOOL;
 
    shift_start := LTOD#08:00:00;

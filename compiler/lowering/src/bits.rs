@@ -145,7 +145,8 @@ pub(crate) fn selected_bits(
         | SymbolicVariableKind::Array(_)
         | SymbolicVariableKind::Structured(_)
         | SymbolicVariableKind::Deref(_)
-        | SymbolicVariableKind::SelfRef(_) => return None,
+        | SymbolicVariableKind::SelfRef(_)
+        | SymbolicVariableKind::InList(_) => return None,
     };
     let bits = u8::try_from(bits).unwrap_or(u8::MAX);
     let shift = index
@@ -162,6 +163,7 @@ fn is_dereference(base: &SymbolicVariableKind) -> bool {
     match base {
         SymbolicVariableKind::Deref(_) => true,
         SymbolicVariableKind::Named(_)
+        | SymbolicVariableKind::InList(_)
         | SymbolicVariableKind::SelfRef(_)
         | SymbolicVariableKind::Array(_)
         | SymbolicVariableKind::Structured(_)

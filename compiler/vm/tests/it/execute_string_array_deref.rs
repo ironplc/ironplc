@@ -8,6 +8,8 @@ use ironplc_container::reference::data_region_reference;
 use ironplc_container::{Container, ContainerBuilder, FieldType, FunctionId, VarIndex};
 use ironplc_vm::error::Trap;
 use rstest::rstest;
+use spec_test_macro::spec_test;
+use std::time::Duration;
 
 /// The capacity of each element of the array the tests reach.
 const MAX_LEN: u16 = 5;
@@ -91,7 +93,7 @@ fn execute_when_str_load_array_deref_then_loads_referenced_element(#[case] refer
     write_element(&mut b.data_region, STRIDE, b"ABC");
     {
         let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
-        vm.run_round(0).unwrap();
+        vm.run_round(Duration::ZERO).unwrap();
     }
 
     assert_eq!(&b.data_region[2..4], &[3, 0]);
@@ -115,13 +117,45 @@ fn execute_when_str_store_array_deref_then_writes_referenced_element_truncated()
     write_element(&mut b.data_region, STRIDE, b"");
     {
         let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
-        vm.run_round(0).unwrap();
+        vm.run_round(Duration::ZERO).unwrap();
     }
 
     assert_eq!(&b.data_region[STRIDE + 2..STRIDE + 4], &[5, 0]);
     assert_eq!(&b.data_region[STRIDE + 6..STRIDE + 11], b"abcde");
     assert_eq!(&b.data_region[2..4], &[2, 0]);
     assert_eq!(&b.data_region[6..8], b"xy");
+}
+
+/// REQ-RT-vm-002: a store through a reference stops at the capacity the
+/// string it reaches declares in its own header, when that is less than the
+/// capacity the storing instruction's descriptor declares.
+#[spec_test(REQ_RT_vm_002)]
+fn execute_when_str_store_array_deref_reaches_shorter_string_then_stops_at_its_capacity() {
+    #[rustfmt::skip]
+    let bytecode: Vec<u8> = vec![
+        opcode::LOAD_CONST_STR, 0x01, 0x00,                       // "abcdefgh"
+        opcode::LOAD_CONST_I32, 0x00, 0x00,                       // index 0
+        opcode::STR_STORE_ARRAY_DEREF, 0x01, 0x00, 0x00, 0x00,
+        opcode::RET_VOID,
+    ];
+    let c = deref_container(&bytecode, data_region_reference(0), &[0], &[b"abcdefgh"]);
+    let mut b = VmBuffers::from_container(&c);
+    // A string of capacity 3 where the descriptor declares 5, and what
+    // follows it in the data region.
+    const CAPACITY: u16 = 3;
+    let after = 6 + CAPACITY as usize;
+    b.data_region[0..2].copy_from_slice(&CAPACITY.to_le_bytes());
+    b.data_region[4..6].copy_from_slice(&1u16.to_le_bytes());
+    b.data_region[after..after + 4].copy_from_slice(&[0xEE; 4]);
+    {
+        let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
+        vm.run_round(Duration::ZERO).unwrap();
+    }
+
+    assert_eq!(&b.data_region[0..2], &CAPACITY.to_le_bytes());
+    assert_eq!(&b.data_region[2..4], &CAPACITY.to_le_bytes());
+    assert_eq!(&b.data_region[6..after], b"abc");
+    assert_eq!(&b.data_region[after..after + 4], &[0xEE; 4]);
 }
 
 #[test]
@@ -136,7 +170,10 @@ fn execute_when_str_load_array_deref_of_null_then_null_dereference() {
     let mut b = VmBuffers::from_container(&c);
     let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
 
-    assert_eq!(vm.run_round(0).unwrap_err().trap, Trap::NullDereference);
+    assert_eq!(
+        vm.run_round(Duration::ZERO).unwrap_err().trap,
+        Trap::NullDereference
+    );
 }
 
 /// An index outside the array traps, naming the reference variable, as
@@ -155,7 +192,7 @@ fn execute_when_str_store_array_deref_index_past_end_then_out_of_bounds() {
     let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
 
     assert_eq!(
-        vm.run_round(0).unwrap_err().trap,
+        vm.run_round(Duration::ZERO).unwrap_err().trap,
         Trap::ArrayIndexOutOfBounds {
             var_index: VarIndex::new(1),
             index: 2,

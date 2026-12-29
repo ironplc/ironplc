@@ -72,6 +72,8 @@ Example
 
    result := MUL_TIME(T#2s, 3);        (* result = T#6s *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

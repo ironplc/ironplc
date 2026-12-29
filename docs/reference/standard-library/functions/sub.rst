@@ -132,6 +132,8 @@ Example
    result := SUB(30, 10);   (* result = 20 *)
    result := 30 - 10;       (* result = 20, operator form *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

@@ -10,6 +10,7 @@
 use crate::common::VmBuffers;
 use ironplc_container::opcode;
 use ironplc_container::VarIndex;
+use std::time::Duration;
 
 #[test]
 fn ton_when_in_true_after_pt_then_q_true_et_clamped() {
@@ -19,8 +20,8 @@ fn ton_when_in_true_after_pt_then_q_true_et_clamped() {
 
     vm.write_variable(VarIndex::new(1), 1).unwrap(); // IN = TRUE
 
-    vm.run_round(1_000_000).unwrap(); // t=1s: rising edge
-    vm.run_round(7_000_000).unwrap(); // t=7s: 6s elapsed > 5s PT
+    vm.run_round(Duration::from_micros(1_000_000)).unwrap(); // t=1s: rising edge
+    vm.run_round(Duration::from_micros(7_000_000)).unwrap(); // t=7s: 6s elapsed > 5s PT
 
     assert_eq!(vm.read_variable(VarIndex::new(2)).unwrap(), 1); // Q = TRUE
     assert_eq!(vm.read_variable(VarIndex::new(3)).unwrap(), 5000); // ET clamped to PT (5000 ms)
@@ -33,14 +34,14 @@ fn ton_when_in_falls_after_timer_expires_then_resets() {
     let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
 
     vm.write_variable(VarIndex::new(1), 1).unwrap(); // IN = TRUE
-    vm.run_round(1_000_000).unwrap(); // t=1s: rising edge
-    vm.run_round(7_000_000).unwrap(); // t=7s: timer expired
+    vm.run_round(Duration::from_micros(1_000_000)).unwrap(); // t=1s: rising edge
+    vm.run_round(Duration::from_micros(7_000_000)).unwrap(); // t=7s: timer expired
 
     assert_eq!(vm.read_variable(VarIndex::new(2)).unwrap(), 1); // Q = TRUE
 
     // IN goes FALSE
     vm.write_variable(VarIndex::new(1), 0).unwrap();
-    vm.run_round(8_000_000).unwrap();
+    vm.run_round(Duration::from_micros(8_000_000)).unwrap();
 
     assert_eq!(vm.read_variable(VarIndex::new(2)).unwrap(), 0); // Q = FALSE
     assert_eq!(vm.read_variable(VarIndex::new(3)).unwrap(), 0); // ET = 0

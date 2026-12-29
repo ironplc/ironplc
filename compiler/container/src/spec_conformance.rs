@@ -21,10 +21,11 @@ use crate::code_section::{CodeSection, FuncEntry};
 use crate::constant_pool::{ConstEntry, ConstantPool};
 use crate::debug_section::FuncNameEntry;
 use crate::header::{
-    FileHeader, FLAG_HAS_DEBUG_SECTION, FLAG_HAS_SYSTEM_UPTIME, FLAG_HAS_TYPE_SECTION,
-    FORMAT_VERSION, HEADER_SIZE, MAGIC,
+    FileHeader, FLAG_HAS_DEBUG_SECTION, FLAG_HAS_SYSTEM_TIME_OF_DAY, FLAG_HAS_SYSTEM_UPTIME,
+    FLAG_HAS_TYPE_SECTION, FORMAT_VERSION, HEADER_SIZE, MAGIC,
 };
 use crate::id_types::{FbTypeId, FunctionId};
+use crate::object_table::ObjectTable;
 use crate::test_support::with_tampered_header;
 use crate::type_section::{
     ArrayDescriptor, FbTypeDescriptor, FieldEntry, FieldType, TypeSection, UserFbDescriptor,
@@ -67,10 +68,10 @@ fn container_spec_req_cf_002_magic_is_iplc() {
     assert_eq!(bytes, [0x43, 0x4C, 0x50, 0x49]);
 }
 
-/// REQ-CF-container-003: Format version is 4.
+/// REQ-CF-container-003: Format version is 7.
 #[spec_test(REQ_CF_container_003)]
-fn container_spec_req_cf_003_format_version_is_4() {
-    assert_eq!(FORMAT_VERSION, 4);
+fn container_spec_req_cf_003_format_version_is_7() {
+    assert_eq!(FORMAT_VERSION, 7);
 }
 
 /// REQ-CF-container-004: All multi-byte values in the header are little-endian.
@@ -83,8 +84,8 @@ fn container_spec_req_cf_004_header_uses_little_endian() {
     // Magic at offset 0: 0x49504C43 in LE is [0x43, 0x4C, 0x50, 0x49]
     assert_eq!(&buf[0..4], &0x49504C43u32.to_le_bytes());
 
-    // Format version at offset 4: 4u16 in LE is [0x04, 0x00]
-    assert_eq!(&buf[4..6], &4u16.to_le_bytes());
+    // Format version at offset 4: 7u16 in LE is [0x07, 0x00]
+    assert_eq!(&buf[4..6], &[0x07, 0x00]);
 }
 
 /// REQ-CF-container-005: Header field offsets match the spec table layout, totaling
@@ -131,10 +132,12 @@ fn container_spec_req_cf_006_reserved_is_38_bytes_at_offset_218() {
     assert_eq!(buf.len(), 256);
 }
 
-/// REQ-CF-container-007: Flags bit 0 is FLAG_HAS_SYSTEM_UPTIME (0x01).
+/// REQ-CF-container-007: Flags bit 0 is FLAG_HAS_SYSTEM_UPTIME (0x01), and
+/// bit 3 is FLAG_HAS_SYSTEM_TIME_OF_DAY (0x08).
 #[spec_test(REQ_CF_container_007)]
 fn container_spec_req_cf_007_flags_bit0_is_system_uptime() {
     assert_eq!(FLAG_HAS_SYSTEM_UPTIME, 0x01);
+    assert_eq!(FLAG_HAS_SYSTEM_TIME_OF_DAY, 0x08);
 
     // Verify the flag is at byte offset 7
     let header = FileHeader {
@@ -505,11 +508,13 @@ fn container_spec_req_cf_018_type_section_sub_table_order() {
             var_offset: 5,
             num_fields: 1,
         }],
+        object_table: ObjectTable::default(),
     };
     let buf = write_type_section(&section);
     // fb count(2) + fb header(4) + one field(4) = 10, then array count(2) +
-    // descriptor(12) = 24, then user count(2) + descriptor(8) = 34.
-    assert_eq!(buf.len(), 34);
+    // descriptor(12) = 24, then user count(2) + descriptor(8) = 34, then the
+    // object table's three counts(8) = 42.
+    assert_eq!(buf.len(), 42);
     assert_eq!(&buf[0..2], &1u16.to_le_bytes());
     assert_eq!(&buf[2..4], &0x0Au16.to_le_bytes());
     assert_eq!(&buf[10..12], &1u16.to_le_bytes());
@@ -532,8 +537,9 @@ fn container_spec_req_cf_019_array_descriptor_is_12_bytes() {
         ..Default::default()
     };
     let buf = write_type_section(&section);
-    // fb count(2) + array count(2) + descriptor(12) + user count(2)
-    assert_eq!(buf.len(), 18);
+    // fb count(2) + array count(2) + descriptor(12) + user count(2) +
+    // object table counts(8)
+    assert_eq!(buf.len(), 26);
     assert_eq!(
         &buf[4..16],
         &[
@@ -567,8 +573,9 @@ fn container_spec_req_cf_020_user_fb_descriptor_is_8_bytes() {
         ..Default::default()
     };
     let buf = write_type_section(&section);
-    // fb count(2) + array count(2) + user count(2) + descriptor(8)
-    assert_eq!(buf.len(), 14);
+    // fb count(2) + array count(2) + user count(2) + descriptor(8) +
+    // object table counts(8)
+    assert_eq!(buf.len(), 22);
     assert_eq!(&buf[6..14], &[0x02, 0x01, 0x04, 0x03, 0x06, 0x05, 7, 0]);
 }
 
@@ -594,7 +601,8 @@ fn container_spec_req_cf_021_fb_type_descriptor_header_is_4_bytes() {
     };
     let buf = write_type_section(&section);
     // fb count(2) + header(4) + 2 fields(8) + array count(2) + user count(2)
-    assert_eq!(buf.len(), 18);
+    // + object table counts(8)
+    assert_eq!(buf.len(), 26);
     assert_eq!(&buf[2..6], &[0x02, 0x01, 2, 0]);
     assert_eq!(&buf[6..10], &[FieldType::I32 as u8, 0, 0, 0]);
     assert_eq!(&buf[10..14], &[FieldType::String as u8, 0, 0x08, 0x07]);
@@ -749,9 +757,9 @@ fn container_spec_req_cf_008_field_entry_is_4_bytes() {
     let mut buf = Vec::new();
     section.write_to(&mut buf).unwrap();
     // fb_count(2) + type_id(2) + num_fields(1) + reserved(1) + field(4)
-    //   + array_count(2) + user_fb_count(2) = 14
+    //   + array_count(2) + user_fb_count(2) + object table counts(8) = 22
     // The single field entry occupies exactly 4 bytes (bytes 6..10).
-    assert_eq!(buf.len(), 14);
+    assert_eq!(buf.len(), 22);
 }
 
 /// REQ-CF-container-009: FieldType/var_type encoding values 0 through 10.
@@ -793,10 +801,12 @@ fn container_spec_req_en_061_enum_def_payload_roundtrips() {
         line_map: vec![],
         string_layouts: vec![],
         source_files: vec![],
-        enum_defs: vec![EnumDefEntry {
-            type_name: "COLOR".into(),
-            values: vec!["RED".into(), "GREEN".into(), "BLUE".into()],
-        }],
+        enum_defs: vec![EnumDefEntry::positional(
+            "COLOR",
+            vec!["RED".into(), "GREEN".into(), "BLUE".into()],
+        )],
+        read_only_vars: None,
+        task_names: vec![],
     };
     let mut buf = Vec::new();
     section.write_to(&mut buf).unwrap();
@@ -805,4 +815,5 @@ fn container_spec_req_en_061_enum_def_payload_roundtrips() {
     assert_eq!(decoded.enum_defs.len(), 1);
     assert_eq!(decoded.enum_defs[0].type_name, "COLOR");
     assert_eq!(decoded.enum_defs[0].values, vec!["RED", "GREEN", "BLUE"]);
+    assert_eq!(decoded.enum_defs[0].ordinals, vec![0, 1, 2]);
 }

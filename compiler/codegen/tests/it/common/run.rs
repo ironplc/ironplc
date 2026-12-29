@@ -1,27 +1,28 @@
 //! Parse, compile and run helpers shared by the codegen integration tests.
 
-use ironplc_analyzer::{CleanAnalysis, SemanticContext};
+use ironplc_analyzer::{CleanAnalysis, LibraryFiles, SemanticContext};
 use ironplc_codegen::compile;
 use ironplc_container::Container;
 use ironplc_dsl::common::Library;
 use ironplc_dsl::core::FileId;
 use ironplc_dsl::diagnostic::Diagnostic;
-use ironplc_parser::options::CompilerOptions;
+use ironplc_parser::options::{BaseSetName, CompilerOptions};
 use ironplc_parser::parse_program;
 use ironplc_vm::test_support::{load_and_start, TestVm};
 use ironplc_vm::{FaultContext, VmBuffers};
+use std::time::Duration;
 
 use super::backend::{compile_on_every_backend, run as run_program, Fault, Program, Reference};
 use super::session::Session;
 use super::value::Value;
 
 /// Options for programs that use bit strings the way CODESYS and TwinCAT do: an
-/// untyped integer literal assigned to a `BYTE`/`WORD`/`DWORD`/`LWORD`
-/// (ADR-0031) and arithmetic on a bit string (ADR-0053). The strict default
-/// rejects both.
+/// integer whose width its context decides, such as `TRUNC(r)`, assigned to a
+/// `BYTE`/`WORD`/`DWORD`/`LWORD` (ADR-0067) and arithmetic on a bit string
+/// (ADR-0053). The strict default rejects both.
 pub fn bit_string_options() -> CompilerOptions {
     CompilerOptions {
-        allow_int_literal_to_bit_string: true,
+        allow_untyped_int_to_bit_string: true,
         allow_bit_string_arithmetic: true,
         ..CompilerOptions::default()
     }
@@ -31,9 +32,18 @@ pub fn bit_string_options() -> CompilerOptions {
 ///
 /// The analyzer populates `Expr.expr_type` and resolves type aliases in
 /// variable declarations, which codegen requires.
+///
+/// Under the `twincat` base set, the program references `Tc2_Standard`, as
+/// nearly every TwinCAT project does: TwinCAT has its counters, timers, edge
+/// detectors and string functions only through that library.
 pub fn parse(source: &str, options: &CompilerOptions) -> (Library, SemanticContext) {
     let library = parse_program(source, &FileId::default(), options).unwrap();
-    let (analyzed, ctx) = ironplc_analyzer::stages::analyze(&[&library], options).unwrap();
+    let mut files = LibraryFiles::new();
+    if options.base_set == BaseSetName::TwinCat {
+        files.activate_definition("Tc2_Standard");
+    }
+    let (analyzed, ctx) =
+        ironplc_analyzer::stages::analyze_with_library_files(&[&library], &files, options).unwrap();
     (analyzed, ctx)
 }
 
@@ -150,7 +160,7 @@ pub fn run_one_scan(container: &Container) -> Result<VmBuffers, FaultContext> {
     {
         let mut vm = load_and_start(container, &mut bufs)?;
         assert_stack_balanced(&vm, "after init");
-        vm.run_round(0)?;
+        vm.run_round(Duration::ZERO)?;
         assert_stack_balanced(&vm, "after scan round");
     }
     Ok(bufs)
@@ -295,6 +305,28 @@ pub fn drive_fb(source: &str, options: &CompilerOptions, steps: &[FbStep]) {
                     }
                 }
             }
+        }
+    });
+}
+
+/// Drives a timer program one scan per row of `trace`, 100 ms apart from
+/// time zero, writing `in` before each scan and checking `q` and `et` after
+/// it. A failure names the cycle (the row's index).
+///
+/// `source` declares the BOOL `in` the timer reads as `IN`, and the BOOL `q`
+/// and TIME `et` it copies `Q` and `ET` to. Each row is (`in`, expected `q`,
+/// expected `et` in milliseconds), the shape of a timer's timing diagram.
+pub fn assert_timer_trace(source: &str, trace: &[(bool, bool, i64)]) {
+    run_scans(source, &CompilerOptions::default(), |session| {
+        for (cycle, &(input, q, et)) in trace.iter().enumerate() {
+            session.write("in", input);
+            session.scan(cycle as u64 * 100_000).unwrap();
+            assert_eq!(session.read("q"), q, "q in cycle {cycle}");
+            assert_eq!(
+                session.read("et"),
+                time::Duration::milliseconds(et),
+                "et in cycle {cycle}"
+            );
         }
     });
 }

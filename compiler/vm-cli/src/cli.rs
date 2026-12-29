@@ -7,10 +7,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
 
-use ironplc_cli_support::clock::InstantClock;
+use ironplc_cli_support::clock::{time_of_day, InstantClock};
 use ironplc_container::debug_format::VariableRenderer;
 use ironplc_container::Container;
-use ironplc_vm::{VariableView, Vm, VmBuffers};
+use ironplc_vm::{FaultLocation, VariableView, Vm, VmBuffers};
 use serde_json::json;
 
 use crate::error::{self, VmError};
@@ -44,7 +44,12 @@ pub fn run(path: &Path, dump_vars: Option<&Path>, scans: Option<u64>) -> Result<
         .load(&container, &mut bufs)
         .map_err(|trap| VmError::from_load_trap(&trap))?
         .start()
-        .map_err(|ctx| VmError::from_trap(&ctx.trap, ctx.task_id, ctx.instance_id))?;
+        .map_err(|ctx| {
+            VmError::from_trap(
+                &ctx.trap,
+                FaultLocation::new(&container, ctx.task_id, ctx.instance_id),
+            )
+        })?;
 
     // Install signal handler for clean shutdown
     let stop_flag = Arc::new(AtomicBool::new(false));
@@ -57,6 +62,9 @@ pub fn run(path: &Path, dump_vars: Option<&Path>, scans: Option<u64>) -> Result<
     })?;
 
     let start = Instant::now();
+    // Read once, so that the time of day advances with the uptime and never
+    // jumps when the computer's clock is adjusted.
+    running.set_start_time_of_day(time_of_day());
     let mut execution_clock = InstantClock::new();
     let mut rounds = 0u64;
     loop {
@@ -72,10 +80,12 @@ pub fn run(path: &Path, dump_vars: Option<&Path>, scans: Option<u64>) -> Result<
             }
         }
 
-        let uptime_us = start.elapsed().as_micros() as u64;
-        if let Err(ctx) = running.run_round(uptime_us, &mut execution_clock) {
+        if let Err(ctx) = running.run_round(start.elapsed(), &mut execution_clock) {
             let faulted = running.fault(ctx);
-            let err = VmError::from_trap(faulted.trap(), faulted.task_id(), faulted.instance_id());
+            let err = VmError::from_trap(
+                faulted.trap(),
+                FaultLocation::new(&container, faulted.task_id(), faulted.instance_id()),
+            );
             if let Some(dump_path) = dump_vars {
                 dump_variables(&faulted, &container, dump_path)?;
             }
@@ -84,12 +94,11 @@ pub fn run(path: &Path, dump_vars: Option<&Path>, scans: Option<u64>) -> Result<
         rounds += 1;
 
         // Sleep until the next cyclic task is due to avoid burning CPU.
-        // Freewheeling-only programs (next_due_us returns None) run every round.
-        if let Some(due_us) = running.next_due_us() {
-            let now_us = start.elapsed().as_micros() as u64;
-            let sleep_us = due_us.saturating_sub(now_us);
-            if sleep_us > 0 {
-                std::thread::sleep(std::time::Duration::from_micros(sleep_us));
+        // Freewheeling-only programs (next_due returns None) run every round.
+        if let Some(due) = running.next_due() {
+            let sleep = due.saturating_sub(start.elapsed());
+            if !sleep.is_zero() {
+                std::thread::sleep(sleep);
             }
         }
     }
@@ -126,20 +135,23 @@ pub fn benchmark(path: &Path, cycles: u64, warmup: u64) -> Result<(), VmError> {
         .load(&container, &mut bufs)
         .map_err(|trap| VmError::from_load_trap(&trap))?
         .start()
-        .map_err(|ctx| VmError::from_trap(&ctx.trap, ctx.task_id, ctx.instance_id))?;
+        .map_err(|ctx| {
+            VmError::from_trap(
+                &ctx.trap,
+                FaultLocation::new(&container, ctx.task_id, ctx.instance_id),
+            )
+        })?;
 
     let clock = Instant::now();
     let mut execution_clock = InstantClock::new();
 
     // Warmup phase (unmeasured)
     for _ in 0..warmup {
-        let uptime_us = clock.elapsed().as_micros() as u64;
-        if let Err(ctx) = running.run_round(uptime_us, &mut execution_clock) {
+        if let Err(ctx) = running.run_round(clock.elapsed(), &mut execution_clock) {
             let faulted = running.fault(ctx);
             return Err(VmError::from_trap(
                 faulted.trap(),
-                faulted.task_id(),
-                faulted.instance_id(),
+                FaultLocation::new(&container, faulted.task_id(), faulted.instance_id()),
             ));
         }
     }
@@ -148,13 +160,11 @@ pub fn benchmark(path: &Path, cycles: u64, warmup: u64) -> Result<(), VmError> {
     let mut durations_us = Vec::with_capacity(cycles as usize);
     for _ in 0..cycles {
         let round_start = Instant::now();
-        let uptime_us = clock.elapsed().as_micros() as u64;
-        if let Err(ctx) = running.run_round(uptime_us, &mut execution_clock) {
+        if let Err(ctx) = running.run_round(clock.elapsed(), &mut execution_clock) {
             let faulted = running.fault(ctx);
             return Err(VmError::from_trap(
                 faulted.trap(),
-                faulted.task_id(),
-                faulted.instance_id(),
+                FaultLocation::new(&container, faulted.task_id(), faulted.instance_id()),
             ));
         }
         let elapsed = round_start.elapsed().as_nanos() as f64 / 1000.0;

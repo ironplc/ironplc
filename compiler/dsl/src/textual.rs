@@ -3,7 +3,7 @@
 //! See section 3.
 use crate::common::{
     AddressAssignment, BitStringLiteral, ConstantKind, EnumeratedValue, GenericTypeName, Integer,
-    IntegerLiteral, SignedInteger, Subrange,
+    IntegerLiteral, SignedInteger, Subrange, TypeName, TypedInteger, VarDecl,
 };
 use crate::core::{Id, Located, SourceSpan};
 use crate::type_id::TypeId;
@@ -14,7 +14,9 @@ use crate::visitor::Visitor;
 use dsl_macro_derive::{Located, Recurse};
 
 mod compare_op;
+mod instance_path;
 pub use compare_op::{CompareOp, CompareOpKind};
+pub use instance_path::{InstancePath, PathHead, PathStep};
 
 /// A body of a function bock (one of the possible types).
 ///
@@ -59,6 +61,9 @@ impl From<SymbolicVariableKind> for Variable {
             SymbolicVariableKind::SelfRef(self_ref) => {
                 Variable::Symbolic(SymbolicVariableKind::SelfRef(self_ref))
             }
+            SymbolicVariableKind::InList(in_list) => {
+                Variable::Symbolic(SymbolicVariableKind::InList(in_list))
+            }
         }
     }
 }
@@ -81,6 +86,9 @@ pub enum SymbolicVariableKind {
     PartialAccess(PartialAccessVariable),
     Deref(DerefVariable),
     SelfRef(SelfRefVariable),
+    /// A variable of a named global variable list, reached through the
+    /// list's name (extension).
+    InList(Box<ListVariable>),
 }
 
 impl fmt::Display for SymbolicVariableKind {
@@ -97,6 +105,7 @@ impl fmt::Display for SymbolicVariableKind {
             SymbolicVariableKind::PartialAccess(partial) => f.write_fmt(format_args!("{partial}")),
             SymbolicVariableKind::Deref(deref) => f.write_fmt(format_args!("{deref}")),
             SymbolicVariableKind::SelfRef(self_ref) => f.write_fmt(format_args!("{self_ref}")),
+            SymbolicVariableKind::InList(in_list) => f.write_fmt(format_args!("{in_list}")),
         }
     }
 }
@@ -111,6 +120,7 @@ impl Located for SymbolicVariableKind {
             SymbolicVariableKind::PartialAccess(partial) => partial.span(),
             SymbolicVariableKind::Deref(deref) => deref.span(),
             SymbolicVariableKind::SelfRef(self_ref) => self_ref.span(),
+            SymbolicVariableKind::InList(in_list) => in_list.span(),
         }
     }
 }
@@ -125,6 +135,21 @@ impl Located for Variable {
 }
 
 impl Variable {
+    /// The variable this variable refers to, `self^`, as a variable: the
+    /// dereference the parser spells within a chain (`p^.f`, `p^[i]`) and
+    /// as the variable of `pp^^ := v`. A directly represented variable is
+    /// not a reference; it is returned unchanged for a rule to reject.
+    pub fn dereferenced(self) -> Variable {
+        match self {
+            Variable::Symbolic(kind) => {
+                Variable::Symbolic(SymbolicVariableKind::Deref(DerefVariable {
+                    variable: Box::new(kind),
+                }))
+            }
+            Variable::Direct(_) => self,
+        }
+    }
+
     pub fn named(name: &str) -> Variable {
         Variable::Symbolic(SymbolicVariableKind::Named(NamedVariable {
             name: Id::from(name),
@@ -191,6 +216,38 @@ impl fmt::Display for StructuredVariable {
 impl Located for StructuredVariable {
     fn span(&self) -> SourceSpan {
         SourceSpan::join2(self.record.as_ref(), &self.field)
+    }
+}
+
+/// A variable that a named global variable list declares, reached through
+/// the list's name: `GVL.nCount`, where `GVL` is a TwinCAT `.TcGVL`
+/// (extension; see [`GlobalVariableList`](crate::common::GlobalVariableList)).
+///
+/// The parser reads `GVL.nCount` as the field `nCount` of a variable named
+/// `GVL`, because it cannot tell a list's name from a variable's.
+/// `xform_resolve_list_variables` decides which it is, before any other pass
+/// looks a name up, and records a list's variable in this form, as a
+/// constant of a list in a bound is a
+/// [`ConstantRef`](crate::common::ConstantRef) with its list. A list's
+/// variable written by its name alone (`nCount`) has this form too, with the
+/// list at the position of the name.
+#[derive(Debug, PartialEq, Clone, Recurse)]
+pub struct ListVariable {
+    /// The name of the list that declares the variable.
+    pub list: Id,
+    /// The variable's name.
+    pub name: Id,
+}
+
+impl fmt::Display for ListVariable {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}.{}", self.list, self.name)
+    }
+}
+
+impl Located for ListVariable {
+    fn span(&self) -> SourceSpan {
+        SourceSpan::join2(&self.list, &self.name)
     }
 }
 
@@ -324,9 +381,9 @@ impl SelfRefKind {
 /// for free, in both read and write position.
 ///
 /// The dereference caret is part of this node rather than a wrapping
-/// [`DerefVariable`]: `THIS`/`SUPER` have no pointer type to be given,
-/// so an un-dereferenced form would be a node nothing could type, and
-/// folding the caret in makes "the caret is mandatory" structural.
+/// [`DerefVariable`], which makes "a variable reference needs the caret"
+/// structural: `THIS.count` has no node. `THIS` alone is a value rather than
+/// a variable, and is a [`ThisPointer`].
 #[derive(Debug, PartialEq, Clone, Recurse, Located)]
 pub struct SelfRefVariable {
     #[recurse(ignore)]
@@ -354,43 +411,47 @@ impl crate::extension::LanguageExtension for SelfRefVariable {
     }
 }
 
+/// `THIS` used as a value (OOP extension): a pointer to the function block
+/// instance currently executing, of type `POINTER TO` the enclosing block.
+///
+/// `THIS^`, the instance itself, is a [`SelfRefVariable`] instead: that one is
+/// a variable, which can be written and has members, and this one is only
+/// ever read. `SUPER` as a value is not supported.
+#[derive(Debug, PartialEq, Clone, Recurse, Located)]
+pub struct ThisPointer {
+    /// Spans the keyword.
+    pub position: SourceSpan,
+}
+
+impl fmt::Display for ThisPointer {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("THIS")
+    }
+}
+
 /// Function block invocation.
 ///
 /// See section 3.2.3.
 #[derive(Debug, PartialEq, Clone, Recurse, Located)]
 pub struct FbCall {
-    /// Name of the variable that is associated with the function block
-    /// call.
-    pub var_name: Id,
+    /// The function block instance the call runs. The parser writes a
+    /// name alone ([`InstancePath::named`]).
+    pub instance: InstancePath,
     pub params: Vec<ParamAssignmentKind>,
     pub position: SourceSpan,
 }
 
-/// The instance a [`MethodCall`] is invoked on.
-#[derive(Debug, PartialEq, Clone, Recurse)]
-pub enum MethodReceiver {
-    /// A function block instance named by a variable: `instance.M()`.
-    Instance(Id),
-    /// The enclosing instance itself: `THIS^.M()` or `SUPER^.M()`.
-    SelfRef(SelfRefVariable),
-}
-
-impl fmt::Display for MethodReceiver {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            MethodReceiver::Instance(name) => f.write_fmt(format_args!("{name}")),
-            MethodReceiver::SelfRef(self_ref) => f.write_fmt(format_args!("{self_ref}")),
-        }
-    }
-}
-
-impl Located for MethodReceiver {
-    fn span(&self) -> SourceSpan {
-        match self {
-            MethodReceiver::Instance(name) => name.span(),
-            MethodReceiver::SelfRef(self_ref) => self_ref.span(),
-        }
-    }
+/// A call of a function as a statement, which discards the function's
+/// result: `F_T('x');`. Not in IEC 61131-3 Edition 2; gated by
+/// `--allow-function-call-statement`.
+///
+/// It is written as an [`FbCall`] is, so the parser reads it as one. The
+/// analyzer decides which it is once names resolve: a call whose name is not
+/// a variable in scope but is a function's becomes one of these.
+#[derive(Debug, PartialEq, Clone, Recurse, Located)]
+pub struct FunctionCallStatement {
+    pub call: Function,
+    pub position: SourceSpan,
 }
 
 /// Method invocation: `instance.MethodName(args)` (OOP extension, ADR-0041
@@ -401,10 +462,28 @@ impl Located for MethodReceiver {
 #[derive(Debug, PartialEq, Clone, Recurse, Located)]
 pub struct MethodCall {
     /// The function block instance the method is called on.
-    pub receiver: MethodReceiver,
+    pub receiver: InstancePath,
     /// Name of the method being called.
     pub method: Id,
     pub params: Vec<ParamAssignmentKind>,
+    pub position: SourceSpan,
+}
+
+/// A call of the body of the function block the enclosing block extends:
+/// `SUPER^();` (OOP extension). It runs the base block's body on the
+/// instance the enclosing block is running on, as `SUPER^.M()` runs the
+/// base block's method `M` on it.
+///
+/// The argument list is always empty: an argument passed this way is not
+/// known to be accepted by any target, so it is not parsed. `THIS^()` is not
+/// parsed either.
+#[derive(Debug, PartialEq, Clone, Recurse, Located)]
+pub struct BaseBodyCall {
+    /// The `SUPER^` the body is called through. Its kind is always
+    /// [`SelfRefKind::Super`]. Holding the reference itself means every
+    /// pass that checks `SUPER^` has a base checks this call too.
+    pub base: SelfRefVariable,
+    /// Spans `SUPER` through the closing parenthesis.
     pub position: SourceSpan,
 }
 
@@ -454,13 +533,37 @@ pub struct ImplicitConversion {
     pub kind: ConversionKind,
 }
 
+/// The value of an input a call of a standard function omits
+/// ([`ExprKind::OmittedInput`]).
+#[derive(Debug, Clone, PartialEq, Recurse)]
+pub struct OmittedInput {
+    /// Synthesized: the program did not write the input.
+    pub span: SourceSpan,
+    /// The input as a variable of the type the call gives it, whose
+    /// completed initializer is the value the input takes.
+    ///
+    /// The analyzer's initial value pass writes it for an input of an
+    /// array, a structure or a function block type, whose value no
+    /// expression can write, and replaces any other input it types with
+    /// its value. `None` before that pass.
+    #[recurse(ignore)]
+    pub start: Option<Box<VarDecl>>,
+}
+
 /// What an [`ImplicitConversion`] does with a value outside the range of the
 /// type it converts to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConversionKind {
     /// Converts as the language converts a value of one type to another, so
-    /// an integer narrowed to a type that does not hold it wraps.
+    /// an integer narrowed to a type that does not hold it wraps. The value
+    /// is one of the target's operation type, which may be wider than its
+    /// storage: the store narrows it further.
     Ordinary,
+    /// Converts an integer or bit string to one of the target's storage
+    /// width, keeping its low bits. The analyzer records one for an argument
+    /// of a standard function, which nothing stores before the function
+    /// reads it (ADR-0079).
+    Narrowing,
     /// Converts as an ordinary conversion does a value the type holds, and
     /// traps on any other. The analyzer records one for an array subscript
     /// whose type holds values outside the range of `DINT`, so that such a
@@ -468,13 +571,37 @@ pub enum ConversionKind {
     Checked,
 }
 
-#[derive(Debug, Clone, PartialEq, Recurse)]
+#[derive(Debug, Clone, Recurse)]
 pub struct Function {
+    /// The library prefix written before the name (`Tc2_Math` in
+    /// `Tc2_Math.LTRUNC(x)`), or `None` for a call written without one.
+    ///
+    /// As with [`crate::common::TypeName::qualifier`], the prefix is kept so the source text
+    /// is reproduced as written. It takes no part in equality or lookup: a
+    /// library's names are flat (`specs/design/compatibility-libraries.md`),
+    /// so a prefixed call calls the function its name names.
+    #[recurse(ignore)]
+    pub qualifier: Option<Id>,
     pub name: Id,
     pub param_assignment: Vec<ParamAssignmentKind>,
 }
 
+impl PartialEq for Function {
+    fn eq(&self, other: &Self) -> bool {
+        self.name == other.name && self.param_assignment == other.param_assignment
+    }
+}
+
 impl Function {
+    /// A call of the function `name`, written without a library prefix.
+    pub fn new(name: Id, param_assignment: Vec<ParamAssignmentKind>) -> Self {
+        Self {
+            qualifier: None,
+            name,
+            param_assignment,
+        }
+    }
+
     /// The expression of each input argument, positional or named, in the
     /// order the call lists them. After analysis, a call whose arguments bind
     /// lists one named input for each input it supplies, in the order the
@@ -535,15 +662,21 @@ pub enum ExprType {
     /// `NULL`: a reference to no variable, of whichever reference type it
     /// is used as.
     Null,
+    /// No valid type: the analyzer reported the expression, or an operand
+    /// its type is computed from, as ill-typed. A check that judges a
+    /// value's type skips this one, so the problem is reported once rather
+    /// than again at every expression that encloses it. See *Type
+    /// resolution* in `specs/design/arithmetic-operator-overloads.md`.
+    Error,
 }
 
 impl ExprType {
     /// The type of the value, whether the program stated it or analysis
-    /// inferred it; `None` for a category or `NULL`.
+    /// inferred it; `None` for a category, `NULL` or the error type.
     pub fn type_id(&self) -> Option<TypeId> {
         match self {
             ExprType::Concrete(id) | ExprType::Inferred(id) => Some(*id),
-            ExprType::Literal(_) | ExprType::Null => None,
+            ExprType::Literal(_) | ExprType::Null | ExprType::Error => None,
         }
     }
 }
@@ -597,6 +730,21 @@ impl Expr {
         }
     }
 
+    /// The value of an input the enclosing call omits
+    /// ([`ExprKind::OmittedInput`]), at a synthesized span.
+    pub fn omitted_input() -> Expr {
+        Expr::new(ExprKind::OmittedInput(Box::new(OmittedInput {
+            span: SourceSpan::synthesized(),
+            start: None,
+        })))
+    }
+
+    /// Whether this is the value of an input the enclosing call omits
+    /// ([`ExprKind::OmittedInput`]).
+    pub fn is_omitted_input(&self) -> bool {
+        matches!(self.kind, ExprKind::OmittedInput(_))
+    }
+
     /// Returns this expression, recording `span` as where it was written.
     ///
     /// The parser calls this wherever the expression is written with tokens
@@ -625,12 +773,15 @@ impl Expr {
     /// Creates the ordinary implicit conversion of `inner` to the type
     /// `target`, written where `inner` was written.
     pub fn implicit_conversion(inner: Expr, target: TypeId) -> Expr {
+        Expr::conversion_of_kind(inner, target, ConversionKind::Ordinary)
+    }
+
+    /// Creates the implicit conversion of `inner` to the type `target` that
+    /// `kind` describes, written where `inner` was written.
+    pub fn conversion_of_kind(inner: Expr, target: TypeId, kind: ConversionKind) -> Expr {
         let span = inner.span.clone();
         Expr {
-            kind: ExprKind::ImplicitConversion(Box::new(ImplicitConversion {
-                value: inner,
-                kind: ConversionKind::Ordinary,
-            })),
+            kind: ExprKind::ImplicitConversion(Box::new(ImplicitConversion { value: inner, kind })),
             expr_type: Some(ExprType::Concrete(target)),
             span,
         }
@@ -668,6 +819,9 @@ impl Located for ExprKind {
             ExprKind::Deref(expr) => expr.span(),
             ExprKind::ImplicitConversion(conversion) => conversion.value.span(),
             ExprKind::CallOutput(output) => output.span(),
+            ExprKind::OmittedInput(omitted) => omitted.span.clone(),
+            ExprKind::This(this) => this.span(),
+            ExprKind::TypeName(type_name) => type_name.span(),
             ExprKind::Null(span) => span.clone(),
         }
     }
@@ -688,6 +842,8 @@ pub enum ExprKind {
     LateBound(LateBound),
     Ref(Box<Variable>),
     Deref(Box<Expr>),
+    /// `THIS`, a pointer to the function block instance the body runs on.
+    This(ThisPointer),
     /// A conversion the language makes without the program spelling it.
     ///
     /// The parser never produces one: the analyzer inserts it after the
@@ -702,6 +858,23 @@ pub enum ExprKind {
     /// an output assignment ([`Output::value`]), and nowhere else. A backend
     /// reads it from wherever the call it compiles leaves that output.
     CallOutput(Id),
+    /// The value of an input that the enclosing call of a standard function
+    /// does not supply.
+    ///
+    /// The parser never produces one: the analyzer writes it as the value of
+    /// each input a formal call of a standard function omits, and nowhere
+    /// else, so that the call lists one input for each input the function
+    /// declares, in declaration order. Its type is the one the input has in
+    /// the call, and its value that type's default, which the analyzer
+    /// writes in its place before lowering. The span is synthesized: the
+    /// program did not write it.
+    OmittedInput(Box<OmittedInput>),
+    /// The name of a type written where a value is, `SIZEOF(BOOL)`.
+    ///
+    /// It has no value: it names the type an operator works on. The parser
+    /// produces one only as the argument of `SIZEOF`, so a type name in any
+    /// other expression is a syntax error.
+    TypeName(TypeName),
     Null(SourceSpan),
 }
 
@@ -779,6 +952,10 @@ impl fmt::Display for ExprKind {
             ExprKind::ImplicitConversion(conversion) => write!(f, "{}", conversion.value),
             // Not source syntax: it is written as the output it reads.
             ExprKind::CallOutput(output) => write!(f, "{output}"),
+            // Not source syntax, and the program wrote nothing for it.
+            ExprKind::OmittedInput(_) => write!(f, "<omitted>"),
+            ExprKind::This(this) => write!(f, "{this}"),
+            ExprKind::TypeName(type_name) => write!(f, "{type_name}"),
             ExprKind::Null(_) => write!(f, "NULL"),
         }
     }
@@ -928,6 +1105,10 @@ impl fmt::Display for Operator {
 #[derive(Debug, PartialEq, Clone)]
 pub enum UnaryOp {
     Neg,
+    /// Unary plus, `+x`: the operand unchanged. Not in IEC 61131-3
+    /// (Table 55 has negation and complement only); a dialect extension
+    /// gated by `allow_unary_plus`.
+    Pos,
     // Compliment operator (for Boolean values)
     Not,
 }
@@ -936,6 +1117,7 @@ impl fmt::Display for UnaryOp {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let symbol = match self {
             UnaryOp::Neg => "-",
+            UnaryOp::Pos => "+",
             UnaryOp::Not => "NOT",
         };
         write!(f, "{symbol}")
@@ -951,7 +1133,9 @@ pub enum StmtKind {
     Assignment(Assignment),
     // Function and function block control
     FbCall(FbCall),
+    FunctionCall(FunctionCallStatement),
     MethodCall(MethodCall),
+    BaseBodyCall(BaseBodyCall),
     // Selection statements
     If(If),
     Case(Case),
@@ -974,7 +1158,9 @@ impl Located for StmtKind {
         match self {
             StmtKind::Assignment(a) => a.span(),
             StmtKind::FbCall(f) => f.span(),
+            StmtKind::FunctionCall(f) => f.span(),
             StmtKind::MethodCall(m) => m.span(),
+            StmtKind::BaseBodyCall(b) => b.span(),
             StmtKind::If(i) => i.span(),
             StmtKind::Case(c) => c.span(),
             StmtKind::For(f) => f.span(),
@@ -1020,10 +1206,7 @@ impl StmtKind {
 
         StmtKind::assignment(
             Variable::named(output),
-            ExprKind::Function(Function {
-                name: Id::from(fb_name),
-                param_assignment: assignments,
-            }),
+            ExprKind::Function(Function::new(Id::from(fb_name), assignments)),
         )
     }
     pub fn fb_call_mapped(fb_instance_name: &str, inputs: Vec<(&str, &str)>) -> StmtKind {
@@ -1040,7 +1223,7 @@ impl StmtKind {
             .collect::<Vec<ParamAssignmentKind>>();
 
         StmtKind::FbCall(FbCall {
-            var_name: Id::from(fb_instance_name),
+            instance: InstancePath::named(Id::from(fb_instance_name)),
             params: assignments,
             position: SourceSpan::default(),
         })
@@ -1169,6 +1352,9 @@ pub struct CaseStatementGroup {
 pub enum CaseSelectionKind {
     Subrange(Subrange),
     SignedInteger(SignedInteger),
+    /// An integer written with its type (`INT#5:`), an extension to
+    /// Edition 2.
+    TypedInteger(TypedInteger),
     EnumeratedValue(EnumeratedValue),
     /// A radix-prefixed bit-string literal used as a `CASE` label (e.g.
     /// `16#D012:`, `2#1010:`).
@@ -1180,8 +1366,11 @@ pub enum CaseSelectionKind {
 /// See section 3.3.2.4.
 #[derive(Debug, PartialEq, Clone, Recurse, Located)]
 pub struct For {
-    /// The variable that is assigned and contains the value for each loop iteration.
-    pub control: Id,
+    /// The variable that is assigned and contains the value for each loop
+    /// iteration. The grammar takes a name, which may be one of a named
+    /// global variable list's variables, or a name with one subscript list,
+    /// an element of an array (under `--allow-array-element-for-control`).
+    pub control: SymbolicVariableKind,
     pub from: Expr,
     pub to: Expr,
     pub step: Option<Expr>,
@@ -1439,11 +1628,18 @@ mod tests {
 
     #[test]
     fn display_when_function_then_name_with_parens() {
-        let func = Function {
-            name: Id::from("ABS"),
-            param_assignment: vec![],
-        };
+        let func = Function::new(Id::from("ABS"), vec![]);
         assert_eq!(format!("{func}"), "ABS(...)");
+    }
+
+    #[test]
+    fn eq_when_function_differs_only_in_library_prefix_then_equal() {
+        let plain = Function::new(Id::from("LTRUNC"), vec![]);
+        let prefixed = Function {
+            qualifier: Some(Id::from("Tc2_Math")),
+            ..plain.clone()
+        };
+        assert_eq!(plain, prefixed);
     }
 
     #[test]

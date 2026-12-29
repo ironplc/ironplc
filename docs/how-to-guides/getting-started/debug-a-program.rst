@@ -8,8 +8,6 @@ This guide shows how to pause a running program, step through it, and read
 its variables from your editor. For the full launch configuration and the
 current limits, see :doc:`/reference/editor/debugging`.
 
-.. include:: /includes/requires-compiler.rst
-
 --------------------------------------
 Debug the File You Are Editing
 --------------------------------------
@@ -20,8 +18,9 @@ Debug the File You Are Editing
 #. Press :kbd:`F5`.
 
 The program compiles, starts, and stops on the line you marked. The
-:guilabel:`Variables` view shows your variables by name and type, and the
+:guilabel:`Variables` view shows your variables by kind, and the
 :guilabel:`Call Stack` view shows which POU you are in.
+Select another frame there to see that POU's variables.
 
 Press :kbd:`F10` to run the current line and stop on the next one, or
 :kbd:`F5` to continue.

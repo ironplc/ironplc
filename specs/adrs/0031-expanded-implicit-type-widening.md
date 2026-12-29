@@ -7,6 +7,11 @@ amended: 2026-09-13 (the single cross-family flag split into three, one per
 rule; status unchanged — see the amendment note at the end)
 amended: 2026-09-21 (REAL → LREAL widening recorded; status unchanged — see the
 amendment note at the end)
+amended: 2026-11-30 (the bare-integer-literal rule superseded by ADR-0067;
+status unchanged for the other rules — see the amendment note at the end)
+amended: 2026-12-11 (the equal-width conversion extended to every bit string
+and the unsigned integer of its width; status unchanged — see the amendment
+note at the end)
 
 ## Context and Problem Statement
 
@@ -237,3 +242,78 @@ The user documentation already described the arm (`docs/explanation/type-convers
 "Real widening"), though its introduction still counted three categories of
 widening while listing four below; that count is corrected alongside this
 amendment. This amendment corrects the record; the behaviour is unchanged.
+
+## Amendment: the bare-integer-literal rule is superseded by ADR-0067 (2026-11-30)
+
+This ADR put "a bare integer literal `0` where `BYTE` is expected" among the
+cross-family rules, as "outside the standard's implicit widening rules". That
+premise was wrong. IEC 61131-3:2003 §1.3.43 defines an integer literal as
+representing a value of `BYTE`, `WORD`, `DWORD` or `LWORD` as well as of the
+integer types, and the Annex B `bit_string_literal` production makes the type
+prefix optional, so an unprefixed unsigned literal is a bit-string literal
+where a bit string is expected. The judgement here reasoned from the type
+hierarchy, because IronPLC typed every untyped literal as `ANY_INT`; it did
+not consult the literal grammar.
+
+[ADR-0067](0067-untyped-integer-literal-is-a-bit-string-literal-where-one-is-expected.md)
+decides the literal rule instead: an untyped unsigned integer literal is
+accepted as a bit string in every dialect, and `--allow-int-literal-to-bit-string`
+is removed. What that flag also accepted, an integer whose width its context
+picks (`TRUNC(r)`, `16#0F + 1`), stays an extension, behind
+`--allow-untyped-int-to-bit-string` in the same three dialects. The 3×3 grid
+test named in the 2026-09-13 amendment now pins that rule with a `TRUNC`
+argument.
+
+The other rules of this ADR, the standard widening and the two cross-family
+flags `--allow-cross-family-widening` and `--allow-cross-family-conversion`,
+are unchanged.
+
+## Amendment: every bit string converts with the unsigned integer of its width (2026-12-11)
+
+The 2026-09-12 amendment scoped `--allow-cross-family-conversion` to exactly
+`UDINT` ↔ `DWORD`, the one pair a TcXaeShell build had confirmed, and said that
+extending it meant gathering that evidence again. New evidence is one more
+pair in one direction: the TwinCAT library AstroBROT assigns a `UINT` to a
+`WORD` (`t.wYear := wYear` on a `TIMESTRUCT`), which IronPLC reported as P4035.
+
+The project maintainer decided to extend the rule to all four pairs, both
+directions, without verifying the remaining ones against a real build:
+
+| Pair | Width |
+|---|---|
+| `BYTE` ↔ `USINT` | 8 |
+| `WORD` ↔ `UINT` | 16 |
+| `DWORD` ↔ `UDINT` | 32 |
+| `LWORD` ↔ `ULINT` | 64 |
+
+The reasoning is that the rule is one rule, not four: each pair shares a slot,
+so the conversion is the same bit-pattern no-op at every width, and a
+compiler that accepts it for `UDINT` and `DWORD` and for `UINT` into `WORD` has
+no evident reason to refuse the rest. Treating `UDINT` ↔ `DWORD` as the only
+pair made one width arbitrary. This is the reasoning outward that the
+2026-09-12 amendment warned against, taken knowingly: if a real build is
+found to reject one of these pairs, narrow the rule again.
+
+The flag keeps its name and dialects (`Rusty`, `CODESYS`, `TwinCAT`); the
+maintainer chose to extend it in all three rather than narrow it to TwinCAT.
+Signed integers stay excluded even at equal width, and a bit string and an
+unsigned integer of different widths (`UINT` → `DWORD`) are still not this
+rule. `ElementaryTypeName::can_convert_cross_family_to` now states the rule by
+family and width instead of naming the pair.
+
+Every position that judges type compatibility through
+`are_types_compatible` follows: assignment, a function or function block
+argument and output, and a comparison. A program that passes the flag
+explicitly and relied on `WORD` ↔ `UINT` being rejected now compiles; no
+alias or deprecation was added.
+
+## Postscript: a flag accepts the conversions this ADR rejects (2026-12-25)
+
+[ADR-0079](0079-implicit-integer-conversion-that-may-change-the-value-is-behind-a-flag.md)
+adds `--allow-implicit-integer-conversion`, which accepts any integer or bit
+string where another is stored. No dialect enables it, so what this ADR
+decides still holds by default.
+
+[ADR-0083](0083-implicit-lreal-to-real-conversion-is-behind-a-flag.md) adds
+`--allow-implicit-real-narrowing`, which accepts an `LREAL` where a `REAL` is
+stored, on the same terms.

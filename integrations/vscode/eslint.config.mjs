@@ -9,7 +9,9 @@ export default [
         ]
     },
     {
-        ignores: ["**/out", "**/dist", "**/*.d.ts"],
+        // scripts/generate-problems.js writes src/problems.ts, so a style error in
+        // it has nowhere to be fixed.
+        ignores: ["**/out", "**/dist", "**/*.d.ts", "src/problems.ts"],
     },
     stylistic.configs.customize({
         // the following options are the default values

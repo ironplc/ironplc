@@ -1,8 +1,8 @@
 name: Library Installer E2E
 # Extended end-to-end test for the compatibility-library installers. Installs the
 # published compiler with the real OS installer (tarball + install.sh on Unix, the
-# NSIS installer on Windows) and compiles programs that depend on the bundled
-# Tc2_System and Tc2_BuiltIns libraries. This verifies the installer ships
+# NSIS installer on Windows) and compiles a program that depends on the bundled
+# Tc2_System library. This verifies the installer ships
 # resources/libs beside the binary and the compiler resolves library symbols
 # from the installed location.
 #
@@ -19,14 +19,14 @@ on:
       compiler-version:
         required: true
         type: string
-        description: 'Bare release version to test, without the "v" prefix (e.g. 0.234.0). Must be a release that ships both bundled compatibility libraries (Tc2_System and Tc2_BuiltIns).'
+        description: 'Bare release version to test, without the "v" prefix (e.g. 0.234.0). Must be a release that ships the bundled Tc2_System library.'
   # Allow running manually against any branch from the Actions tab.
   workflow_dispatch:
     inputs:
       compiler-version:
         required: true
         type: string
-        description: 'Bare release version to test, without the "v" prefix (e.g. 0.234.0). Must be a release that ships both bundled compatibility libraries (Tc2_System and Tc2_BuiltIns).'
+        description: 'Bare release version to test, without the "v" prefix (e.g. 0.234.0). Must be a release that ships the bundled Tc2_System library.'
 
 permissions:
   contents: read
@@ -37,16 +37,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-2025]
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-2025]
     runs-on: ${{ matrix.os }}
 
     steps:
       # Fetch the test fixture and justfile recipes.
       - name: Checkout HEAD
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Configure the execution environment.
-      - uses: taiki-e/install-action@01159adff8f38113be7211e869405f6f6abf02d7 # just
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+        with:
+          tool: just
 
       # Install the published compiler with the real OS installer, then compile
       # and run a program that depends on the bundled Tc2_System library. The
@@ -63,9 +65,11 @@ jobs:
 
     steps:
       - name: Checkout HEAD
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: taiki-e/install-action@01159adff8f38113be7211e869405f6f6abf02d7 # just
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+        with:
+          tool: just
 
       # Install via `brew install` from the repository's formula, then compile
       # and run the library-dependent program on the Homebrew-installed toolchain.

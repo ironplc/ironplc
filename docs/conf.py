@@ -107,7 +107,7 @@ path.append(abspath("./extensions"))
 
 extlinks = {'download_artifact': ('https://github.com/ironplc/ironplc/releases/download/v' + version + '/%s',
                       '%s')}
-extensions += ["sphinx_inline_tabs", "sphinx.ext.extlinks", "sphinx.ext.autosectionlabel", "sphinx_copybutton", "notfound.extension", "ironplc_problemcode", "ironplc_playground", "ironplc_flags", "ironplc_redirects"]
+extensions += ["sphinx_inline_tabs", "sphinx.ext.extlinks", "sphinx.ext.autosectionlabel", "sphinx_copybutton", "notfound.extension", "ironplc_problemcode", "ironplc_playground", "ironplc_flags", "ironplc_definitions", "ironplc_redirects"]
 
 # -- 404 page configuration ----------------------------------------------------
 
@@ -126,6 +126,9 @@ autosectionlabel_prefix_document = True
 # is moved or renamed.
 _problems_index = "reference/compiler/problems/index.html"
 ironplc_redirects = {
+    # Tc2_BuiltIns became the twincat base set.
+    "reference/compatibility-libraries/tc2-builtins.html": "reference/base-sets/twincat.html",
+
     # /compiler/* moved under /reference/compiler/*
     "compiler/index.html": "reference/compiler/index.html",
     "compiler/basicusage.html": "reference/compiler/overview.html",
@@ -165,9 +168,21 @@ ironplc_redirects = {
     "compiler/problems/P0046.html": _problems_index,
     "compiler/problems/P0048.html": _problems_index,
 
-    # Beremiz and TwinCAT how-to guides moved into per-tool subdirectories.
-    "how-to-guides/check-beremiz-projects.html": "how-to-guides/beremiz/check-beremiz-projects.html",
-    "how-to-guides/check-twincat-projects.html": "how-to-guides/twincat/check-twincat-projects.html",
+    # Beremiz and TwinCAT how-to guides moved into per-tool subdirectories,
+    # then under coming-from/.
+    "how-to-guides/check-beremiz-projects.html": "how-to-guides/coming-from/beremiz/check-beremiz-projects.html",
+    "how-to-guides/check-twincat-projects.html": "how-to-guides/coming-from/twincat/check-twincat-projects.html",
+
+    # How-to sections grouped: tools people move from under coming-from/,
+    # tools used alongside IronPLC under integrations/.
+    "how-to-guides/beremiz/index.html": "how-to-guides/coming-from/beremiz/index.html",
+    "how-to-guides/beremiz/check-beremiz-projects.html": "how-to-guides/coming-from/beremiz/check-beremiz-projects.html",
+    "how-to-guides/twincat/index.html": "how-to-guides/coming-from/twincat/index.html",
+    "how-to-guides/twincat/check-twincat-projects.html": "how-to-guides/coming-from/twincat/check-twincat-projects.html",
+    "how-to-guides/twincat/run-twincat-projects.html": "how-to-guides/coming-from/twincat/run-twincat-projects.html",
+    "how-to-guides/twincat/use-beckhoff-libraries.html": "how-to-guides/coming-from/twincat/use-beckhoff-libraries.html",
+    "how-to-guides/ai-agents/index.html": "how-to-guides/integrations/ai-agents/index.html",
+    "how-to-guides/ai-agents/write-plc-programs-with-an-ai-agent.html": "how-to-guides/integrations/ai-agents/write-plc-programs-with-an-ai-agent.html",
 
     # Data types split into elementary/ and derived/ subdirectories.
     "reference/language/data-types/dint.html": "reference/language/data-types/elementary/dint.html",

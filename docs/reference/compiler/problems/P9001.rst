@@ -4,33 +4,38 @@ P9001
 
 .. problem-summary:: P9001
 
-The referenced type is declared by the IEC 61131-3 specification, however this
-compiler does not provide an implementation.
+This error occurs when a program declares a variable of a function block
+type that a library definition or a base set declares, but that IronPLC has
+no operation to run yet.
 
-This error occurs when a standard library type is used that is not yet implemented in this compiler.
+A library definition lists every function and function block of a vendor's
+library, including ones IronPLC cannot run. Those names are declared, so a
+program that uses one is told that the function block exists in the
+vendor's library and that IronPLC does not implement it, rather than that
+the type is undeclared. Your program is not wrong: the declaration would
+compile with the vendor's tools.
 
 Example
 -------
 
-The following code will generate error P9001:
+Suppose an activated library definition declares a function block
+``NOT_YET_FB`` with no operation. The following program declares an
+instance of it:
 
 .. code-block::
 
-   FUNCTION_BLOCK DUMMY
-   VAR_INPUT
-       name : TON;  (* Error: TON type not implemented *)
+   PROGRAM main
+   VAR
+      later : NOT_YET_FB;
    END_VAR
-   END_FUNCTION_BLOCK
+   END_PROGRAM
 
-The ``TON`` (Timer On Delay) type is part of the IEC 61131-3 standard library but is not yet implemented in this compiler.
+To fix this error, use function blocks IronPLC runs instead, or write the
+function block yourself under another name.
 
-To fix this error, use an alternative approach or wait for the type to be implemented:
+See Also
+--------
 
-.. code-block::
-
-   FUNCTION_BLOCK DUMMY
-   VAR_INPUT
-       name : BOOL;  (* Use a basic type instead *)
-   END_VAR
-   END_FUNCTION_BLOCK
-
+* :doc:`P9004` is the same error for a function.
+* :doc:`/reference/compatibility-libraries/index` lists the library
+  definitions IronPLC bundles.

@@ -18,7 +18,8 @@
 
 use ironplc_dsl::{
     common::{
-        FunctionReturnType, InitialValueAssignmentKind, Library, TypeReference, VariableType,
+        FunctionReturnType, InitialValueAssignmentKind, Library, ReferenceTarget, TypeName,
+        TypeReference, VariableType,
     },
     core::{Id, Located},
     diagnostic::Diagnostic,
@@ -60,6 +61,14 @@ pub fn apply(
         Some(type_environment),
     );
     Ok((lib, diagnostics))
+}
+
+/// The names that `lib` declares, before any type is known: no symbol has a
+/// type id. A repeated name is left for [`apply`] to report.
+pub(crate) fn declared_names(lib: &Library) -> SymbolEnvironment {
+    let mut names = SymbolEnvironment::new();
+    resolve(lib, &mut names, &mut FunctionEnvironment::new(), None);
+    names
 }
 
 /// Populates the environments from `lib` without a type environment, so
@@ -166,6 +175,9 @@ impl<'a> Visitor<Infallible> for EnvironmentResolver<'a> {
     /// stack, so the variables it declares are recorded against its own
     /// path rather than the enclosing declaration's.
     fn enter_scope(&mut self, node: ScopeNode<'_>) -> Result<(), Infallible> {
+        if let ScopeNode::GlobalVariableList(list) = &node {
+            self.symbol_env.insert_variable_list(&list.name);
+        }
         self.scope.enter(&node);
         Ok(())
     }
@@ -210,24 +222,14 @@ impl<'a> Visitor<Infallible> for EnvironmentResolver<'a> {
         node.recurse_visit(self)
     }
 
-    fn visit_edge_var_decl(
-        &mut self,
-        node: &ironplc_dsl::common::EdgeVarDecl,
-    ) -> Result<Self::Value, Infallible> {
-        let result = self.symbol_env.insert(
-            &node.identifier,
-            SymbolKind::EdgeVariable,
-            &self.current_scope(),
-        );
-        self.record(result);
-        node.recurse_visit(self)
-    }
-
     fn visit_function_declaration(
         &mut self,
         node: &ironplc_dsl::common::FunctionDeclaration,
     ) -> Result<Self::Value, Infallible> {
-        self.declare_result_variable(node.as_scope_node(), &node.name, &node.return_type);
+        // A function without a return type has no result to assign.
+        if let Some(return_type) = &node.return_type {
+            self.declare_result_variable(node.as_scope_node(), &node.name, return_type);
+        }
 
         // Build function signature for function environment
         // (Functions are tracked in FunctionEnvironment, not SymbolEnvironment)
@@ -250,26 +252,27 @@ impl<'a> Visitor<Infallible> for EnvironmentResolver<'a> {
 
             // The name the declaration writes the type with. A REF_TO
             // parameter reports TypeReference::Inline from type_name(), so
-            // the initializer gives the referenced type.
+            // the initializer gives the referenced type, which has no name
+            // when it is an inline array of an element type with no name.
             let (written, is_reference) = match var_decl.type_name() {
-                TypeReference::Named(type_name) => (type_name, false),
+                TypeReference::Named(type_name) => (Some(type_name), false),
                 TypeReference::Inline => match &var_decl.initializer {
-                    InitialValueAssignmentKind::Reference(ref_init) => match &ref_init.target {
-                        crate::ironplc_dsl::common::ReferenceTarget::Named(tn) => {
-                            (tn.clone(), true)
-                        }
-                        crate::ironplc_dsl::common::ReferenceTarget::Array(subranges) => {
-                            (subranges.type_name.to_type_name(), true)
-                        }
-                    },
-                    _ => continue,
+                    InitialValueAssignmentKind::Reference(ref_init) => {
+                        (written_reference_target(&ref_init.target), true)
+                    }
+                    // A type spelled in place, such as `ARRAY[*] OF INT`,
+                    // has an id and no name.
+                    _ => (None, false),
                 },
                 _ => continue,
             };
-            let param_type = match var_decl.type_id {
-                Some(id) => ParameterType::Type(id),
-                None if is_reference => ParameterType::Unresolved(reference_name(&written)),
-                None => ParameterType::Unresolved(written),
+            let param_type = match (var_decl.type_id, written) {
+                (Some(id), _) => ParameterType::Type(id),
+                (None, Some(written)) if is_reference => {
+                    ParameterType::Unresolved(reference_name(&written))
+                }
+                (None, Some(written)) => ParameterType::Unresolved(written),
+                (None, None) => continue,
             };
 
             parameters.push(SemanticFunctionParameter {
@@ -279,11 +282,12 @@ impl<'a> Visitor<Infallible> for EnvironmentResolver<'a> {
                 is_output: var_decl.var_type == VariableType::Output,
                 is_inout: var_decl.var_type == VariableType::InOut,
                 is_reference,
+                is_read_only: var_decl.is_in_out_constant(),
             });
         }
 
         // Store return type as TypeName (resolve later during validation)
-        let return_type = Some(node.return_type.clone());
+        let return_type = node.return_type.clone();
 
         // A type, function block, program or configuration already holds
         // the name in the symbol environment: the function repeats it, and
@@ -338,7 +342,7 @@ impl<'a> Visitor<Infallible> for EnvironmentResolver<'a> {
         // block the library declares (`rule_extends_base_declared` reports
         // any other), so a name that is not one is no scope on the lookup
         // chain and not `SUPER^`'s type.
-        let recorded = self.type_env.as_deref().is_some_and(|types| {
+        let recorded = self.type_env.as_deref().is_none_or(|types| {
             types
                 .id_of(&node.name)
                 .and_then(|block| types.base_of(block))
@@ -432,8 +436,8 @@ impl<'a> Visitor<Infallible> for EnvironmentResolver<'a> {
             ironplc_dsl::common::DataTypeDeclarationKind::LateBound(_) => {
                 // Skip late-bound types for now
             }
-            ironplc_dsl::common::DataTypeDeclarationKind::StructureInitialization(_) => {
-                // Skip structure initializations for now
+            ironplc_dsl::common::DataTypeDeclarationKind::StructureInitialization(decl) => {
+                self.declare_global(&decl.type_name.id, SymbolKind::Type);
             }
             ironplc_dsl::common::DataTypeDeclarationKind::Reference(decl) => {
                 self.declare_global(&decl.type_name.id, SymbolKind::Type);
@@ -480,3 +484,19 @@ impl<'a> Visitor<Infallible> for EnvironmentResolver<'a> {
 
 #[cfg(test)]
 mod tests;
+
+/// The name a reference parameter's target is written with, for a
+/// parameter whose type did not resolve: the named type, the element type
+/// of an inline array, and for a reference spelled in place
+/// (`REF_TO REF_TO INT`) the reference name of its own target, so that the
+/// parameter is known as `REF_TO REF_TO INT`. `None` when the element type
+/// of an inline array target has no name.
+fn written_reference_target(target: &ReferenceTarget) -> Option<TypeName> {
+    match target {
+        ReferenceTarget::Named(type_name) => Some(type_name.clone()),
+        ReferenceTarget::Array(subranges) => subranges.type_name.named_type(),
+        ReferenceTarget::Reference(spec) => {
+            written_reference_target(&spec.target).map(|written| reference_name(&written))
+        }
+    }
+}

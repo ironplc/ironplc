@@ -19,6 +19,7 @@ use ironplc_parser::options::{CompilerOptions, Dialect};
 use ironplc_vm::test_support::load_and_start;
 use ironplc_vm::VmBuffers;
 use spec_test_macro::spec_test;
+use std::time::Duration;
 
 use crate::spec_conformance::read_i32;
 
@@ -76,7 +77,7 @@ fn adr_compile_and_run(
     let mut bufs = VmBuffers::from_container(&container);
     {
         let mut vm = load_and_start(&container, &mut bufs).unwrap();
-        vm.run_round(0).unwrap();
+        vm.run_round(Duration::ZERO).unwrap();
     }
     (container, bufs)
 }

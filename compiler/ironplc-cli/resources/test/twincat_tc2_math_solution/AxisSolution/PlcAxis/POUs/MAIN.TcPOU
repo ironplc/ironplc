@@ -8,6 +8,7 @@ VAR
     signedAngle : LREAL;
     wholeTurns : LREAL;
     turnFraction : LREAL;
+    completedTurns : LREAL;
 END_VAR
 ]]></Declaration>
     <Implementation>
@@ -15,7 +16,8 @@ END_VAR
 wrappedAngle := MODABS(rawPosition, 360.0);
 signedAngle := LMOD(rawPosition, 360.0);
 wholeTurns := LTRUNC(rawPosition / 360.0);
-turnFraction := FRAC(rawPosition / 360.0);]]></ST>
+turnFraction := FRAC(rawPosition / 360.0);
+completedTurns := FLOOR(rawPosition / 360.0);]]></ST>
     </Implementation>
   </POU>
 </TcPlcObject>

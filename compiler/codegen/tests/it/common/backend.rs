@@ -13,6 +13,7 @@ use ironplc_analyzer::SemanticContext;
 use ironplc_dsl::common::Library;
 use ironplc_dsl::diagnostic::Diagnostic;
 use ironplc_parser::options::CompilerOptions;
+use ironplc_vm_variables::ValueType;
 
 use super::value::Value;
 use super::vm::Vm;
@@ -63,6 +64,9 @@ pub trait Running {
     /// Runs one scan at absolute time `time_us` (microseconds).
     fn scan(&mut self, time_us: u64) -> Result<(), Self::Fault>;
 
+    /// Sets the time of day at uptime zero, as the time since midnight.
+    fn set_start_time_of_day(&mut self, time_of_day: std::time::Duration);
+
     /// The names of the program and global variables, in the order the
     /// program declares them.
     fn names(&self) -> Vec<String>;
@@ -82,10 +86,10 @@ pub trait Running {
 
 /// The declared type of a variable, as a value read from it is converted by.
 pub struct Declared {
-    /// The type's `iec_type_tag`.
-    pub tag: u8,
-    /// The variable as a message about it names it: where the backend keeps
-    /// it, and its type.
+    /// The type the variable reads as, or `None` for one that is not read as
+    /// a value.
+    pub value_type: Option<ValueType>,
+    /// The variable as a message about it names it: its type.
     pub described: String,
 }
 

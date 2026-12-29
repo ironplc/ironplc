@@ -11,12 +11,14 @@ them later when you want to understand *why* things work the way they do.
 
    What is IEC 61131-3? <what-is-iec-61131-3>
    IronPLC and the IEC 61131-3 Ecosystem <ironplc-ecosystem>
+   Why Profiles? <why-profiles>
    Structured Text Basics <structured-text-basics>
    Program Organization <program-organization>
    Execution Cycle <execution-cycle>
+   Cycle Time and Fuel <cycle-time-and-fuel>
    Variables and I/O <variables-and-io>
    Object Oriented Programming <object-orientation>
    System Clock and Uptime <system-clock-and-uptime>
    References and Indirection <references>
    Type Conversions <type-conversions>
-   Enabling Dialects and Features <enabling-dialects-and-features>
+   Profiles, Dialects and Features <enabling-dialects-and-features>

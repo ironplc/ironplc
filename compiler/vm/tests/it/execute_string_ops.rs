@@ -14,6 +14,7 @@ use crate::common::VmBuffers;
 use ironplc_container::opcode;
 use ironplc_container::{ArrayDescriptor, ContainerBuilder, FieldType, FunctionId, VarIndex};
 use ironplc_vm::error::Trap;
+use std::time::Duration;
 
 /// Helper: builds a container configured for string operations.
 /// Provides a data region, temp buffers, and the given i32 constants.
@@ -104,7 +105,7 @@ fn execute_when_str_init_then_sets_header() {
     let c = string_container(&bytecode, 1, &[], &[], 32);
     let mut b = VmBuffers::from_container(&c);
     let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
-    vm.run_round(0).unwrap();
+    vm.run_round(Duration::ZERO).unwrap();
 
     // After init, cur_length should be 0
     assert_eq!(vm.read_variable(VarIndex::new(0)).unwrap(), 0);
@@ -126,7 +127,7 @@ fn execute_when_str_store_and_load_then_roundtrips() {
     let c = string_container(&bytecode, 1, &[], &[b"Hi"], 32);
     let mut b = VmBuffers::from_container(&c);
     let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
-    vm.run_round(0).unwrap();
+    vm.run_round(Duration::ZERO).unwrap();
 
     // "Hi" has length 2
     assert_eq!(vm.read_variable(VarIndex::new(0)).unwrap(), 2);
@@ -153,7 +154,7 @@ fn execute_when_wide_const_stored_into_narrow_var_then_encoding_mismatch() {
     let c = wstring_container(&bytecode, 1, &[], &[hi], 64);
     let mut b = VmBuffers::from_container(&c);
     let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
-    let err = vm.run_round(0).unwrap_err().trap;
+    let err = vm.run_round(Duration::ZERO).unwrap_err().trap;
 
     assert_eq!(
         err,
@@ -175,7 +176,7 @@ fn execute_when_load_var_with_invalid_char_width_then_trap() {
     let mut b = VmBuffers::from_container(&c);
     write_str_header(&mut b.data_region, 0, 10, 2, 0); // char_width = 0 is invalid
     let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
-    let err = vm.run_round(0).unwrap_err().trap;
+    let err = vm.run_round(Duration::ZERO).unwrap_err().trap;
 
     assert_eq!(err, Trap::InvalidCharWidth(0));
 }
@@ -196,7 +197,7 @@ fn execute_when_cmp_mixed_encoding_then_trap() {
     write_str_header(&mut b.data_region, 0, 10, 2, 2); // left wide
     write_str_header(&mut b.data_region, 32, 10, 2, 1); // right narrow
     let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
-    let err = vm.run_round(0).unwrap_err().trap;
+    let err = vm.run_round(Duration::ZERO).unwrap_err().trap;
 
     assert_eq!(
         err,
@@ -221,7 +222,7 @@ fn execute_when_concat_mixed_encoding_then_trap() {
     write_str_header(&mut b.data_region, 0, 5, 2, 2); // wide
     write_str_header(&mut b.data_region, 16, 5, 2, 1); // narrow
     let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
-    let err = vm.run_round(0).unwrap_err().trap;
+    let err = vm.run_round(Duration::ZERO).unwrap_err().trap;
 
     assert_eq!(
         err,
@@ -320,7 +321,7 @@ fn execute_when_store_wide_into_narrow_array_elem_then_encoding_mismatch() {
     let c = wstr_array_container(&bytecode, 2, 5, &[0], &[hi], 64);
     let mut b = VmBuffers::from_container(&c);
     let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
-    let err = vm.run_round(0).unwrap_err().trap;
+    let err = vm.run_round(Duration::ZERO).unwrap_err().trap;
 
     assert_eq!(
         err,
@@ -356,7 +357,7 @@ fn execute_when_wide_array_elem_roundtrip_then_preserves_bytes() {
     write_str_header(&mut b.data_region, 16, 10, 0, 2);
     let len = {
         let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
-        vm.run_round(0).unwrap();
+        vm.run_round(Duration::ZERO).unwrap();
         vm.read_variable(VarIndex::new(1)).unwrap()
     };
     assert_eq!(len, 3);
@@ -380,7 +381,7 @@ fn execute_when_str_init_array_strided_then_writes_headers_at_stride() {
     let mut b = VmBuffers::from_container(&c);
     {
         let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
-        vm.run_round(0).unwrap();
+        vm.run_round(Duration::ZERO).unwrap();
     }
 
     for offset in [0, 32, 64] {
@@ -413,7 +414,7 @@ fn execute_when_strided_array_elem_roundtrip_then_uses_stride() {
     write_str_header(&mut b.data_region, 64, 5, 0, 1);
     {
         let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
-        vm.run_round(0).unwrap();
+        vm.run_round(Duration::ZERO).unwrap();
     }
 
     // cur_len 3, then the data.
@@ -436,7 +437,7 @@ fn execute_when_strided_array_elem_index_past_end_then_out_of_bounds() {
     let c = strided_str_array_container(&bytecode, 3, 5, 32, &[3], &[], 256);
     let mut b = VmBuffers::from_container(&c);
     let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
-    let err = vm.run_round(0).unwrap_err().trap;
+    let err = vm.run_round(Duration::ZERO).unwrap_err().trap;
 
     assert!(
         matches!(

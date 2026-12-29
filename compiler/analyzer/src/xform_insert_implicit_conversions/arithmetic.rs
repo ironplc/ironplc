@@ -125,10 +125,10 @@ impl ImplicitConversions<'_> {
             record(&mut accumulated, &mut input, index);
             // Each step is a call in normal form, as the binding pass writes
             // one: an arithmetic form's inputs are `IN1` and `IN2`.
-            let call = Function {
-                name: name.clone(),
-                param_assignment: vec![named("IN1", accumulated), named("IN2", input)],
-            };
+            let call = Function::new(
+                name.clone(),
+                vec![named("IN1", accumulated), named("IN2", input)],
+            );
             let step_result = if index == last {
                 result.clone()
             } else {
@@ -224,6 +224,25 @@ impl ImplicitConversions<'_> {
         Some((*id, numeric_operation_type(&name)?))
     }
 
+    /// Returns `true` when `func` is the function form of an arithmetic
+    /// operator whose first two inputs have a typed overload on the time and
+    /// date types: the shape that computes as the typed time or date function
+    /// the pair resolves to (`ADD(dt, t)` is `ADD_DT_TIME`). A fold of three
+    /// or more inputs is judged by its first pair, as `typed_steps` folds it
+    /// from the left.
+    pub(super) fn is_typed_pair(&self, func: &Function) -> bool {
+        let Some(op) = arithmetic_operator(func) else {
+            return false;
+        };
+        match func.param_assignment.as_slice() {
+            [left, right, ..] => match (left.input_expr(), right.input_expr()) {
+                (Some(left), Some(right)) => self.has_typed_overload(&op, left, right),
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+
     /// Returns `true` when the operands of `op` have a typed overload on the
     /// time and date types.
     pub(super) fn has_typed_overload(&self, op: &Operator, left: &Expr, right: &Expr) -> bool {
@@ -249,7 +268,7 @@ impl ImplicitConversions<'_> {
                 .as_ref()
                 .and_then(numeric_operation_type)
                 .is_some_and(|own| own != at),
-            Some(ExprType::Null) | None => false,
+            Some(ExprType::Null | ExprType::Error) | None => false,
         };
         if differs {
             self.convert(operand, target);

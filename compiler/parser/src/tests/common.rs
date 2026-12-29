@@ -1,11 +1,12 @@
 pub(crate) use dsl::common::{
-    next_block_id, ArrayElementType, CharacterStringLiteral, ConstantKind, DataTypeDeclarationKind,
-    DeclarationQualifier, EnumeratedSpecificationInit, EnumerationDeclaration,
-    FunctionBlockBodyKind, FunctionBlockDeclaration, FunctionDeclaration, FunctionReturnType,
-    InitialValueAssignmentKind, LateResolvedInitialValue, LateResolvedInitializer, Library,
-    LibraryElementKind, LocationPrefix, ProgramDeclaration, RealLiteral, ReferenceTarget,
-    SimpleInitializer, SizePrefix, SpecificationKind, StringType, TypeName, TypeReference, VarDecl,
-    VariableIdentifier, VariableType,
+    next_block_id, ArrayBounds, ArrayElementType, ArraySubranges, CharacterStringLiteral,
+    ConstantKind, DataTypeDeclarationKind, DeclarationQualifier, EnumeratedSpecificationInit,
+    EnumerationDeclaration, FunctionBlockBodyKind, FunctionBlockDeclaration, FunctionDeclaration,
+    FunctionReturnType, InitialValueAssignmentKind, LateResolvedInitialValue,
+    LateResolvedInitializer, Library, LibraryElementKind, LocationPrefix, MemberLayout,
+    ProgramDeclaration, RealLiteral, ReferenceTarget, SimpleInitializer, SizePrefix,
+    SpecificationKind, StringType, Subrange, TypeName, TypeReference, VarDecl, VariableIdentifier,
+    VariableType,
 };
 pub(crate) use dsl::configuration::{
     ConfigurationDeclaration, DataSourceKind, ProgramConfiguration, ResourceDeclaration,
@@ -81,6 +82,28 @@ pub(crate) fn parse_text_reference_to(source: &str) -> Library {
 pub(crate) fn opts_with_paren_string_length() -> CompilerOptions {
     CompilerOptions {
         allow_paren_string_length: true,
+        ..CompilerOptions::default()
+    }
+}
+
+pub(crate) fn opts_with_call_argument_extensions() -> CompilerOptions {
+    CompilerOptions {
+        allow_omitted_call_argument: true,
+        allow_trailing_call_comma: true,
+        ..CompilerOptions::default()
+    }
+}
+
+pub(crate) fn opts_with_union() -> CompilerOptions {
+    CompilerOptions {
+        allow_union: true,
+        ..CompilerOptions::default()
+    }
+}
+
+pub(crate) fn opts_with_conditional_return() -> CompilerOptions {
+    CompilerOptions {
+        allow_conditional_return: true,
         ..CompilerOptions::default()
     }
 }
@@ -212,6 +235,18 @@ pub(crate) fn opts_with_constant_initializer_expressions() -> CompilerOptions {
 pub(crate) fn opts_with_fb_inheritance() -> CompilerOptions {
     CompilerOptions {
         allow_fb_inheritance: true,
+        allow_this_pointer: true,
+        ..CompilerOptions::default()
+    }
+}
+
+/// Options for a `;` after a POU header, with the OOP syntax a `METHOD` or
+/// `EXTENDS` header needs.
+pub(crate) fn opts_with_pou_header_semicolon() -> CompilerOptions {
+    CompilerOptions {
+        allow_pou_header_semicolon: true,
+        allow_fb_inheritance: true,
+        allow_this_pointer: true,
         ..CompilerOptions::default()
     }
 }
@@ -223,4 +258,9 @@ pub(crate) fn extract_fb(library: &Library) -> &FunctionBlockDeclaration {
         .find(|e| matches!(e, LibraryElementKind::FunctionBlockDeclaration(_)))
         .unwrap();
     cast!(element, LibraryElementKind::FunctionBlockDeclaration)
+}
+
+/// The bounds `array` states for each of its dimensions.
+pub(crate) fn fixed_bounds(array: &ArraySubranges) -> &[Subrange] {
+    cast!(&array.bounds, ArrayBounds::Fixed)
 }

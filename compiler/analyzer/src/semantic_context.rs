@@ -13,9 +13,12 @@
 use std::collections::HashSet;
 
 use crate::function_environment::{FunctionEnvironment, FunctionEnvironmentBuilder};
+use crate::library_files::LibraryFiles;
 use crate::symbol_environment::SymbolEnvironment;
 use crate::type_environment::{TypeEnvironment, TypeEnvironmentBuilder};
 use crate::xform_resolve_initial_values::TypeDefaults;
+use crate::xform_resolve_sizeof_type::TypeSizes;
+use ironplc_dsl::common::TypeName;
 use ironplc_dsl::core::Id;
 use ironplc_dsl::diagnostic::Diagnostic;
 use ironplc_parser::options::CompilerOptions;
@@ -48,6 +51,10 @@ pub struct SemanticContext {
     /// The default of every declared type, from which the starting value
     /// of each declaration is resolved.
     type_defaults: TypeDefaults,
+    /// The sizes that `SIZEOF` gives the declared types.
+    type_sizes: TypeSizes,
+    /// The library each source file belongs to.
+    library_files: LibraryFiles,
 }
 
 impl SemanticContext {
@@ -67,7 +74,23 @@ impl SemanticContext {
             reachable,
             compiler_options,
             type_defaults: TypeDefaults::default(),
+            type_sizes: TypeSizes::default(),
+            library_files: LibraryFiles::default(),
         }
+    }
+
+    /// This context with `library_files` as the library each source file
+    /// belongs to.
+    pub(crate) fn with_library_files(self, library_files: LibraryFiles) -> Self {
+        Self {
+            library_files,
+            ..self
+        }
+    }
+
+    /// The library each source file belongs to.
+    pub fn library_files(&self) -> &LibraryFiles {
+        &self.library_files
     }
 
     /// This context with `type_defaults` as the defaults of the declared
@@ -82,6 +105,17 @@ impl SemanticContext {
     /// The default of every declared type.
     pub(crate) fn type_defaults(&self) -> &TypeDefaults {
         &self.type_defaults
+    }
+
+    /// This context with `type_sizes` as the sizes of the declared types.
+    pub(crate) fn with_type_sizes(self, type_sizes: TypeSizes) -> Self {
+        Self { type_sizes, ..self }
+    }
+
+    /// The size in bytes that `SIZEOF(type_name)` gives, or `None` for a type
+    /// that has none, which analysis reports where the size is asked for.
+    pub fn size_of_type(&self, type_name: &TypeName) -> Option<i128> {
+        self.type_sizes.size_of(type_name).ok()
     }
 
     /// Adds diagnostics to the context.

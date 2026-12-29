@@ -15,5 +15,12 @@ fn main() {
         // Inspecting the expression type annotation (`REQ-ETR-plc2plc-*`):
         // the annotated rendering.
         "expression-type-resolution.md",
+        // UNION (`REQ-UN-plc2plc-*`): round-trip rendering.
+        "union-types.md",
+        // TwinCAT task files (`REQ-TTF-plc2plc-*`): exact rendering of a
+        // duration, such as a task's cycle time.
+        "twincat-task-files.md",
+        // Variable-length arrays (`REQ-VLA-plc2plc-*`): round-trip rendering.
+        "variable-length-arrays.md",
     ]);
 }

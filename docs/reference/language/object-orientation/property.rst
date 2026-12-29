@@ -13,9 +13,13 @@ write-only, or read-write. A property declaration is terminated by
 .. |flag| replace:: ``--allow-fb-inheritance``
 .. include:: /includes/oop-keyword-flag.rst
 
+A property declaration also needs the ``--allow-property`` flag, which every
+dialect that enables |flag| enables too. Without it, a declaration is
+:doc:`P4142 </reference/compiler/problems/P4142>`.
+
 .. note::
 
-   ``END_PROPERTY``, ``END_GET`` and ``END_SET`` are gated by the same flag.
+   ``END_PROPERTY``, ``END_GET`` and ``END_SET`` are keywords under the same flag.
    ``GET`` and ``SET`` are keywords only where an accessor starts, directly
    inside a property. Everywhere else they stay ordinary identifiers, even
    with the flag enabled, so a variable or an input named ``SET`` keeps
@@ -30,19 +34,20 @@ write-only, or read-write. A property declaration is terminated by
      - Parsed and analyzed: a function block that declares properties
        compiles, and the accessor bodies are checked. Reading or writing a
        property is not supported yet (see :ref:`property-limitations`).
-       Enable with ``--allow-fb-inheritance``; see
+       Enable with ``--allow-fb-inheritance`` and ``--allow-property``; see
        :doc:`/explanation/enabling-dialects-and-features`.
 
 Syntax
 ------
 
-A property is declared inside the function block it belongs to, between the
-function block's body and ``END_FUNCTION_BLOCK``, in any order with its
-:doc:`methods <method>`:
+A property is declared inside the function block it belongs to, after the
+function block's variable blocks and before its body, in any order with its
+:doc:`methods <method>`. With ``--allow-program-methods``, a ``PROGRAM``
+declares properties in the same place:
 
 .. code-block:: bnf
 
-   PROPERTY property_name : type
+   PROPERTY [qualifiers] property_name : type
        [GET
            variable_declarations
            statement_list
@@ -57,6 +62,12 @@ Inside ``GET``, the property name is the result: assign it, as a
 :doc:`method <method>` with a return type assigns its own name. Inside
 ``SET``, the property name holds the value being written. Each accessor can
 declare its own local variables with ``VAR``.
+
+The optional :doc:`member qualifiers <member-qualifiers>` (such as
+``PUBLIC`` or ``PRIVATE FINAL``) come before the name and follow the same
+order and combination rules as those of a method. They are recorded but
+have no effect on what the property does. An ``ABSTRACT`` property is
+parsed, but what it requires of its function block is not checked yet.
 
 In a TwinCAT ``.TcPOU`` file, a property is a ``<Property>`` element with
 ``<Get>`` and ``<Set>`` children. IronPLC reads both forms.
@@ -93,8 +104,7 @@ the function block or by its bare name inside it, reports
 call a :doc:`method <method>` or access a field of the function block
 instead.
 
-Access modifiers such as ``PROPERTY PUBLIC`` are not parsed yet, and neither
-are properties declared in an :doc:`interface`.
+Properties declared in an :doc:`interface` are not parsed yet.
 
 See Also
 --------

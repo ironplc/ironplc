@@ -10,11 +10,10 @@
 //! These function blocks are automatically available in the type environment
 //! and do not need to be declared by the user.
 
-use ironplc_dsl::common::TypeName;
 use ironplc_dsl::core::Id;
 
 use crate::semantic_type::{ByteSized, FunctionBlockVarType, SemanticType};
-use crate::standard_function_block::{CounterWidth, StandardFunctionBlock};
+use crate::standard_function_block::{CounterWidth, FirstCall, StandardFunctionBlock, TimerCount};
 use crate::type_attributes::TypeAttributes;
 
 // Type constants for common types used in stdlib function blocks
@@ -28,14 +27,18 @@ fn time_type() -> SemanticType {
     }
 }
 
+fn int_type() -> SemanticType {
+    SemanticType::Int {
+        size: ByteSized::B16,
+    }
+}
+
 /// Integer type variants for counter function blocks.
 /// Each variant specifies the type name suffix, the width it counts in and
 /// the SemanticType for PV/CV fields.
 #[allow(clippy::type_complexity)]
 const COUNTER_INT_VARIANTS: &[(&str, CounterWidth, fn() -> SemanticType)] = &[
-    ("", CounterWidth::Int, || SemanticType::Int {
-        size: ByteSized::B16,
-    }), // INT (default)
+    ("", CounterWidth::Int, int_type), // INT (default)
     ("_DINT", CounterWidth::Dint, || SemanticType::Int {
         size: ByteSized::B32,
     }), // DINT
@@ -68,7 +71,7 @@ pub struct StandardField {
 }
 
 /// Builds the standard library function block `block`.
-fn build_function_block(
+pub(crate) fn build_function_block(
     block: StandardFunctionBlock,
     name: &str,
     field_defs: &[(&str, SemanticType, FunctionBlockVarType)],
@@ -150,16 +153,19 @@ fn build_r_trig() -> StandardBlock {
 
 /// Creates the F_TRIG (Falling Edge Trigger) function block.
 ///
-/// Produces a single pulse when the input changes from TRUE to FALSE.
+/// Produces a single pulse when the input changes from TRUE to FALSE. The
+/// type records table 45's block, whose first execution with CLK FALSE is an
+/// edge; lowering replaces that with the alternative the compiler's options
+/// select (`--policy-f-trig-first-call`).
 fn build_f_trig() -> StandardBlock {
     use FunctionBlockVarType::*;
     build_function_block(
-        StandardFunctionBlock::FTrig,
+        StandardFunctionBlock::FTrig(FirstCall::Edge),
         "F_TRIG",
         &[
             ("CLK", bool_type(), Input),  // Clock input
             ("Q", bool_type(), Output),   // Output pulse
-            ("M", bool_type(), Internal), // Internal memory (previous CLK state)
+            ("M", bool_type(), Internal), // Internal memory (NOT the previous CLK)
         ],
     )
 }
@@ -249,6 +255,44 @@ fn get_all_counter_variants() -> Vec<(&'static str, StandardBlock)> {
     counters
 }
 
+/// The counter `operation` (`CTU`, `CTD` or `CTUD`) counting in `width`,
+/// whose `PV` and `CV` are `counts_in`, or `None` for another name. A
+/// library definition's counter may count in a width no name of the tables
+/// counts in, such as `Tc2_Standard`'s `WORD`.
+pub(crate) fn counter_at_width(
+    operation: &str,
+    width: CounterWidth,
+    counts_in: SemanticType,
+) -> Option<StandardBlock> {
+    let name = operation.to_uppercase();
+    match name.as_str() {
+        "CTU" => Some(build_ctu_variant("", width, counts_in)),
+        "CTD" => Some(build_ctd_variant("", width, counts_in)),
+        "CTUD" => Some(build_ctud_variant("", width, counts_in)),
+        _ => None,
+    }
+}
+
+/// The counters `CTU_INT`, `CTD_INT` and `CTUD_INT`: IEC 61131-3:2013's
+/// names for the `INT` counters `CTU`, `CTD` and `CTUD`. Each is the same
+/// standard block as the counter it names, so it runs as that counter does.
+pub(crate) fn get_int_counter_names() -> Vec<(&'static str, StandardBlock)> {
+    vec![
+        (
+            "ctu_int",
+            build_ctu_variant("_INT", CounterWidth::Int, int_type()),
+        ),
+        (
+            "ctd_int",
+            build_ctd_variant("_INT", CounterWidth::Int, int_type()),
+        ),
+        (
+            "ctud_int",
+            build_ctud_variant("_INT", CounterWidth::Int, int_type()),
+        ),
+    ]
+}
+
 /// Leaks a string to get a static lifetime (used for registry keys).
 /// This is acceptable because stdlib types are created once at startup.
 fn leak_lowercase(s: &str) -> &'static str {
@@ -266,7 +310,7 @@ fn leak_lowercase(s: &str) -> &'static str {
 fn build_ton() -> StandardBlock {
     use FunctionBlockVarType::*;
     build_function_block(
-        StandardFunctionBlock::Ton,
+        StandardFunctionBlock::Ton(TimerCount::Signed),
         "TON",
         &[
             ("IN", bool_type(), Input),  // Timer input
@@ -284,7 +328,7 @@ fn build_ton() -> StandardBlock {
 fn build_tof() -> StandardBlock {
     use FunctionBlockVarType::*;
     build_function_block(
-        StandardFunctionBlock::Tof,
+        StandardFunctionBlock::Tof(TimerCount::Signed),
         "TOF",
         &[
             ("IN", bool_type(), Input),  // Timer input
@@ -301,7 +345,7 @@ fn build_tof() -> StandardBlock {
 fn build_tp() -> StandardBlock {
     use FunctionBlockVarType::*;
     build_function_block(
-        StandardFunctionBlock::Tp,
+        StandardFunctionBlock::Tp(TimerCount::Signed),
         "TP",
         &[
             ("IN", bool_type(), Input),  // Timer input
@@ -336,49 +380,6 @@ pub fn get_all_stdlib_function_blocks() -> Vec<(&'static str, StandardBlock)> {
     // Counters (all integer type variants)
     fbs.extend(get_all_counter_variants());
     fbs
-}
-
-/// Returns the set of standard library function block names.
-///
-/// This is useful for checking if a type name is a standard library type.
-pub fn stdlib_function_block_names() -> &'static [&'static str] {
-    &[
-        // Bistable
-        "SR",
-        "RS",
-        // Edge detection
-        "R_TRIG",
-        "F_TRIG",
-        // Counters (all integer type variants)
-        "CTU",
-        "CTU_DINT",
-        "CTU_LINT",
-        "CTU_UDINT",
-        "CTU_ULINT",
-        "CTD",
-        "CTD_DINT",
-        "CTD_LINT",
-        "CTD_UDINT",
-        "CTD_ULINT",
-        "CTUD",
-        "CTUD_DINT",
-        "CTUD_LINT",
-        "CTUD_UDINT",
-        "CTUD_ULINT",
-        // Timers
-        "TON",
-        "TOF",
-        "TP",
-    ]
-}
-
-/// Checks if a name is a standard library function block.
-///
-/// Uses `TypeName` equality which is case-insensitive per IEC 61131-3.
-pub fn is_stdlib_function_block(name: &TypeName) -> bool {
-    stdlib_function_block_names()
-        .iter()
-        .any(|stdlib_name| *name == TypeName::from(stdlib_name))
 }
 
 #[cfg(test)]
@@ -517,18 +518,6 @@ mod tests {
         assert_eq!(m_field.var_type, FunctionBlockVarType::Internal);
     }
 
-    #[test]
-    fn is_stdlib_function_block_when_ton_then_true() {
-        assert!(is_stdlib_function_block(&TypeName::from("ton")));
-        assert!(is_stdlib_function_block(&TypeName::from("TON")));
-        assert!(is_stdlib_function_block(&TypeName::from("Ton")));
-    }
-
-    #[test]
-    fn is_stdlib_function_block_when_unknown_then_false() {
-        assert!(!is_stdlib_function_block(&TypeName::from("my_custom_fb")));
-    }
-
     #[spec_test(REQ_CB_analyzer_001)]
     fn get_all_stdlib_function_blocks_when_built_then_each_records_its_identity() {
         let identities: Vec<(&str, Option<StandardFunctionBlock>)> =
@@ -537,7 +526,7 @@ mod tests {
                 .map(|(name, block)| (name, block.attributes.standard_block))
                 .collect();
         assert!(identities.iter().all(|(_, block)| block.is_some()));
-        assert!(identities.contains(&("ton", Some(StandardFunctionBlock::Ton))));
+        assert!(identities.contains(&("ton", Some(StandardFunctionBlock::Ton(TimerCount::Signed)))));
         assert!(identities.contains(&("r_trig", Some(StandardFunctionBlock::RTrig))));
         assert!(identities.contains(&("ctu", Some(StandardFunctionBlock::Ctu(CounterWidth::Int)))));
         assert!(identities.contains(&(

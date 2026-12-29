@@ -40,7 +40,7 @@ use ironplc_dsl::type_id::TypeId;
 
 use crate::intermediates::{array, enumeration, string, subrange, TypeResolution};
 use crate::semantic_type::FunctionBlockVarType;
-use crate::type_environment::{BlockField, TypeEnvironment};
+use crate::type_environment::{method_field_name, BlockField, MethodField, TypeEnvironment};
 
 pub fn apply(
     lib: Library,
@@ -108,7 +108,6 @@ fn declared_type_id(
         // (see `TypeEnvironment::reference_to`).
         InitialValueAssignmentKind::Reference(r) => {
             let target = match &r.target {
-                ReferenceTarget::Named(target) => env.id_of(target)?,
                 ReferenceTarget::Array(subranges) => {
                     let spec = SpecificationKind::Inline(subranges.clone());
                     match array::try_from(name, &spec, env).ok()? {
@@ -119,6 +118,11 @@ fn declared_type_id(
                         }
                         TypeResolution::Alias(alias) => env.id_of(&alias)?,
                     }
+                }
+                // A named type, or a reference spelled in place
+                // (`REF_TO REF_TO INT`), which is itself one type.
+                ReferenceTarget::Named(_) | ReferenceTarget::Reference(_) => {
+                    type_environment.reference_target_id(&r.target)?
                 }
             };
             return type_environment.reference_to(target);
@@ -136,6 +140,9 @@ fn block_field(decl: &VarDecl) -> Option<BlockField> {
         VariableType::InOut => FunctionBlockVarType::InOut,
         VariableType::Var => FunctionBlockVarType::Internal,
         VariableType::VarTemp
+        | VariableType::VarInst
+        // A function block's `VAR_STAT` exists once, not in each instance.
+        | VariableType::VarStat
         | VariableType::External
         | VariableType::Global
         | VariableType::Access => return None,
@@ -150,7 +157,37 @@ fn block_field(decl: &VarDecl) -> Option<BlockField> {
         field_type: decl.type_id,
         qualifier: decl.qualifier.clone(),
         address,
+        edge: decl.edge,
     })
+}
+
+/// The fields of a function block's instance that hold the `VAR_INST`
+/// variables of its methods.
+fn method_fields(block: &FunctionBlockDeclaration) -> Vec<MethodField> {
+    let variables = block.methods.iter().flat_map(|method| {
+        method
+            .variables
+            .iter()
+            .filter(|decl| decl.var_type == VariableType::VarInst)
+            .map(move |decl| (method, decl))
+    });
+    variables
+        .filter_map(|(method, decl)| {
+            let variable = decl.identifier.symbolic_id()?;
+            Some(MethodField {
+                method: method.name.clone(),
+                variable: variable.clone(),
+                field: BlockField {
+                    name: method_field_name(&block.name.id, &method.name, variable),
+                    var_type: FunctionBlockVarType::Internal,
+                    field_type: decl.type_id,
+                    qualifier: decl.qualifier.clone(),
+                    address: None,
+                    edge: None,
+                },
+            })
+        })
+        .collect()
 }
 
 impl Fold<Diagnostic> for DeclTypeResolver<'_> {
@@ -161,6 +198,36 @@ impl Fold<Diagnostic> for DeclTypeResolver<'_> {
         };
         let type_id = declared_type_id(self.type_environment, &name, &node.initializer);
         Ok(VarDecl { type_id, ..node })
+    }
+
+    /// A subrange spelled in place as a return type (`METHOD M : UINT(0..9)`)
+    /// is entered as an anonymous type, as the same subrange declaring a
+    /// variable is.
+    fn fold_subrange_return_type(
+        &mut self,
+        node: SubrangeReturnType,
+    ) -> Result<SubrangeReturnType, Diagnostic> {
+        let init = InitialValueAssignmentKind::Subrange(SubrangeInitialValueAssignment::bare(
+            node.spec.clone(),
+        ));
+        let type_id = declared_type_id(self.type_environment, &TypeName::from("_"), &init);
+        Ok(SubrangeReturnType { type_id, ..node })
+    }
+
+    /// A reference spelled in place as a return type
+    /// (`METHOD M : REFERENCE TO ST_R`) is the one reference type to its
+    /// target, as the same reference declaring a variable is.
+    fn fold_reference_return_type(
+        &mut self,
+        node: ReferenceReturnType,
+    ) -> Result<ReferenceReturnType, Diagnostic> {
+        let init = InitialValueAssignmentKind::Reference(ReferenceInitializer {
+            target: node.spec.target.clone(),
+            initial_value: None,
+            syntax: node.spec.syntax,
+        });
+        let type_id = declared_type_id(self.type_environment, &TypeName::from("_"), &init);
+        Ok(ReferenceReturnType { type_id, ..node })
     }
 
     fn fold_structure_declaration(
@@ -210,8 +277,11 @@ impl Fold<Diagnostic> for DeclTypeResolver<'_> {
                 .iter()
                 .map(|method| self.type_environment.method_signature(method))
                 .collect();
+            let method_fields = method_fields(&node);
             self.type_environment
                 .record_block(function_block, fields, properties, methods, base);
+            self.type_environment
+                .record_method_fields(function_block, method_fields);
         }
         Ok(node)
     }

@@ -12,7 +12,8 @@ auditable record* rather than an unprovable claim.
 ## Applies To
 
 Anyone — human or AI — adding or modifying a bundled compatibility library under
-`compiler/sources/resources/libs/`. See the design in
+`compiler/sources/resources/libs/`, a library definition, or a base set under
+`compiler/base-sets/resources/` (see [Base Set Authoring](base-set-authoring.md)). See the design in
 [specs/design/compatibility-libraries.md](../design/compatibility-libraries.md).
 
 ## Why This Exists
@@ -76,6 +77,11 @@ Never feed to an AI tool, paste, or transliterate:
   A/B; encumbered third-party source is never bundled here (it belongs to the
   separate Tier C distribution mechanism) and is never fed to a model.
 - Verbatim text from the IEC 61131-3 standard document.
+
+This list governs authoring library content. It does not forbid examining openly
+published `.library` files to document the file format, provided that no vendor
+library is opened, no source from the files enters the repository, and the
+resulting document is not used to author a library's interface or bodies.
 
 ## Required Workflow (clean-room with AI)
 

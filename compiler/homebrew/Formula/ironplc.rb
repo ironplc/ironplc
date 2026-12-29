@@ -6,11 +6,13 @@
 #
 # The template form has the following variables:
 # * VERSION - the bare version number, such as 1.2.3
-# * MACFILENAME - the name of the TAR.GZ file containing ironplcc, such as ironplcc-x86_64-apple-darwin.tar.gz
-# * MACSHA256 - the SHA256 of {MACFILENAME}
-# * LINUXFILENAME - the name of the TAR.GZ file containing ironplcc, such as ironplcc-x86_64-unknown-linux-musl.tar.gz
-# * LINUXSHA256 - the SHA256 of {LINUXFILENAME}
-# 
+# * MACARMSHA256 - the SHA256 of the macOS archive for Apple Silicon
+# * MACINTELSHA256 - the SHA256 of the macOS archive for Intel
+# * LINUXARMSHA256 - the SHA256 of the Linux archive for ARM64
+# * LINUXINTELSHA256 - the SHA256 of the Linux archive for x86_64
+#
+# `just publish` in the compiler directory fills in the template.
+#
 # The formula assumes releases are from the GitHub ironplc/ironplc repository
 # and that releases are prefixed with "v".
 class Ironplc < Formula
@@ -19,12 +21,27 @@ class Ironplc < Formula
     homepage "https://www.ironplc.com"
     license "MIT"
   
-    if OS.mac?
-        url "https://github.com/ironplc/ironplc/releases/download/v${VERSION}/${MACFILENAME}"
-        sha256 "${MACSHA256}"
-    elsif OS.linux?
-        url "https://github.com/ironplc/ironplc/releases/download/v${VERSION}/${LINUXFILENAME}"
-        sha256 "${LINUXSHA256}"
+    # An Apple Silicon Mac runs the Intel binaries only when Rosetta 2 is
+    # installed, so each processor gets the archive built for it.
+    on_macos do
+        on_arm do
+            url "https://github.com/ironplc/ironplc/releases/download/v${VERSION}/ironplcc-aarch64-macos.tar.gz"
+            sha256 "${MACARMSHA256}"
+        end
+        on_intel do
+            url "https://github.com/ironplc/ironplc/releases/download/v${VERSION}/ironplcc-x86_64-macos.tar.gz"
+            sha256 "${MACINTELSHA256}"
+        end
+    end
+    on_linux do
+        on_arm do
+            url "https://github.com/ironplc/ironplc/releases/download/v${VERSION}/ironplcc-aarch64-linux-musl.tar.gz"
+            sha256 "${LINUXARMSHA256}"
+        end
+        on_intel do
+            url "https://github.com/ironplc/ironplc/releases/download/v${VERSION}/ironplcc-x86_64-linux-musl.tar.gz"
+            sha256 "${LINUXINTELSHA256}"
+        end
     end
   
     def install

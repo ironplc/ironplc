@@ -1,6 +1,6 @@
 //! The limits of the bytecode format a declaration can exceed, checked over
 //! every declaration the layout lays out before it is built
-//! ([`super::lowered`]): an array of more elements, or a structure or an
+//! ([`super::declarations`]): an array of more elements, or a structure or an
 //! array of structures of more slots, than flat-index arithmetic reaches
 //! (P9997); a structure that holds a function block, which this backend does
 //! not lay out yet (P9999); and a function block with more fields than an
@@ -11,8 +11,9 @@ use ironplc_ir::lowered::{TypeId, TypeKind, TypeTable};
 use ironplc_ir::SourceSpan;
 use ironplc_ir::{Diagnostic, Label};
 
-use super::lowered::{copy_slots, frame, globals, instance_type, Pous};
+use super::pous::{block_frame, copy_slots, frame, globals, instance_type, Pous};
 use super::region::{elements, slots};
+use super::shape::ArrayShape;
 use crate::compile::MAX_DATA_REGION_SLOTS;
 
 /// The most fields a user function block has: its inputs, outputs and
@@ -63,9 +64,9 @@ pub(super) fn check(lowering: &Program, pous: &Pous) -> Option<Result<(), Diagno
             .with_context("fields", &fields.len().to_string())));
         }
         declared.extend(
-            fields
-                .iter()
-                .map(|(_, field)| (field.ty, field.name.span())),
+            block_frame(lowering, *block)?
+                .into_iter()
+                .map(|(name, ty, _)| (ty, name.span())),
         );
     }
     Some(
@@ -81,12 +82,15 @@ pub(super) fn check(lowering: &Program, pous: &Pous) -> Option<Result<(), Diagno
 fn within(types: &TypeTable, ty: TypeId, span: &SourceSpan) -> Result<(), Diagnostic> {
     let too_large = |message: &str| Diagnostic::not_supported(Label::span(span.clone(), message));
     match types.kind(ty) {
-        Some(TypeKind::Array { element, .. }) => {
+        Some(TypeKind::Array { .. }) => {
             let total = elements(types, ty).filter(|total| *total <= MAX_DATA_REGION_SLOTS);
             let total = total.ok_or_else(|| too_large("Array exceeds maximum 32768 elements"))?;
-            if let Some(TypeKind::Structure { .. }) = types.kind(*element) {
-                structure(types, *element, span)?;
-                let element_slots = slots(types, *element).unwrap_or(u32::MAX);
+            let element = ArrayShape::of(types, ty).map(|shape| shape.element);
+            if let Some(element) = element
+                .filter(|element| matches!(types.kind(*element), Some(TypeKind::Structure { .. })))
+            {
+                structure(types, element, span)?;
+                let element_slots = slots(types, element).unwrap_or(u32::MAX);
                 if total.saturating_mul(element_slots) > MAX_DATA_REGION_SLOTS {
                     return Err(too_large("Array exceeds maximum 32768 slots"));
                 }

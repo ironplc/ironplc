@@ -12,9 +12,10 @@
 //! representation of an `INT` -- so a declared default is read from the
 //! type's declaration, which the resolver keeps by id.
 
+use ironplc_dsl::temporal_storage::TemporalPolicies;
 use std::collections::{HashMap, HashSet};
 
-use ironplc_container::{CharWidth, DEFAULT_STRING_MAX_LENGTH};
+use ironplc_container::CharWidth;
 use ironplc_dsl::common::*;
 use ironplc_dsl::core::{Id, SourceSpan};
 use ironplc_dsl::textual::{Expr, ExprKind};
@@ -22,9 +23,10 @@ use ironplc_dsl::type_id::TypeId;
 
 use super::scalar;
 use super::value::{Field, Value};
+use crate::initializer_walk::{listing, Listing};
 use crate::intermediates::string;
 use crate::semantic_type::{FunctionBlockVarType, SemanticType};
-use crate::type_environment::TypeEnvironment;
+use crate::type_environment::{method_field_name, TypeEnvironment};
 
 /// The type of a place: what it is, and the id of the type when it has
 /// one, which is where a declared default is found.
@@ -42,7 +44,8 @@ pub(super) struct Place {
 struct Declarations {
     /// The `TYPE` declaration that declares each named type.
     types: HashMap<TypeId, DataTypeDeclarationKind>,
-    /// The variables of each function block, by the block's type id.
+    /// The variables of each function block, and the `VAR_INST` variables of
+    /// its methods ([`held_variables`]), by the block's type id.
     blocks: HashMap<TypeId, Vec<VarDecl>>,
 }
 
@@ -51,12 +54,6 @@ impl Declarations {
         let mut declarations = Declarations::default();
         for element in &library.elements {
             match element {
-                // A structure initialization declaration does not name the
-                // type it declares: one the type resolver made from an
-                // alias names the base, and the alias is recorded as one.
-                LibraryElementKind::DataTypeDeclaration(
-                    DataTypeDeclarationKind::StructureInitialization(_),
-                ) => {}
                 LibraryElementKind::DataTypeDeclaration(declaration) => {
                     if let Some(id) = types.id_of(declaration.type_name()) {
                         // A repeated name keeps its first declaration, as the
@@ -72,7 +69,7 @@ impl Declarations {
                         declarations
                             .blocks
                             .entry(id)
-                            .or_insert_with(|| block.variables.clone());
+                            .or_insert_with(|| held_variables(block));
                     }
                 }
                 _ => {}
@@ -96,11 +93,6 @@ impl Declarations {
 
 /// The default of every type a `TYPE` or `FUNCTION_BLOCK` declaration
 /// declares, by the type's id, and the declarations they came from.
-///
-/// Taken from the declarations as the program wrote them, before the type
-/// resolver rewrites an initializer's type name to the elementary type it
-/// aliases: `b : MYINT` in a structure is `b : INT` afterwards, and the
-/// default `MYINT` declares would be lost.
 #[derive(Debug, Default)]
 pub struct TypeDefaults {
     declarations: Declarations,
@@ -108,8 +100,16 @@ pub struct TypeDefaults {
 }
 
 impl TypeDefaults {
-    /// Resolves the default of every type `library` declares.
-    pub(crate) fn of(types: &TypeEnvironment, library: &Library) -> Self {
+    /// Resolves the default of every type `library` declares, where a
+    /// string declared without a length holds `default_string_length`
+    /// characters and a time or date is stored as `temporal_policies`
+    /// decide.
+    pub(crate) fn of(
+        types: &TypeEnvironment,
+        library: &Library,
+        default_string_length: u16,
+        temporal_policies: TemporalPolicies,
+    ) -> Self {
         let declarations = Declarations::of(types, library);
         let defaults = {
             let mut resolver = Resolver {
@@ -117,6 +117,8 @@ impl TypeDefaults {
                 declarations: &declarations,
                 defaults: HashMap::new(),
                 resolving: HashSet::new(),
+                default_string_length,
+                temporal_policies,
             };
             for id in declarations.ids() {
                 resolver.type_default(id);
@@ -140,17 +142,30 @@ pub(super) struct Resolver<'a> {
     /// The types whose default is being resolved, so that a type that
     /// contains itself (which a rule reports) cannot recurse forever.
     resolving: HashSet<TypeId>,
+    /// The most characters a string declared without a length holds.
+    default_string_length: u16,
+    /// The behavior policies that decide each temporal type's storage.
+    temporal_policies: TemporalPolicies,
 }
 
 impl<'a> Resolver<'a> {
     /// A resolver for `types`, starting from the defaults of the declared
-    /// types in `type_defaults`.
-    pub(super) fn new(types: &'a TypeEnvironment, type_defaults: &'a TypeDefaults) -> Self {
+    /// types in `type_defaults`, where a string declared without a length
+    /// holds `default_string_length` characters and a time or date is
+    /// stored as `temporal_policies` decide.
+    pub(super) fn new(
+        types: &'a TypeEnvironment,
+        type_defaults: &'a TypeDefaults,
+        default_string_length: u16,
+        temporal_policies: TemporalPolicies,
+    ) -> Self {
         Self {
             types,
             declarations: &type_defaults.declarations,
             defaults: type_defaults.defaults.clone(),
             resolving: HashSet::new(),
+            default_string_length,
+            temporal_policies,
         }
     }
 
@@ -173,6 +188,8 @@ impl<'a> Resolver<'a> {
     pub(super) fn return_value(&mut self, return_type: &FunctionReturnType) -> Option<Value> {
         let place = match return_type {
             FunctionReturnType::Named(type_name) => self.place_of(self.types.id_of(type_name)?)?,
+            FunctionReturnType::Subrange(subrange) => self.place_of(subrange.type_id?)?,
+            FunctionReturnType::Reference(reference) => self.place_of(reference.type_id?)?,
             FunctionReturnType::String(spec) | FunctionReturnType::WString(spec) => {
                 let char_width = match spec.width {
                     StringType::String => CharWidth::Narrow,
@@ -220,7 +237,7 @@ impl<'a> Resolver<'a> {
     /// The value a variable of the type `id` starts with when its
     /// declaration states none. Every part of it is synthesized: none of it
     /// is written where the variable is declared.
-    fn type_default(&mut self, id: TypeId) -> Option<Value> {
+    pub(super) fn type_default(&mut self, id: TypeId) -> Option<Value> {
         if let Some(value) = self.defaults.get(&id) {
             return value.clone();
         }
@@ -259,12 +276,12 @@ impl<'a> Resolver<'a> {
                     SpecificationKind::Inline(_) => self.implicit(&place),
                 };
                 match &subrange.default {
-                    Some(default) => self.signed_integer(default, &place),
+                    Some(default) => self.integer(default, &place),
                     None => base,
                 }
             }
             DataTypeDeclarationKind::String(declaration) => match &declaration.init {
-                Some(literal) => string_value(literal, &place),
+                Some(literal) => string_value(literal, &place, self.default_string_length),
                 None => self.implicit(&place),
             },
             DataTypeDeclarationKind::Array(array) => {
@@ -290,10 +307,14 @@ impl<'a> Resolver<'a> {
             DataTypeDeclarationKind::Reference(_) => Some(Value::Reference(
                 ReferenceInitialValue::Null(SourceSpan::synthesized()),
             )),
+            DataTypeDeclarationKind::StructureInitialization(declaration) => {
+                let base = self.type_default(self.types.id_of(&declaration.init.type_name)?)?;
+                self.members(base, &place, &declaration.init.elements_init)
+            }
             // An enumeration's default is recorded with its members.
-            DataTypeDeclarationKind::Enumeration(_)
-            | DataTypeDeclarationKind::StructureInitialization(_)
-            | DataTypeDeclarationKind::LateBound(_) => self.implicit(&place),
+            DataTypeDeclarationKind::Enumeration(_) | DataTypeDeclarationKind::LateBound(_) => {
+                self.implicit(&place)
+            }
         }
     }
 
@@ -311,7 +332,7 @@ impl<'a> Resolver<'a> {
                 None => self.type_default(self.types.id_of(&simple.type_name)?),
             },
             InitialValueAssignmentKind::String(initializer) => match &initializer.initial_value {
-                Some(literal) => string_value(literal, place),
+                Some(literal) => string_value(literal, place, self.default_string_length),
                 None => self.implicit(place),
             },
             InitialValueAssignmentKind::FunctionBlock(block) => {
@@ -341,9 +362,17 @@ impl<'a> Resolver<'a> {
 
     /// The value of an instance of the function block `id` that nothing
     /// initializes: each of its inputs, outputs and internal variables at the
-    /// value the block declares for it.
+    /// value the block that declares it declares for it, those it inherits
+    /// through `EXTENDS` first, from the root of its chain down, as
+    /// [`TypeEnvironment::instance_fields`] lists them.
     fn block_default(&mut self, id: TypeId) -> Option<Value> {
-        let variables = self.declarations.blocks.get(&id)?.clone();
+        let own = self.declarations.blocks.get(&id)?.clone();
+        let chain: Vec<TypeId> = self.types.inheritance_chain(id).skip(1).collect();
+        let mut variables = Vec::new();
+        for ancestor in chain.into_iter().rev() {
+            variables.extend(self.declarations.blocks.get(&ancestor)?.iter().cloned());
+        }
+        variables.extend(own);
         let mut fields = Vec::new();
         for variable in instance_variables(&variables) {
             fields.push(Field {
@@ -364,7 +393,7 @@ impl<'a> Resolver<'a> {
                 max_len,
                 char_width,
             } => {
-                max_length(*max_len)?;
+                max_length(*max_len, self.default_string_length)?;
                 Some(Value::Constant(ConstantKind::CharacterString(
                     CharacterStringLiteral {
                         value: vec![],
@@ -405,7 +434,7 @@ impl<'a> Resolver<'a> {
             // before code generation (see `compile_interface`).
             InitialValueAssignmentKind::Interface(_) => None,
             InitialValueAssignmentKind::Subrange(subrange) => match &subrange.initial_value {
-                Some(value) => self.signed_integer(value, place),
+                Some(value) => self.integer(value, place),
                 None => self.default_of(place),
             },
             InitialValueAssignmentKind::Simple(simple) => match &simple.initial_value {
@@ -413,7 +442,7 @@ impl<'a> Resolver<'a> {
                 None => self.default_of(place),
             },
             InitialValueAssignmentKind::String(string) => match &string.initial_value {
-                Some(literal) => string_value(literal, place),
+                Some(literal) => string_value(literal, place, self.default_string_length),
                 None => self.default_of(place),
             },
             InitialValueAssignmentKind::EnumeratedValues(values) => match &values.initial_value {
@@ -532,20 +561,39 @@ impl<'a> Resolver<'a> {
     /// storage order, and the rest at the element default. `None` when
     /// `elements` give more values than the array has, which a rule reports.
     ///
-    /// The values are listed flat whatever the array's shape, so an array of
-    /// arrays takes them element by element of its innermost arrays, and
-    /// its value lists them so too.
+    /// The value is listed flat whatever the array's shape: an array of
+    /// arrays lists the elements of its innermost arrays. Its initializer
+    /// lists them so too, or lists an array initializer for each of its
+    /// elements, which gives that element the value it lists in turn (see
+    /// [`Listing`]). `None` when it lists values of both forms, which a rule
+    /// reports.
     fn array(&mut self, place: &Place, elements: &[ArrayInitialElementKind]) -> Option<Value> {
-        let mut leaf = place.clone();
-        while matches!(leaf.representation, SemanticType::Array { .. }) {
-            leaf = self.element_place(&leaf)?;
-        }
         let defaults = self.element_defaults(place)?;
         let total = defaults.len();
+        let unit = match listing(elements) {
+            Listing::Innermost => {
+                let mut leaf = place.clone();
+                while matches!(leaf.representation, SemanticType::Array { .. }) {
+                    leaf = self.element_place(&leaf)?;
+                }
+                Unit {
+                    place: leaf,
+                    size: 1,
+                }
+            }
+            Listing::Elements => {
+                let count = place.representation.array_total_elements()? as usize;
+                Unit {
+                    place: self.element_place(place)?,
+                    size: total.checked_div(count)?,
+                }
+            }
+            Listing::Mixed => return None,
+        };
 
         let mut values = Vec::with_capacity(total);
         for element in elements {
-            self.expand(element, &leaf, &defaults, &mut values)?;
+            self.expand(element, &unit, &defaults, &mut values)?;
         }
         if values.len() > total {
             return None;
@@ -570,28 +618,35 @@ impl<'a> Resolver<'a> {
         Some(default.iter().cloned().cycle().take(total).collect())
     }
 
-    /// Appends the values `element` gives, repetitions expanded, to
-    /// `values`. A value the element leaves out (`n()`) is the default at
-    /// its position in `defaults`. `None` once there are more values than
-    /// `defaults` has.
+    /// Appends the values `element` gives, one `unit` of the array at a
+    /// time and repetitions expanded, to `values`. A value the element
+    /// leaves out (`n()`) is the default at its position in `defaults`.
+    /// `None` once there are more values than `defaults` has.
     fn expand(
         &mut self,
         element: &ArrayInitialElementKind,
-        leaf: &Place,
+        unit: &Unit,
         defaults: &[Value],
         values: &mut Vec<Value>,
     ) -> Option<()> {
         let total = defaults.len();
+        let place = &unit.place;
         match element {
             ArrayInitialElementKind::Constant(constant) => {
-                values.push(self.constant(constant, leaf)?)
+                values.push(self.constant(constant, place)?)
             }
-            ArrayInitialElementKind::EnumValue(value) => values.push(self.enumerated(value, leaf)?),
+            ArrayInitialElementKind::EnumValue(value) => {
+                values.push(self.enumerated(value, place)?)
+            }
             ArrayInitialElementKind::Structure(elements) => {
                 let base = defaults.get(values.len())?.clone();
-                values.push(self.members(base, leaf, elements)?)
+                values.push(self.members(base, place, elements)?)
             }
-            ArrayInitialElementKind::Expression(expr) => values.push(self.expression(expr, leaf)?),
+            ArrayInitialElementKind::Array(elements) => match self.array(place, elements)? {
+                Value::Array(element) => values.extend(element),
+                _ => return None,
+            },
+            ArrayInitialElementKind::Expression(expr) => values.push(self.expression(expr, place)?),
             ArrayInitialElementKind::Repeated(repeated) => {
                 let count = usize::try_from(repeated.size.value).ok()?;
                 if count > total {
@@ -601,7 +656,7 @@ impl<'a> Resolver<'a> {
                     Some(inner) => {
                         let mut repetition = Vec::new();
                         let rest = defaults.get(values.len()..)?;
-                        self.expand(inner, leaf, rest, &mut repetition)?;
+                        self.expand(inner, unit, rest, &mut repetition)?;
                         for _ in 0..count {
                             values.extend_from_slice(&repetition);
                             if values.len() > total {
@@ -609,9 +664,9 @@ impl<'a> Resolver<'a> {
                             }
                         }
                     }
-                    // `n()` is n elements at the element default.
+                    // `n()` is n units at the element default.
                     None => {
-                        for _ in 0..count {
+                        for _ in 0..count.checked_mul(unit.size)? {
                             values.push(defaults.get(values.len())?.clone());
                         }
                     }
@@ -624,19 +679,17 @@ impl<'a> Resolver<'a> {
     /// The value `constant` gives `place`.
     fn constant(&mut self, constant: &ConstantKind, place: &Place) -> Option<Value> {
         match constant {
-            ConstantKind::CharacterString(literal) => string_value(literal, place),
-            _ => scalar::from_constant(constant, &place.representation),
+            ConstantKind::CharacterString(literal) => {
+                string_value(literal, place, self.default_string_length)
+            }
+            _ => scalar::from_constant(constant, &place.representation, self.temporal_policies),
         }
     }
 
     /// The value the signed integer `value`, a subrange's value, gives
     /// `place`.
-    fn signed_integer(&mut self, value: &SignedInteger, place: &Place) -> Option<Value> {
-        let literal = ConstantKind::IntegerLiteral(IntegerLiteral {
-            value: value.clone(),
-            data_type: None,
-        });
-        self.constant(&literal, place)
+    fn integer(&mut self, value: &IntegerLiteral, place: &Place) -> Option<Value> {
+        self.constant(&ConstantKind::IntegerLiteral(value.clone()), place)
     }
 
     /// The value the enumerated value `value` gives `place`.
@@ -646,15 +699,15 @@ impl<'a> Resolver<'a> {
 
     /// The names of the fields of the structure or function block `place`
     /// that hold a value, in order: the fields a structure's type lists, and
-    /// those the type environment records for a block, which its type does
-    /// not list, but for a `VAR_IN_OUT`, which names another variable.
+    /// those an instance of a block has, inherited ones first, which its type
+    /// does not list, but for a `VAR_IN_OUT`, which names another variable.
     fn field_names(&self, place: &Place) -> Option<Vec<Id>> {
         let names = match place.representation.structure_fields() {
             Some(fields) => fields.iter().map(|field| field.name.clone()).collect(),
             None => self
                 .types
-                .block_fields(place.id?)?
-                .iter()
+                .instance_fields(place.id?)?
+                .into_iter()
                 .filter(|field| field.var_type != FunctionBlockVarType::InOut)
                 .map(|field| field.name.clone())
                 .collect(),
@@ -766,7 +819,10 @@ impl<'a> Resolver<'a> {
             }) => {
                 let element = match subranges.ref_to {
                     Some(_) => None,
-                    None => self.types.id_of(&subranges.type_name.to_type_name()),
+                    None => subranges
+                        .type_name
+                        .named_type()
+                        .and_then(|name| self.types.id_of(&name)),
                 };
                 (None, element)
             }
@@ -789,6 +845,16 @@ impl<'a> Resolver<'a> {
     }
 }
 
+/// What one value of an array initializer gives a value to: an element of
+/// the array when the initializer lists array initializers, else an
+/// innermost element.
+struct Unit {
+    /// The place of that element.
+    place: Place,
+    /// The number of innermost elements it holds.
+    size: usize,
+}
+
 impl Place {
     /// The place of a value of a type that has no id.
     fn of(representation: SemanticType) -> Self {
@@ -800,21 +866,48 @@ impl Place {
     }
 }
 
+/// The declarations of `block`, then the `VAR_INST` variables of its methods,
+/// each under the name of the field that holds it.
+fn held_variables(block: &FunctionBlockDeclaration) -> Vec<VarDecl> {
+    let mut variables = block.variables.clone();
+    for method in &block.methods {
+        for decl in &method.variables {
+            if decl.var_type != VariableType::VarInst {
+                continue;
+            }
+            if let Some(name) = decl.identifier.symbolic_id() {
+                let field = method_field_name(&block.name.id, &method.name, name);
+                variables.push(VarDecl {
+                    identifier: VariableIdentifier::Symbol(field),
+                    ..decl.clone()
+                });
+            }
+        }
+    }
+    variables
+}
+
 /// The variables of a function block that an instance holds: its inputs,
-/// outputs and internal variables, in declaration order.
+/// outputs and internal variables, and its methods' `VAR_INST` variables, in
+/// that declaration order.
 fn instance_variables(variables: &[VarDecl]) -> impl Iterator<Item = &VarDecl> {
     variables.iter().filter(|variable| {
         matches!(
             variable.var_type,
-            VariableType::Input | VariableType::Output | VariableType::Var
+            VariableType::Input | VariableType::Output | VariableType::Var | VariableType::VarInst
         )
     })
 }
 
 /// The value the string literal `literal` gives `place`, which must be a
 /// string: the literal's characters, up to the length the place holds, as
-/// a literal of the place's width.
-fn string_value(literal: &CharacterStringLiteral, place: &Place) -> Option<Value> {
+/// a literal of the place's width. A string declared without a length
+/// holds `default_string_length` characters.
+fn string_value(
+    literal: &CharacterStringLiteral,
+    place: &Place,
+    default_string_length: u16,
+) -> Option<Value> {
     let SemanticType::String {
         max_len,
         char_width,
@@ -822,7 +915,7 @@ fn string_value(literal: &CharacterStringLiteral, place: &Place) -> Option<Value
     else {
         return None;
     };
-    let max_length = max_length(*max_len)?;
+    let max_length = max_length(*max_len, default_string_length)?;
     Some(Value::Constant(ConstantKind::CharacterString(
         CharacterStringLiteral {
             value: literal
@@ -838,12 +931,12 @@ fn string_value(literal: &CharacterStringLiteral, place: &Place) -> Option<Value
 }
 
 /// The most characters a string declared with length `max_len` holds: the
-/// length, or the default for a string declared without one. `None` for a
-/// length a string slot cannot record, which a rule reports.
-fn max_length(max_len: Option<u128>) -> Option<u16> {
+/// length, or `default_length` for a string declared without one. `None`
+/// for a length a string slot cannot record, which a rule reports.
+fn max_length(max_len: Option<u128>, default_length: u16) -> Option<u16> {
     match max_len {
         Some(length) => u16::try_from(length).ok(),
-        None => Some(DEFAULT_STRING_MAX_LENGTH),
+        None => Some(default_length),
     }
 }
 

@@ -183,6 +183,78 @@ END_PROGRAM
     &[("x", 0xFF), ("y", 0xF0)],
 );
 
+// The bits SHL moves above the width of a BYTE or WORD are lost before a
+// SHR, an OR or a store to a wider place sees the result.
+e2e_i32!(
+    end_to_end_when_shl_of_byte_or_word_then_bits_above_width_lost,
+    "
+PROGRAM main
+  VAR
+    b : BYTE := 16#44;
+    c : BYTE := 16#77;
+    w : WORD := 16#67CB;
+    b_back : BYTE;
+    c_back : BYTE;
+    w_back : WORD;
+    b_or : BYTE;
+    b_wide : DWORD;
+  END_VAR
+  b_back := SHR(SHL(b, 7), 4);
+  c_back := SHR(SHL(c, 7), 4);
+  w_back := SHR(SHL(w, 12), 8);
+  b_or := BYTE#16#44 OR SHR(SHL(b, 7), 4);
+  b_wide := SHL(c, 4);
+END_PROGRAM
+",
+    &[
+        ("b_back", 0x00),
+        ("c_back", 0x08),
+        ("w_back", 0x00B0),
+        ("b_or", 0x44),
+        ("b_wide", 0x70),
+    ],
+);
+
+// The result of SHL passed to a function's BYTE input has only the bits of a
+// BYTE when the function reads it.
+e2e_i32!(
+    end_to_end_when_shl_of_byte_passed_to_function_then_bits_above_width_lost,
+    "
+FUNCTION HIGH_NIBBLE : BYTE
+  VAR_INPUT x : BYTE; END_VAR
+  HIGH_NIBBLE := SHR(x, 4);
+END_FUNCTION
+
+PROGRAM main
+  VAR
+    b : BYTE := 16#FF;
+    r : BYTE;
+  END_VAR
+  r := HIGH_NIBBLE(SHL(b, 4));
+END_PROGRAM
+",
+    &[("r", 0x0F)],
+);
+
+// A DWORD or LWORD is as wide as its operation type, so the bits SHL moves
+// above its width are lost without narrowing.
+e2e_i64!(
+    end_to_end_when_shl_of_dword_or_lword_then_bits_above_width_lost,
+    "
+PROGRAM main
+  VAR
+    d : DWORD := 16#89ABCDEF;
+    lw : LWORD := 16#0123456789ABCDEF;
+    d_back : DWORD;
+    lw_back : LWORD;
+  END_VAR
+  d_back := SHR(SHL(d, 28), 24);
+  lw_back := SHR(SHL(lw, 60), 56);
+END_PROGRAM
+",
+    &[("d_back", 0xF0), ("lw_back", 0xF0)],
+);
+
 #[test]
 fn end_to_end_when_shl_with_zero_shift_then_unchanged() {
     let source = "

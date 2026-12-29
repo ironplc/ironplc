@@ -1,6 +1,7 @@
 //! Tests of what lowering keeps of each declaration: the section of a
-//! variable, and the direct address and retention of a variable or field
-//! (REQ-LOW-lowering-006, REQ-LOW-lowering-023, REQ-LOW-lowering-024).
+//! variable, and the direct address, the retention and whether it is
+//! `CONSTANT` of a variable or field (REQ-LOW-lowering-006,
+//! REQ-LOW-lowering-023, REQ-LOW-lowering-024, REQ-LOW-lowering-214).
 
 use ironplc_ir::lowered::{
     AddressArea, AddressSize, DirectAddress, Field, Retention, Section, TypeKind,
@@ -103,6 +104,39 @@ fn lower_statement_when_program_reaches_global_then_instance_and_global_sections
     assert_eq!(global.location(), None);
 }
 
+/// REQ-LOW-lowering-023, REQ-LOW-lowering-024: a located global reached
+/// through a `VAR_EXTERNAL` carries the address and the retention its
+/// `VAR_GLOBAL` declares, not the external's, which declares neither.
+#[test]
+fn lower_statement_when_program_reaches_located_global_then_global_keeps_address() {
+    let outcome = lower(
+        "CONFIGURATION config
+           VAR_GLOBAL RETAIN lamp AT %QX0.1 : BOOL; END_VAR
+           RESOURCE res ON PLC
+             PROGRAM inst : main;
+           END_RESOURCE
+         END_CONFIGURATION
+         PROGRAM main
+         VAR_EXTERNAL lamp : BOOL; END_VAR
+            lamp := TRUE;
+         END_PROGRAM",
+        "main",
+    );
+
+    let global = &outcome.variables[1];
+    assert_eq!(global.name().to_string(), "lamp");
+    assert_eq!(global.section(), Section::Global);
+    assert_eq!(
+        global.location(),
+        Some(&DirectAddress {
+            area: AddressArea::Output,
+            size: AddressSize::Bit,
+            path: vec![0, 1],
+        })
+    );
+    assert_eq!(global.retention(), Retention::Retain);
+}
+
 /// REQ-LOW-lowering-023, REQ-LOW-lowering-024: a program's located or
 /// retained variable is a field of its instance that carries its address or
 /// retention.
@@ -154,4 +188,169 @@ fn lower_statement_when_block_variable_retained_then_block_field_keeps_it() {
         outcome.types.kind(block),
         Some(TypeKind::FunctionBlock { .. })
     ));
+}
+
+/// REQ-LOW-lowering-024: a function block's `PERSISTENT` input and its
+/// `RETAIN PERSISTENT` output, in either order, are fields that carry
+/// `Persistent`.
+#[test]
+fn lower_statement_when_block_io_persistent_then_block_field_is_persistent() {
+    let outcome = lower(
+        "FUNCTION_BLOCK Counter
+         VAR_INPUT PERSISTENT start : DINT; END_VAR
+         VAR_OUTPUT RETAIN PERSISTENT count : DINT; END_VAR
+         VAR PERSISTENT RETAIN total : DINT; END_VAR
+            count := start;
+            total := count;
+         END_FUNCTION_BLOCK",
+        "Counter",
+    );
+
+    for name in ["start", "count", "total"] {
+        assert_eq!(
+            instance_field(&outcome, name).retention,
+            Retention::Persistent,
+            "{name}"
+        );
+    }
+}
+
+/// Whether the variable `name` lowering allocated is `CONSTANT`.
+fn variable_is_constant(outcome: &Outcome, name: &str) -> bool {
+    outcome
+        .variables
+        .iter()
+        .find(|variable| variable.name().to_string() == name)
+        .expect("lowering allocated the variable")
+        .is_constant()
+}
+
+/// REQ-LOW-lowering-214: a global is `CONSTANT` when its declaration is, or
+/// when the analyzer inferred it to be because nothing writes it; a global
+/// the program writes is not.
+#[test]
+fn lower_statement_when_global_declared_or_inferred_constant_then_global_is_constant() {
+    let outcome = lower(
+        "CONFIGURATION config
+           VAR_GLOBAL CONSTANT declared : DINT := 1; END_VAR
+           RESOURCE res ON PLC
+             VAR_GLOBAL inferred : DINT := 2; written : DINT := 3; END_VAR
+             PROGRAM inst : main;
+           END_RESOURCE
+         END_CONFIGURATION
+         PROGRAM main
+         VAR_EXTERNAL CONSTANT declared : DINT; END_VAR
+         VAR_EXTERNAL inferred : DINT; written : DINT; END_VAR
+            written := declared + inferred;
+         END_PROGRAM",
+        "main",
+    );
+
+    assert!(variable_is_constant(&outcome, "declared"));
+    assert!(variable_is_constant(&outcome, "inferred"));
+    assert!(!variable_is_constant(&outcome, "written"));
+}
+
+/// REQ-LOW-lowering-214: a function's variable is `CONSTANT` when declared
+/// so or inferred to be; an input is never inferred.
+#[test]
+fn lower_statement_when_function_variable_constant_then_variable_is_constant() {
+    let outcome = lower(
+        "FUNCTION F : DINT
+         VAR_INPUT a : DINT := 4; END_VAR
+         VAR CONSTANT declared : DINT := 1; END_VAR
+         VAR inferred : DINT := 2; written : DINT := 3; END_VAR
+            written := a + declared + inferred;
+            F := written;
+         END_FUNCTION",
+        "F",
+    );
+
+    assert!(variable_is_constant(&outcome, "declared"));
+    assert!(variable_is_constant(&outcome, "inferred"));
+    assert!(!variable_is_constant(&outcome, "written"));
+    assert!(!variable_is_constant(&outcome, "a"));
+}
+
+/// REQ-LOW-lowering-214: a program's variable, a field of its instance, is
+/// `CONSTANT` when declared so or inferred to be.
+#[test]
+fn lower_statement_when_program_variable_constant_then_field_is_constant() {
+    let outcome = lower(
+        "PROGRAM main
+         VAR CONSTANT declared : DINT := 1; END_VAR
+         VAR inferred : DINT := 2; written : DINT := 3; END_VAR
+            written := declared + inferred;
+         END_PROGRAM",
+        "main",
+    );
+
+    assert!(instance_field(&outcome, "declared").constant);
+    assert!(instance_field(&outcome, "inferred").constant);
+    assert!(!instance_field(&outcome, "written").constant);
+}
+
+/// REQ-LOW-lowering-214: a function block's variable, a field of its type,
+/// is `CONSTANT` when declared so or inferred to be; an input is never
+/// inferred.
+#[test]
+fn lower_statement_when_block_variable_constant_then_block_field_is_constant() {
+    let outcome = lower(
+        "FUNCTION_BLOCK Counter
+         VAR_INPUT delta : DINT := 1; END_VAR
+         VAR CONSTANT declared : DINT := 1; END_VAR
+         VAR inferred : DINT := 2; written : DINT := 3; END_VAR
+            written := written + delta + declared + inferred;
+         END_FUNCTION_BLOCK",
+        "Counter",
+    );
+
+    assert!(instance_field(&outcome, "declared").constant);
+    assert!(instance_field(&outcome, "inferred").constant);
+    assert!(!instance_field(&outcome, "written").constant);
+    assert!(!instance_field(&outcome, "delta").constant);
+}
+
+/// REQ-LOW-lowering-214: a `VAR_INPUT CONSTANT` is not `CONSTANT` in the
+/// lowered program, since the caller sets it: neither a function's input nor
+/// a field of a block's or a program's instance.
+#[test]
+fn lower_statement_when_input_constant_then_not_constant() {
+    let source = "FUNCTION F : DINT
+         VAR_INPUT CONSTANT k : DINT := 1; END_VAR
+            F := k;
+         END_FUNCTION
+         FUNCTION_BLOCK Counter
+         VAR_INPUT CONSTANT k : DINT := 1; END_VAR
+         VAR_OUTPUT q : DINT; END_VAR
+            q := k;
+         END_FUNCTION_BLOCK
+         PROGRAM main
+         VAR_INPUT CONSTANT k : DINT := 1; END_VAR
+         VAR_OUTPUT q : DINT; END_VAR
+            q := k;
+         END_PROGRAM";
+
+    assert!(!variable_is_constant(&lower(source, "F"), "k"));
+    assert!(!instance_field(&lower(source, "Counter"), "k").constant);
+    assert!(!instance_field(&lower(source, "main"), "k").constant);
+}
+
+/// REQ-LOW-lowering-170: a derived block's body reaches a field it inherits
+/// through `EXTENDS` as a field of its instance, as it does its own.
+#[test]
+fn lower_statement_when_derived_body_names_inherited_field_then_field_of_instance() {
+    let outcome = lower(
+        "FUNCTION_BLOCK Base VAR count : DINT; END_VAR END_FUNCTION_BLOCK
+         FUNCTION_BLOCK Derived EXTENDS Base
+           VAR speed : DINT; END_VAR
+           speed := count + 1;
+         END_FUNCTION_BLOCK
+         PROGRAM main VAR d : Derived; END_VAR d(); END_PROGRAM",
+        "Derived",
+    );
+    assert_eq!(
+        outcome.statements,
+        ["assign v0^.f1 (add i32s (read i32s v0^.f0) (const i32s 1))"]
+    );
 }

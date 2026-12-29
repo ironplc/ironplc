@@ -11,7 +11,7 @@
 
 use ironplc_dsl::common::{ElementaryTypeName, GenericTypeName};
 use ironplc_dsl::core::{FileId, Id};
-use ironplc_parser::options::CompilerOptions;
+use ironplc_parser::options::{CompilerOptions, Profile};
 use ironplc_parser::parse_program;
 use ironplc_problems::Problem;
 use rstest::rstest;
@@ -374,7 +374,7 @@ fn analyzer_spec_req_kf_008_extensible_forms_accept_two_or_more_inputs(
 #[spec_test(REQ_KF_analyzer_009)]
 #[rstest]
 fn analyzer_spec_req_kf_009_other_forms_reject_a_third_input(
-    #[values("SUB", "DIV", "MOD", "GT", "GE", "EQ", "LE", "LT", "NE")] function: &str,
+    #[values("SUB", "DIV", "MOD", "NE")] function: &str,
 ) {
     let codes = analyze_codes(&program_n("DINT", "BOOL", 3, &call_n(function, 3)));
     let p4018 = Problem::FunctionCallWrongArgCount.code().to_string();
@@ -382,6 +382,49 @@ fn analyzer_spec_req_kf_009_other_forms_reject_a_third_input(
         codes.contains(&p4018),
         "{function} with 3 inputs: expected {p4018}, got {codes:?}"
     );
+}
+
+/// Analyzes `program` under the preset of `dialect` and returns its problem
+/// codes.
+fn analyze_codes_in(program: &str, profile: Profile) -> Vec<String> {
+    let options = CompilerOptions::from_profile(profile);
+    let library = parse_program(program, &FileId::default(), &options).unwrap();
+    let (_library, context) = analyze(&[&library], &options).unwrap();
+    context
+        .diagnostics()
+        .iter()
+        .map(|d| d.code.clone())
+        .collect()
+}
+
+/// REQ-KF-analyzer-012: GT, GE, EQ, LE and LT accept two or more inputs where
+/// the base set declares them extensible, and exactly two where it does not.
+#[spec_test(REQ_KF_analyzer_012)]
+#[rstest]
+fn analyzer_spec_req_kf_012_comparison_forms_extensible_where_flag_on(
+    #[values("GT", "GE", "EQ", "LE", "LT")] function: &str,
+    #[values(2, 3, 4, 8)] n: usize,
+    #[values(
+        Profile::Iec61131_3Ed2,
+        Profile::Iec61131_3Ed3,
+        Profile::Rusty,
+        Profile::Codesys,
+        Profile::TwinCat
+    )]
+    profile: Profile,
+) {
+    let codes = analyze_codes_in(&program_n("DINT", "BOOL", n, &call_n(function, n)), profile);
+    let base_set = CompilerOptions::from_profile(profile).base_set;
+    let takes_n = n == 2
+        || ironplc_base_sets::BaseSet::bundled(base_set)
+            .unwrap()
+            .extensible_compare();
+    let expected: Vec<String> = if takes_n {
+        vec![]
+    } else {
+        vec![Problem::FunctionCallWrongArgCount.code().to_string()]
+    };
+    assert_eq!(codes, expected, "{function} with {n} inputs in {profile}");
 }
 
 /// REQ-KF-analyzer-010: an input beyond the second is checked against the

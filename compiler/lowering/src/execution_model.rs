@@ -18,7 +18,10 @@
 use std::collections::HashMap;
 
 use ironplc_analyzer::CompilerOptions;
-use ironplc_dsl::common::{Library, LibraryElementKind, ProgramDeclaration, VarDecl};
+use ironplc_dsl::common::{
+    FunctionBlockDeclaration, FunctionDeclaration, GlobalVariableList, Library, LibraryElementKind,
+    ProgramDeclaration, VarDecl, VariableType,
+};
 use ironplc_dsl::configuration::{
     ConfigurationDeclaration, DataSourceKind, ResourceDeclaration, TaskConfiguration,
 };
@@ -29,7 +32,7 @@ use ironplc_ir::execution::{
     Trigger,
 };
 
-use ironplc_analyzer::system_globals::SYSTEM_UPTIME_GLOBALS;
+use ironplc_analyzer::system_globals::system_globals;
 
 /// Resolves the execution model, and the declaration behind each id the
 /// model allocated.
@@ -52,8 +55,15 @@ pub(crate) fn resolve_with_declarations<'a>(
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Declarations<'a> {
     programs: HashMap<ProgramId, &'a ProgramDeclaration>,
-    /// A declared global's declaration. A system global has none.
+    /// A declared global's declaration, a `VAR_STAT` one's included. A
+    /// system global has none.
     globals: HashMap<GlobalId, &'a VarDecl>,
+    /// The scope of the POU that declares each `VAR_STAT` global: the
+    /// function or block, then the method for a method's.
+    statics: HashMap<GlobalId, Vec<Id>>,
+    /// The named global variable list that declares each of a list's
+    /// globals.
+    lists: HashMap<GlobalId, Id>,
 }
 
 impl<'a> Declarations<'a> {
@@ -66,6 +76,18 @@ impl<'a> Declarations<'a> {
     /// global, which has no declaration.
     pub(crate) fn global(&self, id: GlobalId) -> Option<&'a VarDecl> {
         self.globals.get(&id).copied()
+    }
+
+    /// The scope of the POU that declares the `VAR_STAT` global `id` names;
+    /// `None` for any other global.
+    pub(crate) fn static_scope(&self, id: GlobalId) -> Option<&[Id]> {
+        self.statics.get(&id).map(Vec::as_slice)
+    }
+
+    /// The named global variable list that declares the global `id` names;
+    /// `None` for any other global.
+    pub(crate) fn variable_list(&self, id: GlobalId) -> Option<&Id> {
+        self.lists.get(&id)
     }
 }
 
@@ -97,14 +119,18 @@ impl<'a> Walk<'a> {
         let mut programs = Vec::new();
         let mut configurations = Vec::new();
         let mut top_level = Vec::new();
+        let mut lists = Vec::new();
+        let mut functions = Vec::new();
+        let mut blocks = Vec::new();
         for kind in &self.library.elements {
             match kind {
                 LibraryElementKind::ProgramDeclaration(program) => programs.push(program),
                 LibraryElementKind::ConfigurationDeclaration(config) => configurations.push(config),
                 LibraryElementKind::GlobalVarDeclarations(decls) => top_level.push(decls),
+                LibraryElementKind::GlobalVariableList(list) => lists.push(list),
+                LibraryElementKind::FunctionDeclaration(function) => functions.push(function),
+                LibraryElementKind::FunctionBlockDeclaration(block) => blocks.push(block),
                 LibraryElementKind::DataTypeDeclaration(_)
-                | LibraryElementKind::FunctionDeclaration(_)
-                | LibraryElementKind::FunctionBlockDeclaration(_)
                 | LibraryElementKind::InterfaceDeclaration(_) => {}
             }
         }
@@ -114,6 +140,9 @@ impl<'a> Walk<'a> {
         // order is kept as it is.
         sort_by_source_position(&mut programs, |program| &program.name);
         sort_by_source_position(&mut configurations, |config| &config.name);
+        sort_by_source_position(&mut functions, |function| &function.name);
+        sort_by_source_position(&mut blocks, |block| &block.name.id);
+        sort_by_source_position(&mut lists, |list| &list.name);
 
         for program in programs {
             let id = self.builder.add_program(ProgramType {
@@ -124,24 +153,24 @@ impl<'a> Walk<'a> {
         }
 
         let mut system = Scope::new();
-        if options.allow_system_uptime_global {
-            for global in &SYSTEM_UPTIME_GLOBALS {
-                let id = self.builder.add_global(Global {
-                    name: DebugName::new(global.name, SourceSpan::default()),
-                    kind: GlobalKind::System(global.kind),
-                });
-                system.insert(Id::from(global.name), id);
-            }
+        for global in system_globals(options) {
+            let id = self.builder.add_global(Global {
+                name: DebugName::new(global.name, SourceSpan::default()),
+                kind: GlobalKind::System(global.kind),
+            });
+            system.insert(Id::from(global.name), id);
         }
 
         let mut top_level_scope = Scope::new();
         for decl in top_level.into_iter().flatten() {
-            let id = self.add_global(decl, GlobalScope::TopLevel);
-            if let Some(name) = decl.identifier.symbolic_id() {
-                top_level_scope.insert(name.clone(), id);
-            }
+            self.add_global(decl, GlobalScope::TopLevel, &mut top_level_scope);
         }
         self.outer_scopes = vec![top_level_scope, system];
+        // A list's variable is reached only through the list's name, so it
+        // is in no scope a `SINGLE` names a global from.
+        for list in lists {
+            self.add_list_globals(list);
+        }
 
         let mut resolved: Vec<Configuration> = configurations
             .into_iter()
@@ -157,19 +186,25 @@ impl<'a> Walk<'a> {
         for configuration in &mut resolved {
             self.bind_programs_implicitly(configuration);
         }
+        self.add_statics(&functions, &blocks);
 
         std::mem::take(&mut self.builder).build(resolved)
     }
 
     /// Gives `configuration` an implicit resource that runs an implicit
-    /// instance of every `PROGRAM`, when none of its resources runs one.
+    /// instance of every `PROGRAM`, when it declares no task and none of its
+    /// resources runs one (REQ-EM-lowering-013).
+    ///
+    /// A configuration that declares a task says what runs, even when that
+    /// is nothing: a TwinCAT task that calls no program runs nothing.
     fn bind_programs_implicitly(&self, configuration: &mut Configuration) {
-        let has_instance = configuration
+        let mut tasks = configuration
             .resources
             .iter()
-            .flat_map(|resource| &resource.tasks)
-            .any(|task| !task.instances.is_empty());
-        if has_instance || self.programs.is_empty() {
+            .flat_map(|resource| &resource.tasks);
+        let declares_task_or_instance =
+            tasks.any(|task| task.name.is_some() || !task.instances.is_empty());
+        if declares_task_or_instance || self.programs.is_empty() {
             return;
         }
         let instances = self
@@ -192,10 +227,7 @@ impl<'a> Walk<'a> {
     fn resolve_configuration(&mut self, config: &'a ConfigurationDeclaration) -> Configuration {
         let mut configuration_scope = Scope::new();
         for decl in &config.global_var {
-            let id = self.add_global(decl, GlobalScope::Configuration);
-            if let Some(name) = decl.identifier.symbolic_id() {
-                configuration_scope.insert(name.clone(), id);
-            }
+            self.add_global(decl, GlobalScope::Configuration, &mut configuration_scope);
         }
 
         let mut resource_scopes = Vec::new();
@@ -203,11 +235,7 @@ impl<'a> Walk<'a> {
             let mut scope = Scope::new();
             let mut globals = Vec::new();
             for decl in &resource.global_vars {
-                let id = self.add_global(decl, GlobalScope::Resource);
-                if let Some(name) = decl.identifier.symbolic_id() {
-                    scope.insert(name.clone(), id);
-                }
-                globals.push(id);
+                globals.extend(self.add_global(decl, GlobalScope::Resource, &mut scope));
             }
             resource_scopes.push((scope, globals));
         }
@@ -310,14 +338,84 @@ impl<'a> Walk<'a> {
         }
     }
 
-    /// Adds a declared global and records its declaration.
-    fn add_global(&mut self, decl: &'a VarDecl, scope: GlobalScope) -> GlobalId {
+    /// Adds the global `decl` declares in `kind` of scope, records its
+    /// declaration, and names it in `scope`.
+    ///
+    /// A located declaration with no name (`AT %MW4 : INT`) is no global of
+    /// the model, as a program's is no field of its instance
+    /// (REQ-LOW-lowering-170): no statement and no `SINGLE` can name it
+    /// (REQ-EM-lowering-043). `None` for one.
+    fn add_global(
+        &mut self,
+        decl: &'a VarDecl,
+        kind: GlobalScope,
+        scope: &mut Scope,
+    ) -> Option<GlobalId> {
+        let name = decl.identifier.symbolic_id()?;
         let id = self.builder.add_global(Global {
-            name: DebugName::new(decl.identifier.to_string(), decl.identifier.span()),
-            kind: GlobalKind::Declared(scope),
+            name: debug_name(name),
+            kind: GlobalKind::Declared(kind),
         });
         self.declarations.globals.insert(id, decl);
-        id
+        scope.insert(name.clone(), id);
+        Some(id)
+    }
+
+    /// Adds a global for each `VAR_STAT` variable of `functions`, then of
+    /// `blocks`: a block's own, then each of its methods', in declaration
+    /// order. Each is held once, whichever program calls its POU, so it is
+    /// in no resource's scope.
+    fn add_statics(
+        &mut self,
+        functions: &[&'a FunctionDeclaration],
+        blocks: &[&'a FunctionBlockDeclaration],
+    ) {
+        for function in functions {
+            self.add_statics_of(vec![function.name.clone()], &function.variables);
+        }
+        for block in blocks {
+            self.add_statics_of(vec![block.name.id.clone()], &block.variables);
+            for method in &block.methods {
+                let scope = vec![block.name.id.clone(), method.name.clone()];
+                self.add_statics_of(scope, &method.variables);
+            }
+        }
+    }
+
+    /// Adds a global for each variable of the named global variable list
+    /// `list`, in declaration order, named as a body reaches it
+    /// (`GVL.nCount`).
+    fn add_list_globals(&mut self, list: &'a GlobalVariableList) {
+        for decl in &list.variables {
+            let Some(name) = decl.identifier.symbolic_id() else {
+                continue;
+            };
+            let id = self.builder.add_global(Global {
+                name: static_name(std::slice::from_ref(&list.name), name),
+                kind: GlobalKind::Declared(GlobalScope::TopLevel),
+            });
+            self.declarations.globals.insert(id, decl);
+            self.declarations.lists.insert(id, list.name.clone());
+        }
+    }
+
+    /// Adds a global for each `VAR_STAT` of `variables`, the declarations
+    /// of the POU whose scope is `scope`.
+    fn add_statics_of(&mut self, scope: Vec<Id>, variables: &'a [VarDecl]) {
+        for decl in variables {
+            if decl.var_type != VariableType::VarStat {
+                continue;
+            }
+            let Some(name) = decl.identifier.symbolic_id() else {
+                continue;
+            };
+            let id = self.builder.add_global(Global {
+                name: static_name(&scope, name),
+                kind: GlobalKind::Static,
+            });
+            self.declarations.globals.insert(id, decl);
+            self.declarations.statics.insert(id, scope.clone());
+        }
     }
 
     /// The id of the declared `PROGRAM` named `name`.
@@ -358,6 +456,16 @@ fn debug_name(id: &Id) -> DebugName {
     DebugName::new(id.original().clone(), id.span())
 }
 
+/// The name of the global that holds the `VAR_STAT` variable `name` of the
+/// POU whose scope is `scope`: `Counter.count` for a function's,
+/// `Block.Method.calls` for a method's. No identifier can spell it, so it is
+/// unique among the globals and no other POU reaches it by name.
+pub(crate) fn static_name(scope: &[Id], name: &Id) -> DebugName {
+    let mut spelled: Vec<&str> = scope.iter().map(|id| id.original().as_str()).collect();
+    spelled.push(name.original().as_str());
+    DebugName::new(spelled.join("."), name.span())
+}
+
 /// Orders `items` by where their identifier appears in the source: by file,
 /// then by offset.
 fn sort_by_source_position<T>(items: &mut [T], id: impl Fn(&T) -> &Id) {
@@ -367,5 +475,10 @@ fn sort_by_source_position<T>(items: &mut [T], id: impl Fn(&T) -> &Id) {
     });
 }
 
+#[cfg(test)]
+mod static_tests;
+
+#[cfg(test)]
+mod list_tests;
 #[cfg(test)]
 mod tests;

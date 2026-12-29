@@ -3,7 +3,7 @@
 //! Each test that checks a requirement of `specs/design/lowered-program.md`
 //! names it.
 
-use crate::test_support::{lower, lower_bodies};
+use crate::test_support::{lower, lower_bodies, lower_whole};
 
 /// REQ-LOW-lowering-071, REQ-LOW-lowering-072: a call of a function passes
 /// one value for each parameter, in the order the function declares them,
@@ -266,8 +266,7 @@ fn lower_statement_when_call_with_outputs_has_string_input_then_str_before_tempo
     );
 }
 
-/// A `VAR_IN_OUT` of a string type is not lowered yet: the route that reads
-/// the AST passes no string by reference.
+/// A `VAR_IN_OUT` of a string type is not lowered yet.
 #[test]
 fn lower_statement_when_function_has_string_in_out_then_unsupported() {
     let outcome = lower(
@@ -296,6 +295,39 @@ fn lower_statement_when_output_is_loop_control_then_for() {
         outcome.statements,
         ["for loop0 v0^ from (const i32s 1) to (const i32s 3) by 1\n  assign v1 (add i32s (read i32s v1) (read i32s v0^))\nend"]
     );
+}
+
+/// REQ-LOW-lowering-237: an element, by constant subscripts, of a function's
+/// own array is a `FOR` loop's control variable.
+#[test]
+fn lower_statement_when_array_element_is_loop_control_then_for() {
+    let outcome = lower(
+        "FUNCTION COUNT : DINT VAR offset : ARRAY[1..2] OF DINT; END_VAR
+           FOR offset[2] := 1 TO 3 DO
+             COUNT := COUNT + 1;
+           END_FOR;
+         END_FUNCTION",
+        "COUNT",
+    );
+    assert_eq!(
+        outcome.statements,
+        ["for loop0 v0[(const i32s 2)] from (const i32s 1) to (const i32s 3) by 1\n  assign v1 (add i32s (read i32s v1) (const i32s 1))\nend"]
+    );
+}
+
+/// An element of what a `VAR_IN_OUT` refers to is not a `FOR` loop's control
+/// variable yet.
+#[test]
+fn lower_statement_when_element_of_in_out_is_loop_control_then_unsupported() {
+    let outcome = lower(
+        "FUNCTION FILL : DINT VAR_IN_OUT offset : ARRAY[1..2] OF DINT; END_VAR
+           FOR offset[1] := 1 TO 3 DO
+             FILL := FILL + 1;
+           END_FOR;
+         END_FUNCTION",
+        "FILL",
+    );
+    assert_eq!(outcome.statements, ["unsupported"]);
 }
 
 /// What a `VAR_IN_OUT` refers to is not a `FOR` loop's control variable yet,
@@ -395,6 +427,141 @@ fn lower_statement_when_instance_input_then_copy_of_argument() {
             "assign v0^.f4 (call pou5 i32s (ref v0^.f2) (copy v0^.f0))",
             "assign v0^.f4 (call pou5 i32s (ref v0^.f2) (copy v0^.f1.f0))",
             "assign v0^.f4 (call pou6 i32s (ref v0^.f2) (copy v0^.f3))",
+        ]
+    );
+}
+
+/// One task running the instance `inst` of the program `main`.
+const CONFIGURATION: &str = "
+CONFIGURATION config
+  RESOURCE res ON PLC
+    TASK t(INTERVAL := T#10ms, PRIORITY := 1);
+    PROGRAM inst WITH t : main;
+  END_RESOURCE
+END_CONFIGURATION
+";
+
+/// What each top-level statement of `main` lowers to in the whole of
+/// `source`, with every initializer completed: its text, or `unsupported`
+/// for a P9999, as [`lower_bodies`] gives.
+fn main_statements(source: &str) -> Vec<String> {
+    let program = lower_whole(&format!("{source}{CONFIGURATION}"));
+    let pous = program.pous();
+    let main = pous
+        .ids()
+        .find(|pou| pous.name(*pou).is_some_and(|n| n.to_string() == "main"))
+        .expect("the program declares main");
+    (0..)
+        .map_while(|index| program.statement(main, index))
+        .map(|lowered| match lowered {
+            Ok(stmts) => stmts
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join("\n"),
+            Err(diagnostic) => {
+                assert_eq!(diagnostic.code, "P9999");
+                "unsupported".to_string()
+            }
+        })
+        .collect()
+}
+
+/// REQ-LOW-lowering-210: a call that omits a function's input passes the
+/// constant its declaration starts with, the declared value or its type's:
+/// `a` is 7, `b` is 0 and `s` is `'hi'` where the call omits them.
+#[test]
+fn lower_program_when_function_input_omitted_then_passes_its_initial_value() {
+    let statements = main_statements(
+        "FUNCTION F : DINT
+           VAR_INPUT a : DINT := 7; b : DINT; s : STRING := 'hi'; END_VAR
+           F := a + b;
+         END_FUNCTION
+         PROGRAM main VAR x : DINT; r : DINT; END_VAR
+            r := F(b := x);
+            r := F();
+         END_PROGRAM",
+    );
+    assert_eq!(
+        statements,
+        [
+            "assign v4^.f1 (call pou0 i32s (const i32s 7) (read i32s v4^.f0) \
+             (literal string[2] \"hi\"))",
+            "assign v4^.f1 (call pou0 i32s (const i32s 7) (const i32s 0) \
+             (literal string[2] \"hi\"))",
+        ]
+    );
+}
+
+/// REQ-LOW-lowering-211: a call that omits a function's input of a
+/// structure type passes a copy of a variable of the calling body, which the
+/// body's prologue gives the value the input's declaration starts with: `x`
+/// 1 from `Point`'s default, and `y` 5 from the input's own initializer.
+#[test]
+fn lower_program_when_function_structure_input_omitted_then_passes_copy_of_its_initial_value() {
+    let program = lower_whole(&format!(
+        "TYPE Point : STRUCT x : DINT := 1; y : DINT := 2; END_STRUCT; END_TYPE
+         FUNCTION F : DINT
+           VAR_INPUT p : Point := (y := 5); n : DINT; END_VAR
+           F := n;
+         END_FUNCTION
+         PROGRAM main VAR r : DINT; END_VAR
+            r := F(n := 2);
+         END_PROGRAM
+         {CONFIGURATION}"
+    ));
+    let pous = program.pous();
+    let main = pous
+        .ids()
+        .find(|pou| pous.name(*pou).is_some_and(|n| n.to_string() == "main"))
+        .expect("the program declares main");
+    let statement = program.statement(main, 0).expect("main has a statement");
+    let statement: Vec<String> = statement
+        .expect("the statement lowers")
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(
+        statement,
+        ["assign v3^.f0 (call pou0 i32s (copy v5) (const i32s 2))"]
+    );
+    let prologue: Vec<String> = program
+        .prologue(main)
+        .expect("the prologue lowers")
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(
+        prologue,
+        ["assign v5.f0 (const i32s 1)", "assign v5.f1 (const i32s 5)"]
+    );
+}
+
+/// REQ-LOW-lowering-212: a value passed for an input stored narrower than
+/// its operation type is narrowed to the input's storage unless it already
+/// fits, as a store to the input would be: `i + 1` and `b + 1` are
+/// truncated, and `i`, `b` and constants in range are passed as they are.
+#[test]
+fn lower_statement_when_value_for_narrow_input_then_truncated_unless_fits() {
+    let outcome = lower(
+        "FUNCTION F : DINT VAR_INPUT x : INT; u : USINT; END_VAR
+            F := x + u;
+         END_FUNCTION
+         PROGRAM main VAR i : INT; b : USINT; r : DINT; END_VAR
+            r := F(i + 1, b + 1);
+            r := F(i, b);
+            r := F(-5, 7);
+         END_PROGRAM",
+        "main",
+    );
+    assert_eq!(
+        outcome.statements,
+        [
+            "assign v0^.f2 (call pou1 i32s \
+             (truncate 16 (add i32s (read i32s v0^.f0) (const i32s 1))) \
+             (truncate 8 (add i32u (read i32u v0^.f1) (const i32u 1))))",
+            "assign v0^.f2 (call pou1 i32s (read i32s v0^.f0) (read i32u v0^.f1))",
+            "assign v0^.f2 (call pou1 i32s (const i32s -5) (const i32u 7))",
         ]
     );
 }

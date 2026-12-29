@@ -29,6 +29,7 @@ fn scenario_agent_self_heals_syntax_error() {
     let broken = vec![SourceInput {
         name: "main.st".into(),
         content: "PROGRAM p\nVAR x : INT END_VAR\nEND_PROGRAM".into(),
+        project: None,
     }];
     let r1 = check::build_response(&broken, &ed2_options());
     assert!(!r1.ok, "broken code should fail check");
@@ -60,6 +61,7 @@ fn scenario_agent_self_heals_syntax_error() {
     let fixed = vec![SourceInput {
         name: "main.st".into(),
         content: PROGRAM_WITH_VAR.into(),
+        project: None,
     }];
     let r2 = check::build_response(&fixed, &ed2_options());
     assert!(
@@ -94,6 +96,7 @@ fn scenario_options_discovery_then_check_accepts_dialect() {
     let sources = vec![SourceInput {
         name: "main.st".into(),
         content: VALID_PROGRAM.into(),
+        project: None,
     }];
     let opts = serde_json::json!({"dialect": dialect_id});
     let resp = check::build_response(&sources, &opts);
@@ -158,6 +161,7 @@ fn scenario_project_io_global_then_run_traces_it() {
     let sources = vec![SourceInput {
         name: "main.st".into(),
         content: CONFIGURATION_GLOBAL_COUNTER.into(),
+        project: None,
     }];
 
     // Step 1: the global is an observable output.
@@ -185,4 +189,62 @@ fn scenario_project_io_global_then_run_traces_it() {
     assert!(all_outputs.ok, "diagnostics: {:?}", all_outputs.diagnostics);
     let traced_names: Vec<&String> = all_outputs.summary.final_values.keys().collect();
     assert_eq!(traced_names, vec!["count"]);
+}
+
+/// A program whose outputs are a string, a 64-bit integer, a date, a time of
+/// day, a date and time, and a member of a named and of an inline
+/// enumeration.
+const PROGRAM_OF_EVERY_ENCODING: &str = "TYPE MotorState : (Stopped, Running); END_TYPE
+CONFIGURATION config
+  RESOURCE resource1 ON PLC
+    TASK plc_task(INTERVAL := T#100ms, PRIORITY := 1);
+    PROGRAM main_instance WITH plc_task : p;
+  END_RESOURCE
+END_CONFIGURATION
+PROGRAM p
+  VAR_OUTPUT
+    name : STRING[10];
+    big : LINT;
+    day : DATE;
+    clock : TOD;
+    stamp : DT;
+    state : MotorState;
+    phase : (Idle, Busy);
+  END_VAR
+  name := 'pump';
+  big := 9007199254740993;
+  day := D#2025-01-01;
+  clock := TOD#12:30:15.5;
+  stamp := DT#2025-01-01-12:30:00;
+  state := Running;
+  phase := Busy;
+END_PROGRAM";
+
+/// Scenario: agent traces variables of every kind `run` encodes
+/// (REQ-TOL-mcp-043): each final value is in its JSON form.
+#[test]
+fn scenario_run_when_outputs_of_each_type_then_final_values_in_their_json_form() {
+    let sources = vec![SourceInput {
+        name: "main.st".into(),
+        content: PROGRAM_OF_EVERY_ENCODING.into(),
+        project: None,
+    }];
+    let cache = Mutex::new(ContainerCache::new(64, 64 * 1024 * 1024));
+    let compiled = compile::build_response(&sources, &ed2_options(), false, &cache);
+    assert!(compiled.ok, "diagnostics: {:?}", compiled.diagnostics);
+
+    let resp = run::build_response(
+        &run_input(&compiled.container_id.unwrap(), vec![], true),
+        &cache,
+    );
+
+    assert!(resp.ok, "diagnostics: {:?}", resp.diagnostics);
+    let values = &resp.summary.final_values;
+    assert_eq!(values["p.name"], "pump");
+    assert_eq!(values["p.big"], "9007199254740993");
+    assert_eq!(values["p.day"], "D#2025-01-01");
+    assert_eq!(values["p.clock"], "TOD#12:30:15.500");
+    assert_eq!(values["p.stamp"], "DT#2025-01-01-12:30:00");
+    assert_eq!(values["p.state"], "MOTORSTATE.RUNNING");
+    assert_eq!(values["p.phase"], "BUSY");
 }

@@ -3,6 +3,7 @@
 status: accepted
 date: 2026-09-03
 supersedes: ADR-0002
+amended: 2026-12-08 (rule 5 admits an alternative a real target is observed to do; a func_id is a commitment within one container format version; the BCD conversions landed), 2026-12-25 (rule 7: a policy can be a value analysis uses, such as the default string length)
 
 ## Context and Problem Statement
 
@@ -71,8 +72,11 @@ ADR supersedes it.
 * **The embedded VM is small** ([ADR-0010](0010-no-std-vm-for-embedded-targets.md)):
   a target that never runs vendor programs should not pay flash for vendor
   behaviors.
-* **Wire-format stability**: every opcode and builtin func_id is a permanent
-  compiler/VM commitment, so the encoding must not grow without bound.
+* **Wire-format stability**: every opcode and builtin func_id is a
+  compiler/VM commitment for the life of a container format version, so the
+  encoding must not grow without bound. A func_id that codegen no longer
+  emits is retired, with its VM handler, by bumping `FORMAT_VERSION`, not
+  kept running its old behavior.
 
 ## Considered Options
 
@@ -119,16 +123,32 @@ implementer-specific:
    surveyed targets agree on it and document it; wrapping integer arithmetic
    is the one such case today, and a new policy does not inherit that
    exception by analogy.
-5. **Emulate what is documented; trap what is not.** A vendor preset selects the
-   vendor's *documented* behavior. Where the vendor documents the result as
-   undefined or processor-dependent, IronPLC traps, and the documentation for
-   that preset states the divergence. IronPLC does not offer an alternative
-   that no real target documents.
+5. **Emulate what a real target does; trap what is undefined.** A vendor
+   preset selects the vendor's *documented* behavior or, where the vendor
+   documents nothing, the behavior it is *observed* to have. Where the vendor
+   documents the result as undefined or processor-dependent, IronPLC traps,
+   and the documentation for that preset states the divergence. IronPLC does
+   not offer an alternative that no real target documents or is observed to
+   do, and the design document names, for each alternative, the targets it
+   emulates and whether each is documented or observed.
 6. **A VM build may decline to carry an alternative.** Because the alternative
    is a distinct opcode or func_id, a VM built without it traps
    `V9007 InvalidBuiltinFunction` (or `V9003 InvalidInstruction`) exactly as it
    does for any unknown encoding. Build-time subsetting is a size optimization
    layered on this decision, never a selection mechanism.
+7. **A policy can be a value analysis uses.** Where the standard leaves a
+   property of a *type* to the implementer, rather than what an operation
+   does, the policy's value is that property, and analysis applies it when
+   it resolves the type. The default string length — the most characters a
+   `STRING` or `WSTRING` declared without one holds — is the one such policy:
+   each profile selects its target's length, and `--policy-default-string-length`
+   replaces it with any length from 0 to 65535. Rule 3 does not apply: the
+   value reaches the bytecode in the layouts it decides, which the container
+   already records (a string's length is in its header), so no opcode or
+   func_id carries it and no VM reads a default of its own. Rule 5 does not
+   limit the lengths a flag may select: the maintainer decided that any
+   length a string can declare may be selected, while each profile selects
+   its own target's.
 
 ### Consequences
 
@@ -333,6 +353,40 @@ second scanner behind the same policies, which completes the first
 application: every `STRING_TO_<numeric>` function is on the block. Two
 real-only decisions are recorded in the design document: a magnitude that
 rounds to infinity is a range failure, and nothing produces a NaN.
+
+### What landed (2026-12-05)
+
+A second policy, `--policy-f-trig-first-call`, selects whether `F_TRIG`
+reports a falling edge on its first execution when `CLK` is `FALSE`
+([#2565](https://github.com/ironplc/ironplc/issues/2565)). Unlike the
+first application, IEC 61131-3 does define this result: Edition 2 and
+Edition 3 (table 45) start the block's memory so that the first execution
+is an edge, which is the default, `edge`. The policy exists because the
+platforms disagree with the standard and with each other: CODESYS
+documents its Standard library's `F_TRIG` as following Edition 1, TwinCAT's
+documentation describes the same behaviour, and RuSTy behaves the same, so
+their presets select `no-edge`, which is what IronPLC did in every dialect
+before. The alternatives are `FB_CALL`
+type ids rather than a func_id block, with `0x0041` keeping its old
+meaning; [behavior-policies.md](../design/behavior-policies.md#second-application-f_trigs-first-call)
+describes them.
+
+### What landed (2026-12-08)
+
+A third application governs the BCD conversions, `BCD_TO_INT` and
+`INT_TO_BCD` ([#2754](https://github.com/ironplc/ironplc/issues/2754)):
+`--policy-bcd-invalid-digit` selects what a nibble above 9 decodes to, and
+`--policy-bcd-overflow` what a value with more digits than its bit string
+holds encodes to. IEC 61131-3 defines neither, no runtime IronPLC has checked
+documents either, and the runtimes that implement the conversions disagree,
+so the alternatives besides `trap` are the first to rest on observed
+behavior alone (rule 5): `zero` is matiec's, `digit-value` 4diac FORTE's,
+and `low-digits` both. Every dialect selects `trap`. The func_ids from
+before the policies, which decoded a nibble above 9 as 0 as no surveyed
+target does, were retired with container format version 5 rather than
+kept running (the wire-format stability driver).
+[behavior-policies.md](../design/behavior-policies.md#third-application-bcd-conversions)
+describes them.
 
 ### Sources for the survey
 

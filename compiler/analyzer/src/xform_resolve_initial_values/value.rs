@@ -65,9 +65,11 @@ impl Value {
             }
             Value::Enumerated(value) => Value::Enumerated(EnumeratedValue {
                 type_name: value.type_name.map(|type_name| TypeName {
+                    prefix: type_name.prefix,
                     id: type_name.id.with_position(SourceSpan::synthesized()),
                 }),
                 value: value.value.with_position(SourceSpan::synthesized()),
+                dotted: false,
                 explicit_value: None,
             }),
             Value::Reference(ReferenceInitialValue::Null(_)) => {
@@ -189,7 +191,7 @@ pub(super) fn complete(
         (Kind::Subrange(subrange), Value::Constant(constant)) => {
             Kind::Subrange(SubrangeInitialValueAssignment {
                 spec: subrange.spec.clone(),
-                initial_value: Some(signed_integer(constant)?),
+                initial_value: Some(integer_literal(constant)?),
             })
         }
         (Kind::Reference(reference), Value::Reference(value)) => {
@@ -275,12 +277,15 @@ pub(super) enum Shape {
 }
 
 /// An integer constant as the signed integer a subrange initializer holds.
-fn signed_integer(constant: ConstantKind) -> Option<SignedInteger> {
+fn integer_literal(constant: ConstantKind) -> Option<IntegerLiteral> {
     match constant {
-        ConstantKind::IntegerLiteral(literal) => Some(literal.value),
-        ConstantKind::BitStringLiteral(literal) => Some(SignedInteger {
-            value: literal.value,
-            is_neg: false,
+        ConstantKind::IntegerLiteral(literal) => Some(literal),
+        ConstantKind::BitStringLiteral(literal) => Some(IntegerLiteral {
+            value: SignedInteger {
+                value: literal.value,
+                is_neg: false,
+            },
+            data_type: None,
         }),
         _ => None,
     }

@@ -42,9 +42,10 @@ Relationship to the Compiler
 
 The MCP server runs the same parse, analysis, and codegen pipeline as
 :doc:`ironplcc </reference/compiler/ironplcc>`. Diagnostics use the same
-problem codes (see :doc:`/reference/compiler/problems/index`) and dialect
-and feature-flag names match the CLI's :literal:`--dialect` and
-:literal:`--allow-*` flags. Given identical inputs, an MCP tool and the
+problem codes (see :doc:`/reference/compiler/problems/index`), and the
+profile, dialect, base set and feature-flag names match the CLI's
+:literal:`--profile`, :literal:`--dialect`, :literal:`--base-set` and
+:literal:`--allow-*` options. Given identical inputs, an MCP tool and the
 corresponding CLI invocation produce identical results.
 
 When to Use Which Tool
@@ -65,6 +66,6 @@ See Also
 
 * :doc:`ironplcmcp` --- Command-line reference for the server binary
 * :doc:`tools` --- Reference entry for each MCP tool
-* :doc:`/how-to-guides/ai-agents/write-plc-programs-with-an-ai-agent`
+* :doc:`/how-to-guides/integrations/ai-agents/write-plc-programs-with-an-ai-agent`
   --- End-to-end guide for configuring and using an AI agent with IronPLC
 * :doc:`/reference/compiler/index` --- Compiler CLI reference

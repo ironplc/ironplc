@@ -1,0 +1,43 @@
+=====
+P4128
+=====
+
+.. problem-summary:: P4128
+
+This error occurs when a program declares a variable-length array, such as
+``ARRAY[*] OF INT``, without the ``--allow-variable-length-arrays`` compiler
+flag.
+
+A :ref:`variable-length array <variable-length-arrays>` is a parameter that
+takes an array of any bounds. IEC 61131-3 has it since Edition 3; in Edition 2
+an array states its bounds.
+
+Example
+-------
+
+The following code will generate error P4128:
+
+.. code-block::
+
+   FUNCTION First : INT
+   VAR_IN_OUT
+       values : ARRAY[*] OF INT;
+   END_VAR
+       First := values[1];
+   END_FUNCTION
+
+To fix this error, state the bounds of the arrays the function takes:
+
+.. code-block::
+
+   FUNCTION First : INT
+   VAR_IN_OUT
+       values : ARRAY[1..10] OF INT;
+   END_VAR
+       First := values[1];
+   END_FUNCTION
+
+Or enable the feature:
+
+.. |flag| replace:: ``--allow-variable-length-arrays``
+.. include:: /includes/enabled-by-flag.rst

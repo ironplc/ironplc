@@ -84,3 +84,10 @@ bytecode backend gives every temporary buffer one size, as it does today.
 * Good, because nothing changes today.
 * Bad, because each backend repeats the rule, and two can cut a value at
   different lengths.
+
+## More Information
+
+The default became a compiler option on 2026-12-25: the default string
+length policy, which each profile selects (80 for `rusty`, `codesys` and
+`twincat`, 254 for the IEC profiles), recorded as rule 7 of
+[ADR-0049](0049-behavior-policies-selected-at-compile-time.md).

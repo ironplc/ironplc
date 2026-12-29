@@ -125,7 +125,7 @@ fn check_when_bit_string_arithmetic_and_codesys_dialect_then_ok(
     let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
 
     cmd.arg("check")
-        .arg("--dialect")
+        .arg("--profile")
         .arg("codesys")
         .arg(shared_resource_path("bit_string_arithmetic.st"));
     cmd.assert().success();
@@ -209,7 +209,7 @@ fn echo_when_types_then_writes_conversion_comment() -> Result<(), Box<dyn std::e
 }
 
 #[test]
-fn echo_when_types_and_library_then_library_declarations_not_rendered(
+fn echo_when_types_and_twincat_profile_then_base_set_declarations_not_rendered(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let temp = tempfile::tempdir()?;
     let source = temp.path().join("main.st");
@@ -221,8 +221,8 @@ fn echo_when_types_and_library_then_library_declarations_not_rendered(
     let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
     cmd.arg("echo")
         .arg("--types")
-        .arg("--library")
-        .arg("Tc2_BuiltIns")
+        .arg("--profile")
+        .arg("twincat")
         .arg(&source);
     cmd.assert()
         .success()
@@ -230,6 +230,30 @@ fn echo_when_types_and_library_then_library_declarations_not_rendered(
             "s := BOOL_TO_STRING ( IN := BOOL#TRUE (* CONSTANT BOOL *) ) (* STRING *) ;",
         ))
         .stdout(predicate::str::contains("FUNCTION BOOL_TO_STRING").not());
+
+    Ok(())
+}
+
+#[test]
+fn echo_when_types_and_library_then_library_declarations_not_rendered(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::tempdir()?;
+    let source = temp.path().join("main.st");
+    std::fs::write(
+        &source,
+        "PROGRAM main VAR a : LREAL; END_VAR a := LTRUNC(2.8); END_PROGRAM",
+    )?;
+
+    let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
+    cmd.arg("echo")
+        .arg("--types")
+        .arg("--library")
+        .arg("Tc2_Math")
+        .arg(&source);
+    cmd.assert()
+        .success()
+        .stdout(predicate::str::contains("LTRUNC"))
+        .stdout(predicate::str::contains("FUNCTION LTRUNC").not());
 
     Ok(())
 }
@@ -260,7 +284,7 @@ fn echo_when_library_without_types_then_err() -> Result<(), Box<dyn std::error::
 
     cmd.arg("echo")
         .arg("--library")
-        .arg("Tc2_BuiltIns")
+        .arg("Tc2_Math")
         .arg(shared_resource_path("first_steps.st"));
     cmd.assert()
         .failure()
@@ -416,7 +440,7 @@ fn check_when_twincat_solution_references_tc2_system_then_ok(
     let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
 
     cmd.arg("check")
-        .arg("--dialect")
+        .arg("--profile")
         .arg("twincat")
         .arg(path_to_test_resource("twincat_tc2_system_solution"));
     cmd.assert().success().stdout(predicate::str::is_empty());
@@ -461,7 +485,7 @@ fn check_when_twincat_solution_library_reference_removed_then_pi_undefined(
     let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
 
     cmd.arg("check")
-        .arg("--dialect")
+        .arg("--profile")
         .arg("twincat")
         .arg(temp.path());
     cmd.assert()
@@ -471,19 +495,17 @@ fn check_when_twincat_solution_library_reference_removed_then_pi_undefined(
     Ok(())
 }
 
-/// Implicit-library activation end to end (`REQ-CL-sources-008`): a realistic
-/// TwinCAT solution whose `.plcproj` declares **no** library references, whose
-/// `MAIN` calls `BOOL_TO_STRING` — a name TwinCAT provides to every project as
-/// a built-in conversion operator. Discovering the `.plcproj` activates the
-/// implicit `Tc2_BuiltIns` library, so the check passes with no `--library`
-/// flag and no reference in the project file.
+/// The `twincat` base set end to end (REQ-BSD-project-001): a TwinCAT
+/// solution whose `.plcproj` declares **no** library references, whose `MAIN`
+/// calls `BOOL_TO_STRING`, a conversion operator TwinCAT has in every
+/// project. The `twincat` profile selects the base set that declares it.
 #[test]
 fn check_when_twincat_solution_has_no_references_then_builtins_resolve(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
 
     cmd.arg("check")
-        .arg("--dialect")
+        .arg("--profile")
         .arg("twincat")
         .arg(path_to_test_resource("twincat_builtins_solution"));
     cmd.assert().success().stdout(predicate::str::is_empty());
@@ -491,12 +513,28 @@ fn check_when_twincat_solution_has_no_references_then_builtins_resolve(
     Ok(())
 }
 
-/// Negative control for the test above, and the explicit-activation channel:
-/// the same call as bare source fails (libraries are dormant by default,
-/// `REQ-CL-analyzer-001` — no project context means no implicit activation),
-/// then passes with `--library Tc2_BuiltIns` (`REQ-CL-sources-006`).
+/// The same solution with the default base set: discovering the `.plcproj`
+/// activates nothing it does not reference, so `BOOL_TO_STRING` is
+/// undeclared (REQ-BSD-sources-005).
 #[test]
-fn check_when_bare_source_calls_bool_to_string_then_requires_library_flag(
+fn check_when_twincat_solution_and_default_profile_then_bool_to_string_undeclared(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
+
+    cmd.arg("check")
+        .arg(path_to_test_resource("twincat_builtins_solution"));
+    cmd.assert()
+        .failure()
+        .stderr(predicate::str::contains("BOOL_TO_STRING"));
+
+    Ok(())
+}
+
+/// A single file with no project: `BOOL_TO_STRING` is declared with the
+/// `twincat` profile and not without it (REQ-BSD-project-001), and
+/// `--library Tc2_BuiltIns` names no bundled library (P6011).
+#[test]
+fn check_when_bare_source_calls_bool_to_string_then_requires_twincat_profile(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let temp = tempfile::tempdir()?;
     let source = temp.path().join("main.st");
@@ -514,6 +552,33 @@ fn check_when_bare_source_calls_bool_to_string_then_requires_library_flag(
         .arg("--library")
         .arg("Tc2_BuiltIns")
         .arg(&source);
+    cmd.assert()
+        .failure()
+        .stderr(predicate::str::contains("P6011"));
+
+    let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
+    cmd.arg("check")
+        .arg("--profile")
+        .arg("twincat")
+        .arg(&source);
+    cmd.assert().success().stdout(predicate::str::is_empty());
+
+    Ok(())
+}
+
+/// A TwinCAT project whose `MAIN` initializes an `INT` and an alias of
+/// `INT` from a constant of a `{attribute 'qualified_only'}` GVL, reached
+/// through the GVL's name (`GVL.cLimit`). The GVL's name comes from its
+/// `.TcGVL` object, so this goes through the whole path a project takes.
+#[test]
+fn check_when_twincat_initializer_names_gvl_constant_through_gvl_then_ok(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
+
+    cmd.arg("check")
+        .arg("--profile")
+        .arg("twincat")
+        .arg(path_to_test_resource("twincat_gvl_constant_project/PlcGvl"));
     cmd.assert().success().stdout(predicate::str::is_empty());
 
     Ok(())
@@ -521,8 +586,8 @@ fn check_when_bare_source_calls_bool_to_string_then_requires_library_flag(
 
 /// `Tc2_Math` activation from the project file alone: a realistic TwinCAT
 /// solution whose `.plcproj` declares a `<PlaceholderReference>` to
-/// `Tc2_Math`, whose `MAIN` calls all four library functions (`LTRUNC`,
-/// `LMOD`, `MODABS`, `FRAC`). The check passes with no `--library` flag —
+/// `Tc2_Math`, whose `MAIN` calls all five library functions (`LTRUNC`,
+/// `LMOD`, `MODABS`, `FRAC`, `FLOOR`). The check passes with no `--library` flag —
 /// activation comes from the reference, matching how real TwinCAT projects
 /// state their `Tc2_Math` dependency.
 #[test]
@@ -531,7 +596,7 @@ fn check_when_twincat_solution_references_tc2_math_then_ok(
     let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
 
     cmd.arg("check")
-        .arg("--dialect")
+        .arg("--profile")
         .arg("twincat")
         .arg(path_to_test_resource("twincat_tc2_math_solution"));
     cmd.assert().success().stdout(predicate::str::is_empty());
@@ -542,7 +607,7 @@ fn check_when_twincat_solution_references_tc2_math_then_ok(
 /// Negative control for the test above: the identical solution with the
 /// `<PlaceholderReference>` removed must fail — `Tc2_Math` is
 /// reference-activated only (dormant by default, never implicit), so the
-/// four function names no longer resolve.
+/// five function names no longer resolve.
 #[test]
 fn check_when_twincat_solution_tc2_math_reference_removed_then_undefined(
 ) -> Result<(), Box<dyn std::error::Error>> {
@@ -574,7 +639,7 @@ fn check_when_twincat_solution_tc2_math_reference_removed_then_undefined(
     let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
 
     cmd.arg("check")
-        .arg("--dialect")
+        .arg("--profile")
         .arg("twincat")
         .arg(temp.path());
     cmd.assert().failure();
@@ -593,10 +658,179 @@ fn check_when_twincat_solution_declares_pou_methods_then_ok(
     let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
 
     cmd.arg("check")
-        .arg("--dialect")
+        .arg("--profile")
         .arg("twincat")
         .arg(path_to_test_resource("twincat_method_solution"));
     cmd.assert().success().stdout(predicate::str::is_empty());
+
+    Ok(())
+}
+
+/// Copies `twincat_method_solution` into a temporary directory and gives its
+/// `MAIN` program a `<Method>` and a `<Property>`, siblings after its
+/// `<Implementation>` as TwinCAT stores them.
+fn twincat_solution_with_program_members() -> Result<tempfile::TempDir, Box<dyn std::error::Error>>
+{
+    let temp = tempfile::tempdir()?;
+    copy_dir_recursive(
+        &path_to_test_resource("twincat_method_solution"),
+        temp.path(),
+    )?;
+    let main = temp
+        .path()
+        .join("MotorSolution")
+        .join("PlcMotor")
+        .join("POUs")
+        .join("MAIN.TcPOU");
+    let content = std::fs::read_to_string(&main)?;
+    let members = r#"    <Method Name="Restart" Id="{e5a1c937-4d0b-4f28-86e3-2c9b7f1a0d54}">
+      <Declaration><![CDATA[METHOD Restart
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[motor.Stop();]]></ST>
+      </Implementation>
+    </Method>
+    <Property Name="Running" Id="{7b2f9e04-c816-4d3a-a057-f4e1b8d29c63}">
+      <Declaration><![CDATA[PROPERTY Running : BOOL
+]]></Declaration>
+      <Get Name="Get" Id="{1f6d0a83-9e42-4b7c-8d15-a3c9e7f20b46}">
+        <Declaration><![CDATA[VAR
+END_VAR
+]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[Running := TRUE;]]></ST>
+        </Implementation>
+      </Get>
+    </Property>
+  </POU>"#;
+    assert_eq!(
+        content.matches("</POU>").count(),
+        1,
+        "fixture MAIN.TcPOU must close its POU once"
+    );
+    std::fs::write(&main, content.replace("  </POU>", members))?;
+    Ok(temp)
+}
+
+/// End-to-end coverage for a TwinCAT PROGRAM with `<Method>` and
+/// `<Property>` elements: the solution's `MAIN` declares both, and the
+/// TwinCAT dialect allows members in a program.
+#[test]
+fn check_when_twincat_solution_program_declares_members_then_ok(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let temp = twincat_solution_with_program_members()?;
+    let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
+
+    cmd.arg("check")
+        .arg("--profile")
+        .arg("twincat")
+        .arg(temp.path());
+    cmd.assert().success().stdout(predicate::str::is_empty());
+
+    Ok(())
+}
+
+/// The same solution compiles to a container: the program's members are
+/// read and checked, and its body and the block's methods are compiled.
+#[test]
+fn compile_when_twincat_solution_program_declares_members_then_creates_output(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let temp = twincat_solution_with_program_members()?;
+    let output = temp.path().join("solution.iplc");
+    let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
+
+    cmd.arg("compile")
+        .arg("--profile")
+        .arg("twincat")
+        .arg(temp.path())
+        .arg("--output")
+        .arg(&output);
+    cmd.assert().success();
+    assert!(output.exists());
+
+    Ok(())
+}
+
+/// A PLCopen XML program with an instance of a function block from the same
+/// file, which a `<derived>` type names, checks: the instance is resolved as
+/// a function block instance, so the block is compiled.
+#[test]
+fn check_when_plcopen_program_instantiates_plcopen_block_then_ok(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
+
+    cmd.arg("check").arg(path_to_test_resource("simple.xml"));
+    cmd.assert().success().stdout(predicate::str::is_empty());
+
+    Ok(())
+}
+
+/// The same file compiles to a container.
+#[test]
+fn compile_when_plcopen_program_instantiates_plcopen_block_then_creates_output(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::tempdir()?;
+    let output = temp.path().join("simple.iplc");
+    let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
+
+    cmd.arg("compile")
+        .arg(path_to_test_resource("simple.xml"))
+        .arg("--output")
+        .arg(&output);
+    cmd.assert().success();
+    assert!(output.exists());
+
+    Ok(())
+}
+
+/// End-to-end coverage for methods and properties in a PLCopen XML file as
+/// CODESYS exports them, in each POU's `<addData>`: the function block
+/// declares a method, a PRIVATE method and a property, and the program a
+/// method. The CODESYS dialect allows all of them.
+#[test]
+fn check_when_codesys_plcopen_members_and_codesys_dialect_then_ok(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
+
+    cmd.arg("check")
+        .arg("--profile")
+        .arg("codesys")
+        .arg(path_to_test_resource("codesys_members.xml"));
+    cmd.assert().success().stdout(predicate::str::is_empty());
+
+    Ok(())
+}
+
+/// Without `--allow-fb-inheritance` each member read from the file is
+/// reported (P4107) rather than silently dropped.
+#[test]
+fn check_when_codesys_plcopen_members_and_default_dialect_then_p4107(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
+
+    cmd.arg("check")
+        .arg(path_to_test_resource("codesys_members.xml"));
+    cmd.assert()
+        .failure()
+        .stderr(predicate::str::contains("P4107"));
+
+    Ok(())
+}
+
+/// Edition 3 allows the function block's members but not the program's
+/// method (P4108).
+#[test]
+fn check_when_codesys_plcopen_members_and_ed3_dialect_then_p4108(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
+
+    cmd.arg("check")
+        .arg("--profile")
+        .arg("iec61131-3-ed3")
+        .arg(path_to_test_resource("codesys_members.xml"));
+    cmd.assert()
+        .failure()
+        .stderr(predicate::str::contains("P4108").and(predicate::str::contains("P4107").not()));
 
     Ok(())
 }
@@ -615,7 +849,7 @@ fn check_when_twincat_solution_declares_interface_then_ok() -> Result<(), Box<dy
     let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
 
     cmd.arg("check")
-        .arg("--dialect")
+        .arg("--profile")
         .arg("twincat")
         .arg(path_to_test_resource("twincat_interface_solution"));
     cmd.assert().success().stdout(predicate::str::is_empty());
@@ -634,7 +868,7 @@ fn check_when_twincat_solution_references_tc2_utilities_then_ok(
     let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
 
     cmd.arg("check")
-        .arg("--dialect")
+        .arg("--profile")
         .arg("twincat")
         .arg(path_to_test_resource("twincat_tc2_utilities_solution"));
     cmd.assert().success().stdout(predicate::str::is_empty());
@@ -677,7 +911,7 @@ fn check_when_twincat_solution_tc2_utilities_reference_removed_then_undefined(
     let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
 
     cmd.arg("check")
-        .arg("--dialect")
+        .arg("--profile")
         .arg("twincat")
         .arg(temp.path());
     cmd.assert().failure();
@@ -694,6 +928,54 @@ fn version_then_ok() -> Result<(), Box<dyn std::error::Error>> {
     cmd.assert()
         .success()
         .stdout(predicate::str::starts_with("ironplcc version "));
+
+    Ok(())
+}
+
+#[test]
+fn check_when_array_element_type_undeclared_then_p2013() -> Result<(), Box<dyn std::error::Error>> {
+    let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
+
+    cmd.arg("check")
+        .arg(path_to_test_resource("undeclared_array_element_type.st"));
+    cmd.assert()
+        .failure()
+        .stderr(predicate::str::contains("P2013"));
+
+    Ok(())
+}
+
+#[test]
+fn check_when_twincat_pointer_target_undeclared_then_p2011(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
+
+    cmd.arg("check")
+        .arg("--profile")
+        .arg("twincat")
+        .arg(path_to_test_resource("undeclared_pointer_target_type.st"));
+    cmd.assert()
+        .failure()
+        .stderr(predicate::str::contains("P2011"));
+
+    Ok(())
+}
+
+#[test]
+fn compile_when_twincat_array_element_type_undeclared_then_p2013(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let output = NamedTempFile::new()?;
+    let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
+
+    cmd.arg("compile")
+        .arg("--profile")
+        .arg("twincat")
+        .arg(path_to_test_resource("undeclared_array_element_type.st"))
+        .arg("--output")
+        .arg(output.path());
+    cmd.assert()
+        .failure()
+        .stderr(predicate::str::contains("P2013"));
 
     Ok(())
 }

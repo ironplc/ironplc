@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1">
+  <POU Name="MAIN" Id="{9d3e7b1a-5f2c-4a6d-8b9e-1c4f7a2d5e09}" SpecialFunc="None">
+    <Declaration><![CDATA[PROGRAM MAIN
+VAR
+    count : DINT;
+END_VAR
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[count := count + 1;
+]]></ST>
+    </Implementation>
+  </POU>
+</TcPlcObject>

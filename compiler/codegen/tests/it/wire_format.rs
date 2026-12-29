@@ -224,6 +224,39 @@ fn builtin_func_ids_when_unnamed_arithmetic_builtins_then_pinned_values() {
 }
 
 #[test]
+fn builtin_func_ids_when_round_even_builtins_then_pinned_values() {
+    // The rounding an explicit conversion from a real to an integer emits
+    // before its conversion builtin: permanent compiler/VM ABI, like every
+    // func_id a container encodes.
+    assert_eq!(opcode::builtin::ROUND_EVEN_F32, 0x03AC);
+    assert_eq!(opcode::builtin::ROUND_EVEN_F64, 0x03AD);
+    assert_eq!(opcode::builtin::SHR_SIGNED_I32_TRAP, 0x0520);
+    assert_eq!(opcode::builtin::SHR_SIGNED_I32_SIGN_FILL, 0x0521);
+    assert_eq!(opcode::builtin::SHR_SIGNED_I64_TRAP, 0x0524);
+    assert_eq!(opcode::builtin::SHR_SIGNED_I64_SIGN_FILL, 0x0525);
+}
+
+#[test]
+fn builtin_func_ids_when_number_to_string_builtins_then_pinned_values() {
+    // The conversions to a STRING: permanent compiler/VM ABI, like every
+    // func_id a container encodes. 0x039F and 0x03A1 are retired and never
+    // reused.
+    assert_eq!(opcode::builtin::CONV_I32_TO_STR, 0x039D);
+    assert_eq!(opcode::builtin::CONV_U32_TO_STR, 0x039E);
+    assert_eq!(opcode::builtin::CONV_F32_TO_STR, 0x03A0);
+    assert_eq!(opcode::builtin::CONV_I64_TO_STR, 0x03AE);
+    assert_eq!(opcode::builtin::CONV_U64_TO_STR, 0x03AF);
+    assert_eq!(opcode::builtin::CONV_F64_TO_STR, 0x03B0);
+    assert_eq!(opcode::builtin::CONV_TIME_TO_STR, 0x03B1);
+    assert_eq!(opcode::builtin::CONV_UTIME_TO_STR, 0x03B2);
+    assert_eq!(opcode::builtin::CONV_LTIME_TO_STR, 0x03B3);
+    assert_eq!(opcode::builtin::CONV_ULTIME_TO_STR, 0x03B4);
+    assert_eq!(opcode::builtin::CONV_TOD_TO_STR, 0x03B5);
+    assert_eq!(opcode::builtin::CONV_DATE_TO_STR, 0x03B6);
+    assert_eq!(opcode::builtin::CONV_DT_TO_STR, 0x03B7);
+}
+
+#[test]
 fn builtin_func_ids_when_string_to_u32_policy_block_then_pinned_values() {
     // The STRING_TO_<numeric> policy block (ADR-0049): each row is a
     // permanent compiler/VM commitment, laid out as
@@ -343,6 +376,9 @@ fn opcode_constants_when_method_call_then_pinned_byte() {
 #[test]
 fn opcode_constants_when_array_family_then_pinned_bytes() {
     assert_eq!(opcode::LOAD_ARRAY, 0xA8);
+    // REF_ELEM is LOAD_ARRAY at type tag 1: the element's reference rather
+    // than its value.
+    assert_eq!(opcode::REF_ELEM, 0xA9);
     assert_eq!(opcode::STORE_ARRAY, 0xAC);
     assert_eq!(opcode::LOAD_ARRAY_DEREF, 0xB0);
     assert_eq!(opcode::STORE_ARRAY_DEREF, 0xB4);
@@ -1022,6 +1058,7 @@ fn opcode_pins_when_compared_to_assigned_set_then_complete() {
         opcode::BUILTIN,
         opcode::CALL,
         opcode::LOAD_ARRAY,
+        opcode::REF_ELEM,
         opcode::STORE_ARRAY,
         opcode::LOAD_ARRAY_DEREF,
         opcode::STORE_ARRAY_DEREF,

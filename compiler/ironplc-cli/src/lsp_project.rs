@@ -16,73 +16,10 @@ use lsp_types::{
 use lsp_types::{SemanticToken, Uri};
 
 use crate::lsp_runner::{RunResult, VmRunner};
+use crate::lsp_uri::{to_path_buf, UriKey};
 use crate::semantic_tokens::to_semantic_tokens;
 use ironplc_project::Project;
-
-fn to_path_buf(uri: &Uri) -> Result<PathBuf, ()> {
-    Ok(PathBuf::from(uri.path().as_str()))
-}
-
-/// A hashable, equality-comparable key derived from an LSP `Uri`.
-///
-/// `lsp_types::Uri` wraps `fluent_uri::Uri`, which contains interior
-/// `Cell`s for caching parse results. Although the `Hash` and `Eq`
-/// impls today only read the immutable string content, using such a
-/// type as a `HashMap`/`HashSet` key is brittle: a future change in
-/// the upstream crate could silently break lookups. Convert to this
-/// newtype at the boundary so the collections store nothing more
-/// than the canonical URI string.
-#[derive(Clone, Debug, Hash, Eq, PartialEq)]
-pub(crate) struct UriKey(String);
-
-impl UriKey {
-    pub(crate) fn from_uri(uri: &Uri) -> Self {
-        Self(uri.as_str().to_string())
-    }
-
-    /// Build a `UriKey` from a compiler `FileId`.
-    ///
-    /// Returns `None` for `FileId::BuiltIn`, for `FileId::File` with an
-    /// empty path (which the analyzer uses as a placeholder for
-    /// whole-project diagnostics like "no source files"), for a node the
-    /// compiler synthesized, and when the
-    /// path cannot be turned into a valid URI. Paths from
-    /// `FileId::from_path` use OS-native separators; this normalises
-    /// them and validates the result through `Uri::from_str` before
-    /// returning the key.
-    pub(crate) fn from_file_id(file_id: &FileId) -> Option<Self> {
-        match file_id {
-            FileId::File(path) => {
-                let s = path.as_ref();
-                if s.is_empty() || file_id.is_synthesized() {
-                    return None;
-                }
-                let normalised = s.replace('\\', "/");
-                let uri_str = if normalised.starts_with('/') {
-                    format!("file://{normalised}")
-                } else {
-                    format!("file:///{normalised}")
-                };
-                let parsed = Uri::from_str(&uri_str).ok()?;
-                Some(Self::from_uri(&parsed))
-            }
-            FileId::BuiltIn => None,
-        }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn as_str(&self) -> &str {
-        &self.0
-    }
-
-    /// Reconstruct an LSP `Uri` from this key for outbound LSP
-    /// notifications. The key only ever holds a string that was
-    /// previously produced by a valid `Uri`, so parsing must
-    /// succeed.
-    pub(crate) fn to_uri(&self) -> Uri {
-        Uri::from_str(&self.0).expect("UriKey was constructed from a valid Uri")
-    }
-}
+use ironplc_sources::{FileType, Support};
 
 /// The LSP project provides a view onto a project that accepts
 /// and returns LSP types.
@@ -93,8 +30,8 @@ pub struct LspProject {
     /// Compiler options used for compilation (cached for runner).
     compiler_options: ironplc_parser::options::CompilerOptions,
     /// Key for the most recently changed text document. Used as a
-    /// fallback so that diagnostics whose `FileId` cannot be mapped
-    /// back to a URI (e.g. `BuiltIn`) still surface in the editor
+    /// fallback so that diagnostics that have no file (e.g. `BuiltIn`)
+    /// still surface in the editor
     /// instead of being silently dropped.
     last_changed_uri_key: Option<UriKey>,
 }
@@ -141,10 +78,22 @@ impl LspProject {
         self.wrapped.initialize_many(&refs);
     }
 
+    /// Records the editor's text for the document at `uri`.
+    ///
+    /// A file read only through a manifest, such as a TwinCAT file, is
+    /// ignored when the opened project does not list it: it is not read, and
+    /// nothing is reported for it (ADR-0071, `REQ-TPD-cli-001`).
     pub(crate) fn change_text_document(&mut self, uri: &Uri, content: String) {
         let path = to_path_buf(uri);
         if let Ok(path) = path {
             let file_id = FileId::from_path(&path);
+            if matches!(
+                FileType::from_path(&path).support(),
+                Support::ThroughManifest(_)
+            ) && self.wrapped.find(&file_id).is_none()
+            {
+                return;
+            }
             self.wrapped.change_text_document(&file_id, content);
             self.last_changed_uri_key = Some(UriKey::from_uri(uri));
         } else {
@@ -181,9 +130,9 @@ impl LspProject {
     ///
     /// Every diagnostic appears under each URI that its primary or
     /// secondary labels reference, so a cross-file diagnostic shows
-    /// up in both files. Diagnostics whose `FileId` cannot be mapped
-    /// to a URI (e.g. `BuiltIn`) are attributed to the most recently
-    /// edited URI so they do not silently disappear.
+    /// up in both files. Diagnostics that have no file (e.g. `BuiltIn`)
+    /// are attributed to the most recently edited URI so they do not
+    /// silently disappear.
     ///
     /// Callers are responsible for emitting `PublishDiagnostics`
     /// notifications for every URI in the returned map and for
@@ -209,8 +158,8 @@ impl LspProject {
                 }
             }
             if keys.is_empty() {
-                // No usable URI on the diagnostic itself — fall back to
-                // the last edited document so we never silently drop it.
+                // The diagnostic has no file — fall back to the last
+                // edited document so we never silently drop it.
                 if let Some(fallback) = self.last_changed_uri_key.clone() {
                     keys.push(fallback);
                 } else {
@@ -366,24 +315,14 @@ impl LspProject {
     pub(crate) fn run_step(&mut self, scans: u32) -> RunResult {
         match self.runner.as_mut() {
             Some(runner) => runner.step(scans),
-            None => RunResult {
-                ok: false,
-                variables: vec![],
-                total_scans: 0,
-                error: Some("No program loaded. Send ironplc/run first.".to_string()),
-            },
+            None => RunResult::failed(0, "No program loaded. Send ironplc/run first."),
         }
     }
 
     /// Stop the current execution session and release resources.
     pub(crate) fn run_stop(&mut self) -> RunResult {
         self.runner = None;
-        RunResult {
-            ok: true,
-            variables: vec![],
-            total_scans: 0,
-            error: None,
-        }
+        RunResult::succeeded(0)
     }
 }
 
@@ -438,8 +377,7 @@ fn map_diagnostic(
                 .secondary
                 .iter()
                 .filter_map(|label| {
-                    let uri_str = format!("file://{}", label.file_id);
-                    let uri = Uri::from_str(&uri_str).ok()?;
+                    let uri = UriKey::from_file_id(&label.file_id)?.to_uri();
                     let range = map_label(label, project);
                     Some(DiagnosticRelatedInformation {
                         location: Location { uri, range },
@@ -501,8 +439,9 @@ mod test {
     use lsp_types::Uri;
 
     use ironplc_project::FileBackedProject;
+    use spec_test_macro::spec_test;
 
-    use super::LspProject;
+    use super::{LspProject, UriKey};
     use crate::semantic_tokens::TOKEN_TYPE_LEGEND;
     use crate::test_helpers::resolve_lsp_tokens;
 
@@ -522,18 +461,10 @@ mod test {
     // -----------------------------------------------------------------
 
     fn workspace_folder(dir: &std::path::Path) -> lsp_types::WorkspaceFolder {
-        // Windows paths are backslash-separated and start with a drive
-        // letter (`C:\...`), neither of which is valid straight in a
-        // `file://` URI -- normalise separators and add the extra `/`
-        // before the drive letter, matching `UriKey::from_file_id`.
-        let normalised = dir.display().to_string().replace('\\', "/");
-        let uri_str = if normalised.starts_with('/') {
-            format!("file://{normalised}")
-        } else {
-            format!("file:///{normalised}")
-        };
         lsp_types::WorkspaceFolder {
-            uri: Uri::from_str(&uri_str).unwrap(),
+            uri: UriKey::from_file_id(&FileId::from_path(dir))
+                .unwrap()
+                .to_uri(),
             name: dir.display().to_string(),
         }
     }
@@ -585,6 +516,88 @@ mod test {
             all_diagnostics.is_empty(),
             "unexpected diagnostics: {all_diagnostics:?}"
         );
+    }
+
+    // -----------------------------------------------------------------
+    // TwinCAT files are read only through their project.
+    // -----------------------------------------------------------------
+
+    #[test]
+    fn to_path_buf_when_workspace_folder_of_temp_dir_then_names_that_dir() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let path = crate::lsp_uri::to_path_buf(&workspace_folder(dir.path()).uri).unwrap();
+        assert_eq!(path, dir.path());
+    }
+
+    /// The `file://` URI of `path`.
+    fn file_uri(path: &std::path::Path) -> Uri {
+        workspace_folder(path).uri
+    }
+
+    /// A TwinCAT `.TcPOU` holding a program whose body is `body`.
+    fn tcpou(name: &str, body: &str) -> String {
+        format!(
+            r#"<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1">
+  <POU Name="{name}" Id="{{00000000-0000-0000-0000-000000000000}}" SpecialFunc="None">
+    <Declaration><![CDATA[PROGRAM {name}
+VAR
+    x : INT;
+END_VAR]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[{body}]]></ST>
+    </Implementation>
+  </POU>
+</TcPlcObject>"#
+        )
+    }
+
+    /// REQ-TPD-cli-001: The language server does not read a TwinCAT file the
+    /// opened project does not list, and reports nothing for it.
+    #[spec_test(REQ_TPD_cli_001)]
+    fn cli_spec_req_tpd_001_language_server_ignores_twincat_file_outside_project() {
+        use std::fs;
+
+        let dir = tempfile::TempDir::new().unwrap();
+        fs::write(
+            dir.path().join("Plc.plcproj"),
+            r#"<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Compile Include="MAIN.TcPOU" />
+  </ItemGroup>
+</Project>"#,
+        )
+        .unwrap();
+        fs::write(dir.path().join("MAIN.TcPOU"), tcpou("MAIN", "x := x + 1;")).unwrap();
+        let stale = dir.path().join("Stale.TcPOU");
+        fs::write(&stale, tcpou("Stale", "x := ;")).unwrap();
+
+        let mut proj = new_empty_project();
+        proj.initialize_many(&[workspace_folder(dir.path())]);
+
+        // Opening a file the project does not list, even a broken one,
+        // reports nothing.
+        proj.change_text_document(&file_uri(&stale), tcpou("Stale", "x := ;"));
+        let diagnostics = proj.semantic_all();
+        assert!(diagnostics.is_empty(), "unexpected: {diagnostics:?}");
+
+        // A file the project lists is still read when it changes.
+        let main = dir.path().join("MAIN.TcPOU");
+        proj.change_text_document(&file_uri(&main), tcpou("MAIN", "x := ;"));
+        let diagnostics = proj.semantic_all();
+        assert_eq!(diagnostics.len(), 1, "unexpected: {diagnostics:?}");
+        assert!(diagnostics.contains_key(&UriKey::from_uri(&file_uri(&main))));
+    }
+
+    #[test]
+    fn change_text_document_when_no_project_and_twincat_file_then_not_read() {
+        let mut proj = new_empty_project();
+        let uri = Uri::from_str("file:///localhost/MAIN.TcPOU").unwrap();
+
+        proj.change_text_document(&uri, tcpou("MAIN", "x := ;"));
+
+        assert!(proj.semantic_all().is_empty());
+        assert!(proj.tokenize(&uri).is_err());
     }
 
     #[test]
@@ -879,6 +892,31 @@ INVALID_SYNTAX"
         assert_eq!(related[0].message, "secondary label");
     }
 
+    /// The location carries the URI the client uses for the file, and a label
+    /// with no file, which the client could not open, is left out.
+    #[test]
+    fn map_diagnostic_when_secondary_label_in_encoded_folder_then_location_has_client_uri() {
+        use ironplc_dsl::diagnostic::Label;
+
+        let label =
+            |file_id: &FileId| Label::span(SourceSpan::default().with_file_id(file_id), "label");
+        let diag = Diagnostic::problem(
+            ironplc_problems::Problem::VariableUndefined,
+            label(&FileId::from_string(r"C:\my plc\a.st")),
+        )
+        .with_secondary(label(&FileId::from_string(r"C:\my plc\b.st")))
+        .with_secondary(label(&FileId::builtin()));
+
+        let lsp_diag = super::map_diagnostic(diag, new_empty_project().wrapped.as_ref());
+
+        let related = lsp_diag.related_information.unwrap();
+        assert_eq!(related.len(), 1);
+        assert_eq!(
+            related[0].location.uri.as_str(),
+            "file:///c%3A/my%20plc/b.st"
+        );
+    }
+
     #[test]
     fn map_diagnostic_when_no_secondary_labels_then_related_information_is_none() {
         use ironplc_dsl::core::FileId;
@@ -1008,6 +1046,20 @@ INVALID_SYNTAX"
         assert!(href.contains("&channel=extension"));
         assert!(href.contains("&file=compiler/analyzer/src/rule_example.rs"));
         assert!(href.contains("&line=42"));
+    }
+
+    // `lsp_types::Uri` rejects a backslash, so a compiler built on Windows
+    // used to publish its P9xxx diagnostics with no documentation link.
+    #[test]
+    fn map_diagnostic_when_windows_source_path_then_has_url() {
+        let proj = new_empty_project();
+        let diag = ironplc_dsl::diagnostic::Diagnostic::internal_error()
+            .with_source(r"analyzer\src\rule_example.rs", 42);
+
+        let lsp_diag = super::map_diagnostic(diag, proj.wrapped.as_ref());
+
+        let href = lsp_diag.code_description.unwrap().href.to_string();
+        assert!(href.ends_with("&file=analyzer/src/rule_example.rs&line=42"));
     }
 
     #[test]
@@ -1278,8 +1330,6 @@ INVALID_SYNTAX"
 
     #[test]
     fn semantic_all_when_two_files_each_have_errors_then_returns_diagnostics_for_each_uri() {
-        use super::UriKey;
-
         let mut proj = new_empty_project();
         let url_a = Uri::from_str(FAKE_PATH).unwrap();
         let url_b = Uri::from_str(FAKE_PATH_2).unwrap();
@@ -1365,8 +1415,6 @@ INVALID_SYNTAX"
     /// reason.
     #[test]
     fn semantic_all_when_diagnostic_has_no_openable_file_then_falls_back_to_last_changed() {
-        use super::UriKey;
-
         let mut proj = LspProject::new(Box::new(BuiltInDiagnosticProject));
         let url = Uri::from_str(FAKE_PATH).unwrap();
         proj.change_text_document(&url, "PROGRAM Main\nEND_PROGRAM".to_owned());
@@ -1414,38 +1462,5 @@ INVALID_SYNTAX"
         assert!(!only_b.is_empty());
     }
 
-    #[test]
-    fn uri_key_from_file_id_when_round_trip_from_uri_path_then_matches_original() {
-        use super::UriKey;
-        use ironplc_dsl::core::FileId;
-
-        let original = Uri::from_str(FAKE_PATH).unwrap();
-        let path = std::path::PathBuf::from(original.path().as_str());
-        let file_id = FileId::from_path(&path);
-
-        let reconstructed = UriKey::from_file_id(&file_id).unwrap();
-        assert_eq!(
-            reconstructed.as_str(),
-            original.as_str(),
-            "expected URI key round-trip via FileId to match the original URI string"
-        );
-    }
-
-    #[test]
-    fn uri_key_from_file_id_when_builtin_then_returns_none() {
-        use super::UriKey;
-        use ironplc_dsl::core::FileId;
-
-        assert!(UriKey::from_file_id(&FileId::builtin()).is_none());
-    }
-
-    #[test]
-    fn uri_key_when_to_uri_then_round_trips_back_to_original() {
-        use super::UriKey;
-
-        let original = Uri::from_str(FAKE_PATH).unwrap();
-        let key = UriKey::from_uri(&original);
-        let back = key.to_uri();
-        assert_eq!(back.as_str(), original.as_str());
-    }
+    mod task_file_tests;
 }

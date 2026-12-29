@@ -1,4 +1,7 @@
 #![allow(clippy::result_large_err)]
+// A match over a lowered enum names every variant, so a variant added later
+// fails to compile wherever it is not handled (REQ-LOW-lowering-082).
+#![deny(clippy::wildcard_enum_match_arm)]
 //! Code generation for IronPLC.
 //!
 //! This crate compiles a lowered program (`ironplc_ir::lowered::Program`)
@@ -22,12 +25,15 @@
 //! ```
 
 mod access;
+mod body;
+mod body_order;
 mod call_graph;
 mod compile;
 mod compile_arith;
 mod compile_array;
 mod compile_array_struct;
 mod compile_call;
+mod compile_element_region;
 mod compile_enum;
 mod compile_expr;
 mod compile_fb_call;
@@ -44,12 +50,17 @@ mod compile_struct;
 mod compile_struct_init;
 mod compile_subscript;
 mod compile_user_call;
+mod debug_names;
 mod emit;
 mod execution;
+mod function_directory;
 mod held_instances;
+mod instance_arrays;
 mod layout;
-mod lowered;
+mod method_calls;
 mod optimize;
+#[cfg(test)]
+mod read_only_vars_tests;
 mod source_lookup;
 mod stack_balance;
 #[cfg(test)]
@@ -74,6 +85,14 @@ mod spec_conformance_behavior_policies;
 #[cfg(test)]
 mod spec_conformance_container_format;
 #[cfg(test)]
+mod spec_conformance_enum_values;
+#[cfg(test)]
+mod spec_conformance_global_references;
+#[cfg(test)]
 mod spec_conformance_inline_enumeration;
 #[cfg(test)]
 mod spec_conformance_keyword_function_forms;
+#[cfg(test)]
+mod spec_conformance_ref_bind_call;
+#[cfg(test)]
+mod spec_conformance_reference_return_type;

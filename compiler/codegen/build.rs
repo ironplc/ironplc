@@ -33,5 +33,18 @@ fn main() {
         "initial-values.md",
         // Call binding (`REQ-CB-codegen-*`): lowering what a call reaches.
         "call-binding.md",
+        // Value-level variable access (`REQ-VA-codegen-*`): which variables
+        // the compiler records as read-only.
+        "vm-variable-access.md",
+        // The BIT data type (`REQ-BIT-codegen-*`): stored as a BOOL.
+        "bit-data-type.md",
+        // Expression types (`REQ-ETR-codegen-*`): an integer literal stored in
+        // a BOOL.
+        "expression-type-resolution.md",
+        // Bit shift operands (`REQ-BS-codegen-*`): the values a shift of an
+        // integer gives.
+        "bit-shift-operands.md",
+        // Base sets and library definitions (`REQ-BSD-codegen-*`).
+        "base-sets-and-library-definitions.md",
     ]);
 }

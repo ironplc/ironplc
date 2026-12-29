@@ -1,0 +1,54 @@
+=====
+P4126
+=====
+
+.. problem-summary:: P4126
+
+This error occurs when a function, function block, method or program declares
+a ``VAR_INPUT CONSTANT`` block without the ``--allow-input-constant`` compiler
+flag.
+
+IEC 61131-3 lets a ``VAR_INPUT`` block be qualified ``RETAIN`` or
+``NON_RETAIN``, but not ``CONSTANT``. Some toolchains add
+``VAR_INPUT CONSTANT``, an input that takes its value from the caller and that
+the POU may only read.
+
+Example
+-------
+
+The following code will generate error P4126:
+
+.. code-block::
+
+   FUNCTION_BLOCK Control
+   VAR_INPUT CONSTANT
+       gain : REAL := 2.0;
+   END_VAR
+   VAR_INPUT
+       x : REAL;
+   END_VAR
+   VAR_OUTPUT
+       y : REAL;
+   END_VAR
+       y := x * gain;
+   END_FUNCTION_BLOCK
+
+To fix this error, declare the input in a ``VAR_INPUT`` block:
+
+.. code-block::
+
+   FUNCTION_BLOCK Control
+   VAR_INPUT
+       gain : REAL := 2.0;
+       x : REAL;
+   END_VAR
+   VAR_OUTPUT
+       y : REAL;
+   END_VAR
+       y := x * gain;
+   END_FUNCTION_BLOCK
+
+Or enable the extension:
+
+.. |flag| replace:: ``--allow-input-constant``
+.. include:: /includes/enabled-by-flag.rst

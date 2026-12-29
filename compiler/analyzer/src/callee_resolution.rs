@@ -18,16 +18,18 @@
 use std::collections::{HashMap, HashSet};
 
 use ironplc_dsl::common::{
-    FunctionBlockDeclaration, HasVariables, Library, LibraryElementKind, MethodDeclaration,
-    TypeName, VariableType,
+    DeclarationQualifier, FunctionBlockDeclaration, HasVariables, Library, LibraryElementKind,
+    MethodDeclaration, TypeName, VariableType,
 };
 use ironplc_dsl::core::Id;
-use ironplc_dsl::textual::MethodReceiver;
+use ironplc_dsl::textual::{InstancePath, PathHead};
+use ironplc_dsl::type_id::TypeId;
 
 use crate::function_environment::FunctionSignature;
 use crate::semantic_type::FunctionBlockVarType;
 use crate::symbol_environment::{Resolution, ScopeKind, SymbolEnvironment};
 use crate::type_environment::{BlockField, TypeEnvironment};
+use crate::variable_type;
 
 /// The function blocks a library declares, by name, and the blocks they
 /// `EXTENDS` as the type environment records them.
@@ -77,6 +79,30 @@ impl<'a> FunctionBlocks<'a> {
             current = self.base_of(fb);
             Some(fb)
         })
+    }
+
+    /// A block that extends `fb_name`, directly or through others, and
+    /// declares a method named `method_name`, which overrides the one a call
+    /// on an instance of `fb_name` resolves to: the first by name, or `None`
+    /// when no block does.
+    pub(crate) fn overriding_block(
+        &self,
+        fb_name: &TypeName,
+        method_name: &Id,
+    ) -> Option<&'a FunctionBlockDeclaration> {
+        let mut overriding: Vec<&'a FunctionBlockDeclaration> = self
+            .by_name
+            .values()
+            .copied()
+            .filter(|fb| fb.name != *fb_name)
+            .filter(|fb| fb.methods.iter().any(|m| &m.name == method_name))
+            .filter(|fb| {
+                self.chain(&fb.name)
+                    .any(|ancestor| ancestor.name == *fb_name)
+            })
+            .collect();
+        overriding.sort_by_key(|fb| fb.name.to_string());
+        overriding.first().copied()
     }
 
     /// The declaration of the block `fb` `EXTENDS`, as the type environment
@@ -136,30 +162,40 @@ pub(crate) fn instance_type(
     let Resolution::Variable { info, .. } = symbols.resolve_variable(instance, scope) else {
         return None;
     };
-    let type_id = info.type_id?;
-    if !types.get_by_id(type_id)?.representation.is_function_block() {
-        return None;
-    }
-    types.name_of(type_id).cloned()
+    function_block_name(info.type_id?, types)
 }
 
 /// The block a method call on `receiver` starts its search from, as a body in
 /// `scope` names it: the declared block of an instance, the enclosing block
-/// for `THIS^`, and the block that one `EXTENDS` for `SUPER^`.
+/// for `THIS^`, the block that one `EXTENDS` for `SUPER^`, and the declared
+/// type of the variable a receiver that follows steps is (`axis.drive`,
+/// `p^`, `ps[i]^`).
 ///
 /// `None` when the instance is not a function block instance the scope can
 /// use, for `THIS^` outside a function block, and for `SUPER^` in a block
 /// that extends nothing.
-pub(crate) fn receiver_block(
-    receiver: &MethodReceiver,
+pub fn receiver_block(
+    receiver: &InstancePath,
     scope: &ScopeKind,
     symbols: &SymbolEnvironment,
     types: &TypeEnvironment,
 ) -> Option<TypeName> {
-    match receiver {
-        MethodReceiver::Instance(instance) => instance_type(instance, scope, symbols, types),
-        MethodReceiver::SelfRef(self_ref) => symbols.self_type(scope, self_ref.kind),
+    match (&receiver.head, receiver.steps.as_slice()) {
+        (PathHead::Named(instance), []) => instance_type(instance, scope, symbols, types),
+        (PathHead::SelfRef(self_ref), []) => symbols.self_type(scope, self_ref.kind),
+        (PathHead::InList(_), _) | (_, [_, ..]) => {
+            let type_id = variable_type::type_id(&receiver.to_variable(), symbols, types, scope)?;
+            function_block_name(type_id, types)
+        }
     }
+}
+
+/// The name of the function block type `type_id`; `None` for any other type.
+pub(crate) fn function_block_name(type_id: TypeId, types: &TypeEnvironment) -> Option<TypeName> {
+    if !types.get_by_id(type_id)?.representation.is_function_block() {
+        return None;
+    }
+    types.name_of(type_id).cloned()
 }
 
 /// Which block declares each method that can be called on each function
@@ -267,6 +303,9 @@ pub(crate) struct CallParameter {
     /// The name, as the callee declares it.
     pub(crate) name: Id,
     pub(crate) section: ParameterSection,
+    /// Whether the parameter is a `VAR_IN_OUT CONSTANT`, which the callee
+    /// only reads, so the call does not write its argument.
+    pub(crate) read_only: bool,
 }
 
 /// The parameters of a function, function block or method, in declaration
@@ -281,6 +320,14 @@ pub(crate) struct CallParameters {
     /// Whether a positional argument binds to a `VAR_IN_OUT` as well as to a
     /// `VAR_INPUT`: true for a function, false for a function block or method.
     positional_in_outs: bool,
+    /// See [`Self::writes_omitted_inputs`].
+    writes_omitted_inputs: bool,
+    /// The index in `parameters` of each parameter a positional argument
+    /// binds to, in the order positional arguments bind to them: for an
+    /// entry whose vendor lists its inputs in another order than its
+    /// operation's, the vendor's ([`FunctionSignature::positional_order`]).
+    /// `None` for declaration order.
+    positional_order: Option<Vec<usize>>,
 }
 
 impl CallParameters {
@@ -299,12 +346,15 @@ impl CallParameters {
                 Some(CallParameter {
                     name: decl.identifier.symbolic_id()?.clone(),
                     section,
+                    read_only: decl.is_in_out_constant(),
                 })
             })
             .collect();
         CallParameters {
             parameters,
             positional_in_outs: false,
+            writes_omitted_inputs: false,
+            positional_order: None,
         }
     }
 
@@ -332,12 +382,16 @@ impl CallParameters {
                 Some(CallParameter {
                     name: field.name.clone(),
                     section,
+                    read_only: section == ParameterSection::InOut
+                        && field.qualifier == DeclarationQualifier::Constant,
                 })
             })
             .collect();
         CallParameters {
             parameters,
             positional_in_outs: false,
+            writes_omitted_inputs: false,
+            positional_order: None,
         }
     }
 
@@ -362,6 +416,7 @@ impl CallParameters {
                 } else {
                     ParameterSection::Input
                 },
+                read_only: parameter.is_read_only,
                 name: parameter.name,
             });
         let outputs = signature
@@ -371,10 +426,13 @@ impl CallParameters {
             .map(|parameter| CallParameter {
                 name: parameter.name.clone(),
                 section: ParameterSection::Output,
+                read_only: false,
             });
         CallParameters {
             parameters: inputs.chain(outputs).collect(),
             positional_in_outs: true,
+            writes_omitted_inputs: signature.is_stdlib(),
+            positional_order: signature.positional_order.clone(),
         }
     }
 
@@ -387,11 +445,39 @@ impl CallParameters {
     /// the `VAR_INPUT` parameters of a function block or method, and the
     /// `VAR_INPUT` and `VAR_IN_OUT` parameters of a function.
     pub(crate) fn positional(&self) -> impl Iterator<Item = &CallParameter> {
+        self.positional_indices()
+            .into_iter()
+            .map(|index| &self.parameters[index])
+    }
+
+    /// The index in [`Self::iter`] of each parameter a positional argument
+    /// binds to, in the order positional arguments bind to them: declaration
+    /// order, or for an entry whose inputs give operand numbers, the
+    /// vendor's order (REQ-BSD-analyzer-010).
+    pub(crate) fn positional_indices(&self) -> Vec<usize> {
+        if let Some(order) = &self.positional_order {
+            return order.clone();
+        }
         let in_outs = self.positional_in_outs;
-        self.parameters.iter().filter(move |parameter| {
-            parameter.section == ParameterSection::Input
-                || (in_outs && parameter.section == ParameterSection::InOut)
-        })
+        self.parameters
+            .iter()
+            .enumerate()
+            .filter(|(_, parameter)| {
+                parameter.section == ParameterSection::Input
+                    || (in_outs && parameter.section == ParameterSection::InOut)
+            })
+            .map(|(index, _)| index)
+            .collect()
+    }
+
+    /// Whether the normal form of a call lists each `VAR_INPUT` the call
+    /// omits, as an [`ExprKind::OmittedInput`], rather than leaving it out:
+    /// true for a standard function, whose every later stage reads the inputs
+    /// by position.
+    ///
+    /// [`ExprKind::OmittedInput`]: ironplc_dsl::textual::ExprKind::OmittedInput
+    pub(crate) fn writes_omitted_inputs(&self) -> bool {
+        self.writes_omitted_inputs
     }
 
     /// The parameter a named input `name := ...` binds to: a `VAR_INPUT` or
@@ -797,13 +883,13 @@ END_VAR
 END_PROGRAM";
 
     /// The block a call on `receiver` starts from, in a body at `path`.
-    fn receiver_block_in(path: &[&str], receiver: MethodReceiver) -> Option<TypeName> {
+    fn receiver_block_in(path: &[&str], receiver: InstancePath) -> Option<TypeName> {
         let (_, context) = parse_and_resolve_types_with_options(RECEIVERS, &oop_options());
         receiver_block(&receiver, &scope(path), context.symbols(), context.types())
     }
 
-    fn self_ref(kind: SelfRefKind) -> MethodReceiver {
-        MethodReceiver::SelfRef(SelfRefVariable {
+    fn self_ref(kind: SelfRefKind) -> InstancePath {
+        InstancePath::self_ref(SelfRefVariable {
             kind,
             position: ironplc_dsl::core::SourceSpan::default(),
         })
@@ -813,7 +899,7 @@ END_PROGRAM";
     fn receiver_block_when_instance_then_its_declared_block() {
         assert_eq!(
             Some(TypeName::from("FB_Derived")),
-            receiver_block_in(&["main"], MethodReceiver::Instance(Id::from("d")))
+            receiver_block_in(&["main"], InstancePath::named(Id::from("d")))
         );
     }
 

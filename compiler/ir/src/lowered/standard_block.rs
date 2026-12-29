@@ -7,6 +7,8 @@
 //! identity, not by its spelling: a user-defined block named like one is a
 //! user-defined block.
 
+use super::policy::{FirstCall, TimerCount};
+
 /// The integer type a standard counter counts in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum CounterWidth {
@@ -20,6 +22,10 @@ pub enum CounterWidth {
     Udint,
     /// `CTU_ULINT`, `CTD_ULINT`, `CTUD_ULINT`
     Ulint,
+    /// Counts in `WORD`. IEC 61131-3 names no counter of this width; a
+    /// vendor library declares one, as Beckhoff's `Tc2_Standard` declares its
+    /// `CTU`, `CTD` and `CTUD`.
+    Word,
 }
 
 /// A standard function block of IEC 61131-3.
@@ -31,14 +37,16 @@ pub enum StandardFunctionBlock {
     Rs,
     /// Rising edge detection.
     RTrig,
-    /// Falling edge detection.
-    FTrig,
-    /// On-delay timer.
-    Ton,
+    /// Falling edge detection, whose first execution is an edge or not as
+    /// the behaviour policy lowering selects says.
+    FTrig(FirstCall),
+    /// On-delay timer, whose `PT` and `ET` are counted as the behaviour
+    /// policy lowering selects says.
+    Ton(TimerCount),
     /// Off-delay timer.
-    Tof,
+    Tof(TimerCount),
     /// Pulse timer.
-    Tp,
+    Tp(TimerCount),
     /// Up counter.
     Ctu(CounterWidth),
     /// Down counter.

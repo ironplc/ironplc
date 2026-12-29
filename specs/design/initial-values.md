@@ -60,6 +60,9 @@ An initializer may state less than the whole value:
   name at their defaults;
 - an array initializer is expanded: a repetition `2(5)` is two elements, and
   `n()` is `n` elements at the element default;
+- an element of an array of arrays that the initializer gives an array
+  initializer (`[[1, 2], [3]]`) starts at the value a variable of the
+  element's type with that initializer starts at;
 - an array initializer with fewer values than elements leaves the rest at
   the element default; one with more cannot be completed, and is left as
   written.
@@ -102,9 +105,11 @@ An element or field holds a value of the same form: a literal, a member, an
 `Expression` (`NULL`, or a member expression, which is evaluated when the
 variable is initialized; `--allow-struct-initializer-expressions`), a list of
 elements, or a list of fields. `ArrayInitialElementKind::Structure` holds an
-element that is a structure. A literal that initializes a type of another
-form is rewritten as one of that type (`r : REAL := 2` holds `2.0`), at the
-span it was written at.
+element that is a structure. An element the program gave as an array
+initializer (`ArrayInitialElementKind::Array`) is listed flat with the
+others, so no completed initializer holds one. A literal that initializes a
+type of another form is rewritten as one of that type (`r : REAL := 2` holds
+`2.0`), at the span it was written at.
 
 Every part the program did not write at the declaration -- the type's
 default, a field a partial initializer leaves out, the elements an array
@@ -195,7 +200,11 @@ and written back as the initializer; it is not kept anywhere else.
 
 **REQ-IV-analyzer-033** An array initializer with more values than the array has elements is left as written.
 
-**REQ-IV-analyzer-034** An array's value lists every element flat, in storage order, whatever the array's shape: an array of arrays lists the elements of its innermost arrays, as an initializer does.
+**REQ-IV-analyzer-034** An array's value lists every element flat, in storage order, whatever the array's shape: an array of arrays lists the elements of its innermost arrays, as an initializer may.
+
+**REQ-IV-analyzer-035** An element of an array of structures that the initializer gives a structure initializer (`(y := 4)`) starts with those fields applied over the structure's default, and a repetition of one (`2((x := 20))`) gives each element it covers the same fields.
+
+**REQ-IV-analyzer-036** An element of an array of arrays that the initializer gives an array initializer (`[[1, 2], [3]]`) starts at the value a variable of the element's type with that initializer starts at, a repetition of one (`2([4, 5])`) gives each element it covers the same values, and an empty repetition `n()` in such an initializer gives `n` elements at their default.
 
 ### Function block instances and references
 
@@ -203,7 +212,24 @@ and written back as the initializer; it is not kept anywhere else.
 
 **REQ-IV-analyzer-041** An instance of a user-defined function block starts with its member initializer applied over the values the block declares for its variables.
 
+**REQ-IV-analyzer-043** An instance of a user-defined function block that `EXTENDS` another also starts with a value for each variable it inherits, the value the block that declares it declares, listed before its own from the root of its chain down, and its member initializer may name an inherited variable.
+
 **REQ-IV-analyzer-042** A reference starts at `NULL` unless its initializer names a variable (`REF(x)`), which it then refers to.
+
+### Omitted inputs of standard functions
+
+An input a call of a standard function omits takes the default of the type
+it has in the call, the value a variable of that type starts with when its
+declaration states none (see [Call Binding](call-binding.md)). The pass
+writes that value in its place, so lowering reads it as it reads any
+constant. No expression writes the value of an array, a structure or a
+function block instance, so for an input of one of those types the pass
+keeps the omitted input and records in it the input as a declaration of its
+type, whose initializer it completes with the value, as it does a function's
+result: lowering reads the value from that declaration, as it reads any
+declaration's.
+
+**REQ-IV-analyzer-045** An input a call of a standard function omits is replaced by the default of the type the analyzer gave it: `MN` of `LIMIT(IN := i, MX := 5)` on an `INT` by `0`, `IN2` of `ADD(IN1 := t)` on a `TIME` by a zero duration, and `IN2` of `CONCAT(IN1 := s)` by `''`; one of a type with a declared default by that default; and one of a structure or an array type holds a declaration of its type completed with that default: `IN0` of `SEL(G := TRUE, IN1 := p)` on a `Point` with field defaults `x := 1` and `y := 2` holds `IN0 : Point := (x := 1, y := 2)`.
 
 ### Re-initialization
 
@@ -249,6 +275,8 @@ is, since it overwrites what the last call left.
 
 **REQ-IV-codegen-025** A function returning a subrange that assigns no result returns its lower bound.
 
+**REQ-IV-codegen-026** A function block's `VAR_TEMP` is reset to its initial value on every call of every instance, whatever the last call of that or another instance left in it.
+
 **REQ-IV-codegen-030** An array of strings initialized with an empty repetition holds empty strings in the elements it covers.
 
 **REQ-IV-codegen-031** An array initializer with fewer values than elements leaves the rest at the element type's default.
@@ -257,9 +285,23 @@ is, since it overwrites what the last call left.
 
 **REQ-IV-codegen-033** A program whose array initializer has more values than elements does not reach code generation: analysis reports P4077.
 
+**REQ-IV-codegen-034** An element of an array of structures that the initializer gives a structure initializer starts at the fields it names, and at the structure's defaults for the rest.
+
+**REQ-IV-codegen-035** A program whose structure or function block instance initializer names a field its type does not have does not reach code generation: analysis reports P4109.
+
+**REQ-IV-codegen-036** A program whose array initializer gives an element a value of the wrong form -- a constant for a structure element, a structure initializer for any other -- does not reach code generation, whether the initializer is a variable's, a type's default or a structure field's: analysis reports P4022.
+
+**REQ-IV-codegen-037** An element of an array of arrays that the initializer gives an array initializer starts at the values it lists, and at the default of the inner array's element type for the rest; an element the initializer does not reach starts at the inner array type's default.
+
+**REQ-IV-codegen-038** A program whose array initializer gives an array initializer to an element that is not an array, or gives the elements of an array of arrays both array initializers and values of their innermost elements, does not reach code generation: analysis reports P4022.
+
 **REQ-IV-codegen-040** A function block instance starts with the values its block declares for its variables, with the instance's member initializer applied over them.
 
 **REQ-IV-codegen-041** A function block member initialized by an expression (an extension) is evaluated when the instance is initialized.
+
+**REQ-IV-codegen-042** A structure or array field of a function block instance -- its `VAR`, `VAR CONSTANT`, `VAR_INPUT` or `VAR_OUTPUT` -- starts with the value its block declares, with the instance's member initializer applied over it, in a run of its own for each instance.
+
+**REQ-IV-codegen-043** A function block instance that a field of another instance holds starts with the values its block declares, to any depth, each instance with its own.
 
 ## 4. What changes for an existing program
 
@@ -290,6 +332,8 @@ lower bound.
 - An expression initializer for a structure field, which codegen refuses as
   not implemented, and a non-empty initial value for a `STRING` nested inside
   an array element, whose header codegen does not write.
-- Function block fields of a string, array or structure type, which have no
-  storage of their own in an instance; a non-empty starting value for one is
-  refused as not implemented.
+- Function block fields of a structure or array type that holds a string,
+  which have no storage of their own in an instance; a non-empty starting
+  value for one is refused as not implemented. A string field has storage of
+  its own, and its starting value is stored as any other field's
+  (REQ-LOW-codegen-235 in [Lowered Program](lowered-program.md)).

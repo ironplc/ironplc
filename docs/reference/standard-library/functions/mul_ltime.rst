@@ -76,10 +76,12 @@ Example
 -------
 
 .. playground-with-program::
-   :dialect: iec61131-3-ed3
+   :profile: iec61131-3-ed3
    :vars: result : LTIME;
 
    result := MUL_LTIME(LTIME#30d, 3);   (* result = LTIME#90d *)
+
+.. include:: /includes/base-set-note.rst
 
 See Also
 --------

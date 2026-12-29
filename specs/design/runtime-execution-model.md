@@ -335,7 +335,9 @@ A pool slot is identified by a `buf_idx` pushed onto the operand stack. The inst
 
 **Acquire.** The allocator is a bump pointer over the pool: each producing instruction takes the next slot and pushes its `buf_idx`.
 
-**Consume and release.** `STR_STORE_VAR`, `STR_STORE_ARRAY_ELEM` and `STR_STORE_ARRAY_DEREF` pop a `buf_idx`, copy the slot's contents into a data-region slot (cut to the destination's `max_length`, per ADR-0035's assignment semantics), and release the buffer. Because the operand stack is LIFO, the buffer being consumed is the one most recently acquired, and the release is a bump-pointer decrement; a `buf_idx` that is not the top allocation is left alone. This is the release that bounds a loop: a string operation in a loop body acquires and releases one buffer per iteration. See [ADR-0052](../adrs/0052-temp-string-buffers-released-on-consume.md).
+**Consume and release.** `STR_STORE_VAR`, `STR_STORE_ARRAY_ELEM` and `STR_STORE_ARRAY_DEREF` pop a `buf_idx`, copy the slot's contents into a data-region slot (cut to the destination's `max_length`, per ADR-0035's assignment semantics), and release the buffer. The destination's `max_length` is the one its own header holds: a store through a reference names the capacity the reference's type declares, which is more than the string has when a `POINTER TO STRING` is bound to a `STRING[10]`. Because the operand stack is LIFO, the buffer being consumed is the one most recently acquired, and the release is a bump-pointer decrement; a `buf_idx` that is not the top allocation is left alone. This is the release that bounds a loop: a string operation in a loop body acquires and releases one buffer per iteration. See [ADR-0052](../adrs/0052-temp-string-buffers-released-on-consume.md).
+
+**REQ-RT-vm-002** `STR_STORE_ARRAY_ELEM` and `STR_STORE_ARRAY_DEREF` copy no more code units than the `max_length` in the destination's header, when the instruction's descriptor declares more, and change nothing after the destination's data.
 
 **Frame return.** `CALL`, `FB_CALL` and `METHOD_CALL` record the allocator position in the frame's `temp_alloc_mark`, and every return path -- `RET`, `RET_VOID`, or the implicit return at the end of a body -- rewinds to it. This releases any buffer a body left live on some control-flow path, and the buffer a `STRING`-returning function leaves for its caller.
 
@@ -392,6 +394,7 @@ A trap is an unrecoverable error detected during the EXECUTE phase. The VM canno
 | **REQ-RT-vm-001** | CALL_DEPTH_EXCEEDED | CALL, FB_CALL | A CALL or FB_CALL that would push a call frame beyond the container's per-program `max_call_depth` traps with `CALL_DEPTH_EXCEEDED`. The limit is the container's declared depth, not a VM-wide constant. |
 | | TEMP_BUFFER_EXHAUSTED | LOAD_CONST_STR, STR_LOAD_VAR, STR_LOAD_ARRAY_ELEM, STR_LOAD_ARRAY_DEREF, the string function opcodes, the numeric-to-string BUILTINs; STR_STORE_VAR, STR_STORE_ARRAY_ELEM and STR_STORE_ARRAY_DEREF with an out-of-range `buf_idx` | Temporary string buffer pool has no free slot (V9009) |
 | | WATCHDOG_EXPIRED | (external) | EXECUTE phase exceeded `max_scan_time` |
+| | OUT_OF_FUEL | JMP, JMP_IF_NOT, CMP_BR_*, CALL, FB_CALL, METHOD_CALL | A taken jump or a call found none of the host's fuel left (V4010); see [VM Fuel](vm-instruction-budget.md) |
 | | INVALID_INSTRUCTION | any | Undefined opcode encountered at runtime (should never happen if verifier ran, but defense-in-depth) |
 
 ### Trap Sequence
@@ -534,6 +537,7 @@ The following parameters are set at VM startup, not encoded in bytecode. They al
 | `scan_mode` | enum | `periodic` | Scan cycle trigger: `periodic` or `free_running` |
 | `scan_interval` | u64 (microseconds) | 10000 (10ms) | Scan cycle interval (ignored if `scan_mode` is `free_running`) |
 | `max_scan_time` | u64 (microseconds) | 100000 (100ms) | EXECUTE phase watchdog timeout (0 = disabled) |
+| `fuel` | optional u64 (taken jumps and calls) | none (off) | Fuel the program may still spend, one unit per taken jump or call, across rounds; set and topped up by the host ([VM Fuel](vm-instruction-budget.md)) |
 | `fault_output_mode` | enum | `hold` | Output behavior on fault: `hold` or `zero` |
 | `clock_source` | enum | `system` | Time source: `system` or `simulated` |
 | `verification_mode` | enum | `on_device` | Bytecode verification: `on_device` (full verification) or `signature_only` (ADR-0006) |
@@ -561,7 +565,7 @@ When a diagnostic tool reads variable values, the VM provides a consistent snaps
 
 ### Read-Only
 
-The diagnostic interface is read-only. External tools cannot modify variables, process images, or VM state through this interface. Modification capabilities (forcing variables, overriding outputs) are out of scope for this spec and would require a separate debug/commissioning interface with appropriate authentication and safety controls.
+The diagnostic interface is read-only. External tools cannot modify variables, process images, or VM state through this interface. Modification capabilities (forcing variables, overriding outputs) are out of scope for this spec and would require a separate debug/commissioning interface with appropriate authentication and safety controls. The debugger, which runs the program itself rather than connecting to a controller, writes and forces variables as [Writing and Forcing Variables](variable-forcing.md) specifies.
 
 ## Out of Scope
 
@@ -573,7 +577,7 @@ The following are explicitly out of scope for this version of the runtime execut
 
 3. **RETAIN / PERSISTENT variables** — Saving variable values to non-volatile storage across power cycles. The initialization sequence always starts from zero/default values.
 
-4. **Debug interface** — Breakpoints, single-stepping, variable forcing, and other interactive debugging capabilities. The diagnostic interface is observation-only.
+4. **Debug interface** — Breakpoints, single-stepping, variable forcing, and other interactive debugging capabilities, specified in [Debugger Support](debugger-support.md) and [Writing and Forcing Variables](variable-forcing.md). The diagnostic interface is observation-only.
 
 5. **I/O driver model** — How the input process image is populated from physical hardware and how the output process image drives physical hardware. This spec assumes the I/O driver is a platform-specific component that the VM interacts with only during INPUT_FREEZE and OUTPUT_FLUSH.
 

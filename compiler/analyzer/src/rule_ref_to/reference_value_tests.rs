@@ -8,8 +8,9 @@ use ironplc_problems::Problem;
 use rstest::rstest;
 use spec_test_macro::spec_test;
 
-/// A program declaring an `INT`, a `DINT`, references to each and an
-/// instance of a block with a reference input, whose body is `body`.
+/// A program declaring an `INT`, a `DINT`, references to each and to a
+/// `UDINT`, and an instance of a block with a reference input, whose body
+/// is `body`.
 fn program(body: &str) -> String {
     format!(
         "FUNCTION_BLOCK Holder
@@ -22,6 +23,7 @@ VAR
   ri : REF_TO INT;
   ri2 : REF_TO INT;
   rd : REF_TO DINT;
+  ru : REF_TO UDINT;
   h : Holder;
 END_VAR
   ri := REF(i);
@@ -46,7 +48,7 @@ fn apply_when_reference_assigned_where_it_does_not_fit_then_p2032(#[case] body: 
 #[rstest]
 #[case::to_a_reference_to_its_type("ri2 := ri;")]
 #[case::through_a_dereference("i := ri^;")]
-#[case::to_a_field_not_looked_up("h.r := ri;")]
+#[case::to_a_reference_field("h.r := ri;")]
 fn apply_when_reference_assigned_where_it_fits_then_ok(#[case] body: &str) {
     let codes = rule_codes(super::apply, &program(body), &edition3_options());
     assert!(codes.is_empty(), "{codes:?}");
@@ -54,11 +56,24 @@ fn apply_when_reference_assigned_where_it_fits_then_ok(#[case] body: &str) {
 
 #[spec_test(REQ_IC_analyzer_087)]
 #[test]
-fn apply_when_reference_to_another_type_and_type_punning_allowed_then_ok() {
+fn apply_when_reference_to_type_held_the_same_way_and_type_punning_allowed_then_ok() {
     let options = CompilerOptions {
         allow_ref_type_punning: true,
         ..edition3_options()
     };
-    let codes = rule_codes(super::apply, &program("ri := rd;"), &options);
+    let codes = rule_codes(super::apply, &program("ru := rd;"), &options);
     assert!(codes.is_empty(), "{codes:?}");
+}
+
+#[spec_test(REQ_IC_analyzer_087)]
+#[test]
+fn apply_when_reference_to_type_held_differently_and_type_punning_allowed_then_p2032() {
+    let options = CompilerOptions {
+        allow_ref_type_punning: true,
+        ..edition3_options()
+    };
+    assert_eq!(
+        rule_codes(super::apply, &program("ri := rd;"), &options),
+        [Problem::ReferenceTypeMismatch.code()]
+    );
 }

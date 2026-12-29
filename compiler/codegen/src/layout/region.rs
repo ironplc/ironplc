@@ -3,17 +3,20 @@
 //!
 //! A variable that does not fit in its slot takes a run of the data region,
 //! in the order the layout visits the declarations: a string, a structure,
-//! an array, or the fields of a function block instance, then those of each
+//! an array, or the fields of a function block instance, then the run of
+//! each string, structure or array field it has, then the fields of each
 //! instance its fields hold, to any depth ([`crate::held_instances`]).
 
 use std::collections::HashMap;
 
-use ironplc_container::CharWidth;
+use ironplc_container::{CharWidth, SLOT_BYTES};
 use ironplc_ir::lowered::Program;
 use ironplc_ir::lowered::StandardFunctionBlock;
 use ironplc_ir::lowered::{Encoding, PouId, StringShape, TypeId, TypeKind, TypeTable};
 
-use super::lowered::copy_slots;
+use super::members::field_slots;
+use super::pous::copy_slots;
+use super::shape::ArrayShape;
 use crate::compile::{string_region_size, FbFieldIndex, StringVarInfo};
 use crate::compile_call::standard_fb_layout;
 use crate::held_instances::HeldInstance;
@@ -22,8 +25,13 @@ use crate::held_instances::HeldInstance;
 pub(super) struct Run {
     /// Where it starts.
     pub(super) start: u32,
-    /// The instances the fields of a function block instance hold, and
-    /// theirs, in the order they are reserved.
+    /// How many bytes it takes, with the runs of the strings, structures,
+    /// arrays and instances the fields of a function block instance hold,
+    /// which follow its own.
+    pub(super) bytes: u32,
+    /// The strings, structures, arrays and instances the fields of a
+    /// function block instance hold, and theirs, in the order they are
+    /// reserved.
     pub(super) held: Vec<HeldInstance>,
 }
 
@@ -77,10 +85,14 @@ impl<'a> Region<'a> {
                 self.structure(ty)?;
                 true
             }
-            TypeKind::Array { element, .. } => {
-                let elements = elements(types, ty)?;
-                let element_bytes = match types.kind(*element)? {
-                    TypeKind::Structure { .. } => slots(types, *element)?.checked_mul(8)?,
+            TypeKind::Array { .. } => 'array: {
+                let shape = ArrayShape::of(types, ty)?;
+                let elements = shape.elements()?;
+                if matches!(types.kind(shape.element)?, TypeKind::FunctionBlock { .. }) {
+                    break 'array self.instances(shape.element, elements, &mut held)?;
+                }
+                let element_bytes = match types.kind(shape.element)? {
+                    TypeKind::Structure { .. } => slots(types, shape.element)?.checked_mul(8)?,
                     TypeKind::String(shape) => {
                         let (max_length, char_width) = string_shape(*shape)?;
                         string_region_size(max_length, char_width)
@@ -111,7 +123,11 @@ impl<'a> Region<'a> {
             | TypeKind::Program { .. }
             | TypeKind::Reference { .. } => false,
         };
-        Some(reserved.then_some(Run { start, held }))
+        Some(reserved.then(|| Run {
+            start,
+            bytes: self.next - start,
+            held,
+        }))
     }
 
     /// Reserves the run of a string of the shape `shape`, and returns where
@@ -130,9 +146,12 @@ impl<'a> Region<'a> {
     }
 
     /// Reserves the fields of an instance of the function block type `ty`,
-    /// then those of each instance its fields hold, which it records in
-    /// `held`, and returns where its fields start. A block that is neither
-    /// reachable nor standard has no layout, and reserves nothing.
+    /// then the run of each of its string, structure or array fields that
+    /// has one ([`has_field_run`]), then the fields of each instance its
+    /// fields hold, which it records in `held`, with the header of each
+    /// string, and returns where its fields start.
+    /// A block that is neither reachable nor standard has no layout, and
+    /// reserves nothing.
     fn instance(&mut self, ty: TypeId, held: &mut Vec<HeldInstance>) -> Option<Option<u32>> {
         let TypeKind::FunctionBlock { body, .. } = self.types().kind(ty)? else {
             return Some(None);
@@ -144,6 +163,18 @@ impl<'a> Region<'a> {
                 .map(|(_, field)| field)
                 .collect();
             let start = self.reserve(u32::try_from(fields.len()).ok()?.checked_mul(8)?)?;
+            for (index, field) in fields.iter().enumerate() {
+                if has_field_run(self.types(), field.ty) {
+                    let run = self.variable(field.ty)??;
+                    let index = FbFieldIndex::try_from(index).ok()?;
+                    let mut held_run = HeldInstance::new(start, index, run.start);
+                    // A string's header is written where its run starts.
+                    if let TypeKind::String(shape) = self.types().kind(field.ty)? {
+                        held_run = held_run.with_header(string_at(run.start, *shape)?);
+                    }
+                    held.push(held_run);
+                }
+            }
             let holders: Vec<(FbFieldIndex, TypeId)> = fields
                 .iter()
                 .enumerate()
@@ -162,6 +193,19 @@ impl<'a> Region<'a> {
                     held.insert(next, HeldInstance::new(start, index, data_offset));
                 }
             }
+            // An array of instances a field holds, its elements one after
+            // another, as an array variable's are (REQ-LOW-codegen-232).
+            for (index, field) in fields.iter().enumerate() {
+                let Some(shape) = instance_array_shape(self.types(), field.ty) else {
+                    continue;
+                };
+                let index = FbFieldIndex::try_from(index).ok()?;
+                let (next, data_offset) = (held.len(), self.next);
+                if self.instances(shape.element, shape.elements()?, held)? {
+                    // The array precedes what its elements hold.
+                    held.insert(next, HeldInstance::new(start, index, data_offset));
+                }
+            }
             return Some(Some(start));
         }
         let Some(block) = self.standard_blocks.get(&body) else {
@@ -170,6 +214,47 @@ impl<'a> Region<'a> {
         let (_, fields, _) = standard_fb_layout(*block);
         self.reserve(u32::try_from(fields).ok()?.checked_mul(8)?)
             .map(Some)
+    }
+
+    /// Reserves `elements` instances of the function block type `ty`, the
+    /// elements of an array of instances, one after another, and records
+    /// what the fields of each hold in `held`; `false` when the block has no
+    /// layout, which reserves nothing.
+    ///
+    /// Each element takes the same bytes, so an element is found from the
+    /// first at a fixed stride, which is a whole number of slots and at
+    /// least one: the run then holds a slot for each element, which the
+    /// check of a subscript against the array loads (REQ-LOW-codegen-099).
+    fn instances(
+        &mut self,
+        ty: TypeId,
+        elements: u32,
+        held: &mut Vec<HeldInstance>,
+    ) -> Option<bool> {
+        for _ in 0..elements {
+            let start = self.next;
+            if self.instance(ty, held)?.is_none() {
+                return Some(false);
+            }
+            let bytes = self.next - start;
+            let stride = bytes.max(SLOT_BYTES).checked_next_multiple_of(SLOT_BYTES)?;
+            self.reserve(stride - bytes)?;
+        }
+        Some(true)
+    }
+
+    /// The stride of an array of instances of the function block type `ty`:
+    /// the bytes an instance takes with what its fields hold, padded as
+    /// [`Self::instances`] pads each element. `None` when the block has no
+    /// layout. Nothing is reserved.
+    pub(super) fn instance_stride(&mut self, ty: TypeId) -> Option<u32> {
+        let start = self.next;
+        let mut held = Vec::new();
+        let reserved = self.instances(ty, 1, &mut held);
+        let bytes = self.next.checked_sub(start);
+        self.next = start;
+        reserved?.then_some(())?;
+        bytes
     }
 
     /// Reserves `bytes` and returns where they start; `None` when the
@@ -210,15 +295,118 @@ pub(crate) fn string_shape(shape: StringShape) -> Option<(u16, CharWidth)> {
     Some((u16::try_from(shape.capacity).ok()?, char_width))
 }
 
-/// How many elements an array of the type `ty` has, across its dimensions.
+/// How many elements an array of the type `ty` has, across the dimensions
+/// of the [shape](ArrayShape) it is laid out as.
 pub(crate) fn elements(types: &TypeTable, ty: TypeId) -> Option<u32> {
-    let TypeKind::Array { dimensions, .. } = types.kind(ty)? else {
-        return None;
-    };
-    dimensions.iter().try_fold(1_u32, |total, (lower, upper)| {
-        let size = (i64::from(*upper) - i64::from(*lower) + 1).max(0);
-        total.checked_mul(u32::try_from(size).ok()?)
-    })
+    ArrayShape::of(types, ty)?.elements()
+}
+
+/// Appends to `out` each string a value of the type `ty` that starts at the
+/// byte `base` of the data region holds, to any depth, in the order they lie:
+/// where it starts, and its shape. A string holds itself, a structure the
+/// strings its fields hold, and an array those its elements hold, which lie
+/// back to back: a string at its own size, any other element one value of
+/// its type apart, which [`slots`] gives.
+pub(crate) fn held_strings(
+    types: &TypeTable,
+    ty: TypeId,
+    base: u32,
+    out: &mut Vec<(u32, StringShape)>,
+) -> Option<()> {
+    match types.kind(ty)? {
+        TypeKind::String(shape) => out.push((base, *shape)),
+        TypeKind::Structure { .. } => {
+            for (slot, field) in field_slots(types, ty)? {
+                held_strings(
+                    types,
+                    field.ty,
+                    base.checked_add(slot.checked_mul(8)?)?,
+                    out,
+                )?;
+            }
+        }
+        TypeKind::Array { .. } => {
+            let shape = ArrayShape::of(types, ty)?;
+            let mut element = Vec::new();
+            held_strings(types, shape.element, 0, &mut element)?;
+            if element.is_empty() {
+                return Some(());
+            }
+            let stride = match types.kind(shape.element)? {
+                TypeKind::String(string) => {
+                    let (max_length, char_width) = string_shape(*string)?;
+                    string_region_size(max_length, char_width)
+                }
+                TypeKind::Bool
+                | TypeKind::Integer { .. }
+                | TypeKind::BitString { .. }
+                | TypeKind::Real { .. }
+                | TypeKind::Temporal { .. }
+                | TypeKind::Enumeration { .. }
+                | TypeKind::Subrange { .. }
+                | TypeKind::Array { .. }
+                | TypeKind::Structure { .. }
+                | TypeKind::FunctionBlock { .. }
+                | TypeKind::Program { .. }
+                | TypeKind::Reference { .. } => slots(types, shape.element)?.checked_mul(8)?,
+            };
+            let mut start = base;
+            for _ in 0..shape.elements()? {
+                for (offset, string) in &element {
+                    out.push((start.checked_add(*offset)?, *string));
+                }
+                start = start.checked_add(stride)?;
+            }
+        }
+        TypeKind::Bool
+        | TypeKind::Integer { .. }
+        | TypeKind::BitString { .. }
+        | TypeKind::Real { .. }
+        | TypeKind::Temporal { .. }
+        | TypeKind::Enumeration { .. }
+        | TypeKind::Subrange { .. }
+        | TypeKind::FunctionBlock { .. }
+        | TypeKind::Program { .. }
+        | TypeKind::Reference { .. } => {}
+    }
+    Some(())
+}
+
+/// The shape of `ty` when it is an array of function block instances.
+pub(crate) fn instance_array_shape(types: &TypeTable, ty: TypeId) -> Option<ArrayShape> {
+    let shape = ArrayShape::of(types, ty)?;
+    matches!(types.kind(shape.element)?, TypeKind::FunctionBlock { .. }).then_some(shape)
+}
+
+/// Whether a field of a function block instance of the type `ty` has a run
+/// of the data region of its own, reserved after the instance's fields,
+/// whose offset its slot holds (ADR-0068): a string, or a structure or an
+/// array that holds no string and no instance. A structure or array that
+/// holds a string has no run yet; a field of any other type is held in its
+/// slot.
+pub(crate) fn has_field_run(types: &TypeTable, ty: TypeId) -> bool {
+    match types.kind(ty) {
+        Some(TypeKind::String(shape)) => string_shape(*shape).is_some(),
+        Some(TypeKind::Structure { .. } | TypeKind::Array { .. }) => {
+            let mut strings = Vec::new();
+            slots(types, ty).is_some()
+                && held_strings(types, ty, 0, &mut strings).is_some()
+                && strings.is_empty()
+        }
+        Some(
+            TypeKind::Bool
+            | TypeKind::Integer { .. }
+            | TypeKind::BitString { .. }
+            | TypeKind::Real { .. }
+            | TypeKind::Temporal { .. }
+            | TypeKind::Enumeration { .. }
+            | TypeKind::Subrange { .. }
+            | TypeKind::FunctionBlock { .. }
+            | TypeKind::Program { .. }
+            | TypeKind::Reference { .. },
+        )
+        | None => false,
+    }
 }
 
 /// How many 8-byte slots a value of the type `ty` takes in the data region,
@@ -239,13 +427,120 @@ pub(crate) fn slots(types: &TypeTable, ty: TypeId) -> Option<u32> {
         TypeKind::Structure { fields } => fields.iter().try_fold(0_u32, |total, field| {
             total.checked_add(slots(types, field.ty)?)
         }),
-        TypeKind::Array { element, .. } => {
-            elements(types, ty)?.checked_mul(slots(types, *element)?)
+        TypeKind::Array { .. } => {
+            let shape = ArrayShape::of(types, ty)?;
+            shape.elements()?.checked_mul(slots(types, shape.element)?)
         }
         TypeKind::String(shape) => {
             let (max_length, char_width) = string_shape(*shape)?;
             Some(string_region_size(max_length, char_width).div_ceil(8))
         }
         TypeKind::FunctionBlock { .. } | TypeKind::Program { .. } => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+
+    use ironplc_container::CharWidth;
+    use ironplc_ir::lowered::{PouId, TypeKind, TypeTable};
+    use rstest::rstest;
+
+    use super::{has_field_run, Region};
+    use crate::compile::{string_region_size, StringVarInfo};
+    use crate::held_instances::HeldInstance;
+    use crate::layout::shape::tests::field_type;
+
+    /// The user function blocks the instances of the type `ty`, and those its
+    /// fields hold, are of.
+    fn blocks_of(types: &TypeTable, ty: ironplc_ir::lowered::TypeId) -> Vec<PouId> {
+        let Some(TypeKind::FunctionBlock { body, .. }) = types.kind(ty) else {
+            return Vec::new();
+        };
+        let mut blocks = vec![*body];
+        for field in types.fields(ty).unwrap_or_default() {
+            blocks.extend(blocks_of(types, field.ty));
+        }
+        blocks
+    }
+
+    #[test]
+    fn variable_when_instance_has_string_field_then_run_after_fields_with_header() {
+        let (lowering, ty) = field_type(
+            "FUNCTION_BLOCK B VAR_OUTPUT n : DINT; t : STRING[4]; END_VAR END_FUNCTION_BLOCK
+             PROGRAM main VAR f : B; END_VAR END_PROGRAM",
+            "f",
+        );
+        let blocks = blocks_of(lowering.types(), ty);
+        let standard = HashMap::new();
+        let mut region = Region::new(&lowering, &blocks, &standard);
+
+        let run = region.variable(ty).unwrap().unwrap();
+
+        let string = StringVarInfo {
+            data_offset: 16,
+            max_length: 4,
+            char_width: CharWidth::Narrow,
+        };
+        assert_eq!(
+            run.held,
+            vec![HeldInstance::new(0, 1, 16).with_header(string)]
+        );
+        assert_eq!(run.bytes, 16 + string_region_size(4, CharWidth::Narrow));
+    }
+
+    #[test]
+    fn variable_when_held_instance_has_wide_string_field_then_header_in_its_run() {
+        let (lowering, ty) = field_type(
+            "FUNCTION_BLOCK INNER VAR_OUTPUT w : WSTRING[3]; END_VAR END_FUNCTION_BLOCK
+             FUNCTION_BLOCK OUTER VAR i : INNER; END_VAR END_FUNCTION_BLOCK
+             PROGRAM main VAR f : OUTER; END_VAR END_PROGRAM",
+            "f",
+        );
+        let blocks = blocks_of(lowering.types(), ty);
+        let standard = HashMap::new();
+        let mut region = Region::new(&lowering, &blocks, &standard);
+
+        let run = region.variable(ty).unwrap().unwrap();
+
+        let string = StringVarInfo {
+            data_offset: 16,
+            max_length: 3,
+            char_width: CharWidth::Wide,
+        };
+        assert_eq!(
+            run.held,
+            vec![
+                HeldInstance::new(0, 0, 8),
+                HeldInstance::new(8, 0, 16).with_header(string)
+            ]
+        );
+    }
+
+    #[rstest]
+    #[case::structure("p : P;", true)]
+    #[case::array("a : ARRAY[1..2] OF DINT;", true)]
+    #[case::array_of_structures("a : ARRAY[1..2] OF P;", true)]
+    #[case::scalar("n : DINT;", false)]
+    #[case::string("s : STRING[4];", true)]
+    #[case::wide_string("w : WSTRING[4];", true)]
+    #[case::structure_with_string("t : T;", false)]
+    #[case::array_of_strings("a : ARRAY[1..2] OF STRING[4];", false)]
+    #[case::instance("f : B;", false)]
+    fn has_field_run_when_field_of_type_then_whether_it_has_a_run(
+        #[case] declaration: &str,
+        #[case] expected: bool,
+    ) {
+        let source = format!(
+            "TYPE P : STRUCT a : DINT; END_STRUCT; END_TYPE
+             TYPE T : STRUCT s : STRING[4]; END_STRUCT; END_TYPE
+             FUNCTION_BLOCK B VAR_INPUT k : DINT; END_VAR END_FUNCTION_BLOCK
+             PROGRAM main VAR {declaration} END_VAR END_PROGRAM"
+        );
+        let name = declaration.split(' ').next().unwrap();
+        let (lowering, ty) = field_type(&source, name);
+
+        assert_eq!(has_field_run(lowering.types(), ty), expected);
     }
 }

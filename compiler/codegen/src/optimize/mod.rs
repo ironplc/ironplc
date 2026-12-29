@@ -63,10 +63,17 @@ pub(crate) type OffsetMap = HashMap<usize, usize>;
 ///   function. Every instruction it could have pointed at was removed, so
 ///   there is no longer an instruction to attribute the source position to
 ///   and nothing to record.
-/// - An entry that lands on the same offset as the previous kept entry. The
-///   optimizer collapses several pre-optimization positions onto one
-///   surviving instruction — the emitter's store-load peephole does this
-///   routinely — and a line map holds one position per offset.
+/// - An entry that lands on the same offset as a later one. A line map holds
+///   one position per offset, and the last entry is the one kept. Two entries
+///   share an offset only when every instruction between them was removed, so
+///   the last is the one that describes the instruction now there. A statement
+///   removed whole, such as `n := n`, loses its entry this way, and the
+///   statement after it keeps its own line.
+///
+/// Only this optimizer's removals make entries collide. The emitter's own
+/// entries never share an offset, even where its store-load peephole applies:
+/// the load it elides records no entry, and the `DUP` it inserts goes before
+/// the last instruction emitted, so no entry lies beyond it to be moved.
 ///
 /// An entry whose old offset is *not in the map at all* is a different
 /// matter. The map covers every instruction boundary plus one-past-the-end,
@@ -98,7 +105,7 @@ pub(crate) fn remap_line_map(
         }
         let new_offset = new_offset as u16;
         if out.last().is_some_and(|e| e.bytecode_offset == new_offset) {
-            continue;
+            out.pop();
         }
         out.push(crate::emit::EmittedLineMapEntry {
             bytecode_offset: new_offset,

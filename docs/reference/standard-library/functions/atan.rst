@@ -67,12 +67,15 @@ Example
    result := ATAN(REAL#0.0);   (* result = 0.0 *)
    value := ATAN(LREAL#1.0);   (* value ~ 0.7853982 *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 
 * :doc:`tan` — tangent
 * :doc:`asin` — arc sine
 * :doc:`acos` — arc cosine
+* :doc:`atan2` — arc tangent of two inputs
 
 References
 ----------

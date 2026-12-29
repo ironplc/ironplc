@@ -15,7 +15,9 @@
 use ironplc_dsl::common::{ElementaryTypeName, GenericTypeName, TypeName};
 use ironplc_dsl::core::Id;
 
-use crate::builtin_function::{BitShift, BuiltinFunction, NumericFunction, StringFunction};
+use crate::builtin_function::{
+    ArrayBound, BitShift, BuiltinFunction, NumericFunction, StringFunction,
+};
 use crate::function_environment::FunctionSignature;
 use crate::intermediates::operator_function_form;
 use crate::intermediates::stdlib_conversion_function;
@@ -33,6 +35,7 @@ pub(super) fn input_param(name: &str, param_type_name: &str) -> SemanticFunction
         is_output: false,
         is_inout: false,
         is_reference: false,
+        is_read_only: false,
     }
 }
 
@@ -57,7 +60,7 @@ pub(crate) fn stdlib_parameter_type(name: &str) -> ParameterType {
 /// Returns standard numeric function definitions.
 ///
 /// These functions are defined in IEC 61131-3 as operating on generic
-/// type categories (ANY_NUM, ANY_REAL). Parameter and return types use
+/// type categories (ANY_NUM, ANY_REAL, ANY_ELEMENTARY). Parameter and return types use
 /// the generic type names so that future type validation can check
 /// compatibility via `GenericTypeName::is_compatible_with()`.
 fn get_numeric_functions() -> Vec<FunctionSignature> {
@@ -76,40 +79,55 @@ fn get_numeric_functions() -> Vec<FunctionSignature> {
             TypeName::from("ANY_REAL"),
             vec![input_param("IN", "ANY_REAL")],
         ),
-        // MIN: minimum of two values (ANY_NUM, ANY_NUM -> ANY_NUM)
-        FunctionSignature::stdlib(
+        // MIN, MAX and LIMIT are selection functions of any elementary type,
+        // as IEC 61131-3 declares them: durations, dates, bit strings,
+        // `BOOL`s and strings are ordered as numbers are
+        // (REQ-IC-analyzer-137).
+        //
+        // MIN: minimum of two or more values (ANY_ELEMENTARY, ... -> ANY_ELEMENTARY).
+        // Extensible, as IEC 61131-3 table 31 declares it (REQ-CB-analyzer-054).
+        FunctionSignature::stdlib_extensible(
             "MIN",
             BuiltinFunction::Numeric(NumericFunction::Min),
-            TypeName::from("ANY_NUM"),
-            vec![input_param("IN1", "ANY_NUM"), input_param("IN2", "ANY_NUM")],
+            TypeName::from("ANY_ELEMENTARY"),
+            vec![
+                input_param("IN1", "ANY_ELEMENTARY"),
+                input_param("IN2", "ANY_ELEMENTARY"),
+            ],
+            None,
         ),
-        // MAX: maximum of two values (ANY_NUM, ANY_NUM -> ANY_NUM)
-        FunctionSignature::stdlib(
+        // MAX: maximum of two or more values (ANY_ELEMENTARY, ... -> ANY_ELEMENTARY).
+        // Extensible, as IEC 61131-3 table 31 declares it (REQ-CB-analyzer-054).
+        FunctionSignature::stdlib_extensible(
             "MAX",
             BuiltinFunction::Numeric(NumericFunction::Max),
-            TypeName::from("ANY_NUM"),
-            vec![input_param("IN1", "ANY_NUM"), input_param("IN2", "ANY_NUM")],
+            TypeName::from("ANY_ELEMENTARY"),
+            vec![
+                input_param("IN1", "ANY_ELEMENTARY"),
+                input_param("IN2", "ANY_ELEMENTARY"),
+            ],
+            None,
         ),
-        // LIMIT: clamp value to range (ANY_NUM, ANY_NUM, ANY_NUM -> ANY_NUM)
+        // LIMIT: clamp value to range (ANY_ELEMENTARY x3 -> ANY_ELEMENTARY)
         FunctionSignature::stdlib(
             "LIMIT",
             BuiltinFunction::Numeric(NumericFunction::Limit),
-            TypeName::from("ANY_NUM"),
+            TypeName::from("ANY_ELEMENTARY"),
             vec![
-                input_param("MN", "ANY_NUM"),
-                input_param("IN", "ANY_NUM"),
-                input_param("MX", "ANY_NUM"),
+                input_param("MN", "ANY_ELEMENTARY"),
+                input_param("IN", "ANY_ELEMENTARY"),
+                input_param("MX", "ANY_ELEMENTARY"),
             ],
         ),
-        // SEL: binary selection (BOOL, ANY_NUM, ANY_NUM -> ANY_NUM)
+        // SEL: binary selection (BOOL, ANY, ANY -> ANY)
         FunctionSignature::stdlib(
             "SEL",
             BuiltinFunction::Numeric(NumericFunction::Sel),
-            TypeName::from("ANY_NUM"),
+            TypeName::from("ANY"),
             vec![
                 input_param("G", "BOOL"),
-                input_param("IN0", "ANY_NUM"),
-                input_param("IN1", "ANY_NUM"),
+                input_param("IN0", "ANY"),
+                input_param("IN1", "ANY"),
             ],
         ),
         // LN: natural logarithm (ANY_REAL -> ANY_REAL)
@@ -175,16 +193,6 @@ fn get_numeric_functions() -> Vec<FunctionSignature> {
             TypeName::from("ANY_REAL"),
             vec![input_param("IN", "ANY_REAL")],
         ),
-        // ATAN2: two-argument arc tangent (ANY_REAL, ANY_REAL -> ANY_REAL)
-        FunctionSignature::stdlib(
-            "ATAN2",
-            BuiltinFunction::Numeric(NumericFunction::Atan2),
-            TypeName::from("ANY_REAL"),
-            vec![
-                input_param("IN1", "ANY_REAL"),
-                input_param("IN2", "ANY_REAL"),
-            ],
-        ),
         // EXPT: exponentiation (ANY_NUM, ANY_NUM -> ANY_NUM)
         FunctionSignature::stdlib(
             "EXPT",
@@ -195,6 +203,24 @@ fn get_numeric_functions() -> Vec<FunctionSignature> {
     ]
 }
 
+/// Returns `ATAN2`, the two-input arc tangent (ANY_REAL, ANY_REAL -> ANY_REAL).
+///
+/// IEC 61131-3 Edition 3 adds `ATAN2` to the numerical functions; Edition 2
+/// has only `ATAN`. So it is not among [`get_all_stdlib_functions`]: the
+/// analyzer registers it only with a base set of Edition 3, and with one of
+/// Edition 2 `ATAN2` is an ordinary name a program may declare (REQ-AT-analyzer-001).
+pub fn get_atan2_function() -> FunctionSignature {
+    FunctionSignature::stdlib(
+        "ATAN2",
+        BuiltinFunction::Numeric(NumericFunction::Atan2),
+        TypeName::from("ANY_REAL"),
+        vec![
+            input_param("IN1", "ANY_REAL"),
+            input_param("IN2", "ANY_REAL"),
+        ],
+    )
+}
+
 // =============================================================================
 // Selection Function Definitions (IEC 61131-3 Section 2.5.1.5.4)
 // =============================================================================
@@ -203,22 +229,23 @@ fn get_numeric_functions() -> Vec<FunctionSignature> {
 ///
 /// MUX is an extensible multiplexer that selects one of N inputs based on
 /// an integer selector K. Unlike SEL (which uses a BOOL selector and exactly
-/// 2 inputs), MUX uses an ANY_INT selector and supports 2..16 inputs.
+/// 2 inputs), MUX uses an ANY_INT selector and supports 2..16 inputs. Its
+/// inputs are of any type (`ANY`), as SEL's are.
 ///
 /// The declared parameters define the minimum (K + 2 IN values = 3 args).
 /// Additional IN arguments are accepted because the signature is extensible.
 fn get_selection_functions() -> Vec<FunctionSignature> {
     vec![
-        // MUX: multiplexer (ANY_INT, ANY_NUM, ANY_NUM, ... -> ANY_NUM)
+        // MUX: multiplexer (ANY_INT, ANY, ANY, ... -> ANY)
         // MUX supports K + 2..16 IN values = 3..17 total input arguments
         FunctionSignature::stdlib_extensible(
             "MUX",
             BuiltinFunction::Mux,
-            TypeName::from("ANY_NUM"),
+            TypeName::from("ANY"),
             vec![
                 input_param("K", "ANY_INT"),
-                input_param("IN0", "ANY_NUM"),
-                input_param("IN1", "ANY_NUM"),
+                input_param("IN0", "ANY"),
+                input_param("IN1", "ANY"),
             ],
             Some(17),
         ),
@@ -231,17 +258,16 @@ fn get_selection_functions() -> Vec<FunctionSignature> {
 
 /// Returns the MOVE standard function definition.
 ///
-/// MOVE copies the input value to the output, equivalent to assignment.
-/// IEC 61131-3 defines MOVE as operating on ANY type, but since the codegen
-/// currently supports numeric types we use ANY_NUM here.
+/// MOVE copies the input value to the output, equivalent to assignment, and
+/// IEC 61131-3 declares it on any type (`ANY`).
 fn get_assignment_functions() -> Vec<FunctionSignature> {
     vec![
-        // MOVE: assignment (ANY_NUM -> ANY_NUM)
+        // MOVE: assignment (ANY -> ANY)
         FunctionSignature::stdlib(
             "MOVE",
             BuiltinFunction::Move,
-            TypeName::from("ANY_NUM"),
-            vec![input_param("IN", "ANY_NUM")],
+            TypeName::from("ANY"),
+            vec![input_param("IN", "ANY")],
         ),
     ]
 }
@@ -413,18 +439,35 @@ fn get_string_functions() -> Vec<FunctionSignature> {
                 input_param("P", "ANY_INT"),
             ],
         ),
-        // CONCAT: concatenate IN1 and IN2
-        // (ANY_STRING, ANY_STRING -> ANY_STRING)
-        FunctionSignature::stdlib(
-            "CONCAT",
-            BuiltinFunction::String(StringFunction::Concat),
-            TypeName::from("ANY_STRING"),
-            vec![
-                input_param("IN1", "ANY_STRING"),
-                input_param("IN2", "ANY_STRING"),
-            ],
-        ),
+        get_concat_function(),
     ]
+}
+
+/// Returns `CONCAT`, which concatenates `IN1`, `IN2`, ... in order
+/// (ANY_STRING, ANY_STRING, ... -> ANY_STRING). It is extensible, as
+/// IEC 61131-3 declares it (REQ-CB-analyzer-055).
+fn get_concat_function() -> FunctionSignature {
+    FunctionSignature::stdlib_extensible(
+        "CONCAT",
+        BuiltinFunction::String(StringFunction::Concat),
+        TypeName::from("ANY_STRING"),
+        vec![
+            input_param("IN1", "ANY_STRING"),
+            input_param("IN2", "ANY_STRING"),
+        ],
+        None,
+    )
+}
+
+/// Returns `CONCAT` as CODESYS and TwinCAT declare it: exactly `IN1` and
+/// `IN2`. The analyzer registers it in place of the extensible `CONCAT`
+/// when the base set does not declare `CONCAT` extensible
+/// (REQ-CB-analyzer-056).
+pub fn get_two_input_concat_function() -> FunctionSignature {
+    FunctionSignature {
+        is_extensible: false,
+        ..get_concat_function()
+    }
 }
 
 // =============================================================================
@@ -546,6 +589,35 @@ pub fn get_sizeof_function() -> FunctionSignature {
     )
 }
 
+// =============================================================================
+// LOWER_BOUND and UPPER_BOUND (IEC 61131-3 Edition 3)
+// =============================================================================
+
+/// Returns the `LOWER_BOUND` and `UPPER_BOUND` function definitions.
+///
+/// Each gives, at run time, a bound of one dimension of the array a caller
+/// passed for a variable-length array parameter. They are registered with the
+/// `allow_variable_length_arrays` compiler option, which such a parameter
+/// needs. `rule_array_bound_argument` checks what the signature cannot say:
+/// that `ARR` is a variable-length array, and `DIM` a literal that numbers
+/// one of its dimensions.
+pub fn get_array_bound_functions() -> Vec<FunctionSignature> {
+    [
+        ("LOWER_BOUND", ArrayBound::Lower),
+        ("UPPER_BOUND", ArrayBound::Upper),
+    ]
+    .into_iter()
+    .map(|(name, bound)| {
+        FunctionSignature::stdlib(
+            name,
+            BuiltinFunction::ArrayBound(bound),
+            TypeName::from("DINT"),
+            vec![input_param("ARR", "ANY"), input_param("DIM", "ANY_INT")],
+        )
+    })
+    .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -554,12 +626,13 @@ mod tests {
     use ironplc_dsl::common::{ElementaryTypeName, FunctionReturnType};
     use ironplc_dsl::textual::Operator;
     use rstest::rstest;
+    use spec_test_macro::spec_test;
 
     #[test]
     fn get_numeric_functions_when_called_then_contains_all_functions() {
         let functions = get_numeric_functions();
 
-        assert_eq!(functions.len(), 17);
+        assert_eq!(functions.len(), 16);
 
         assert!(functions.iter().any(|f| f.name.original() == "ABS"));
         assert!(functions.iter().any(|f| f.name.original() == "SQRT"));
@@ -576,8 +649,27 @@ mod tests {
         assert!(functions.iter().any(|f| f.name.original() == "ASIN"));
         assert!(functions.iter().any(|f| f.name.original() == "ACOS"));
         assert!(functions.iter().any(|f| f.name.original() == "ATAN"));
-        assert!(functions.iter().any(|f| f.name.original() == "ATAN2"));
+        assert!(!functions.iter().any(|f| f.name.original() == "ATAN2"));
         assert!(functions.iter().any(|f| f.name.original() == "EXPT"));
+    }
+
+    #[test]
+    fn get_all_stdlib_functions_when_called_then_excludes_atan2() {
+        let functions = get_all_stdlib_functions();
+        assert!(!functions.iter().any(|f| f.name.original() == "ATAN2"));
+    }
+
+    #[test]
+    fn get_atan2_function_when_called_then_two_any_real_inputs() {
+        let atan2 = get_atan2_function();
+        assert_eq!(atan2.name.original(), "ATAN2");
+        let names: Vec<&str> = atan2
+            .parameters
+            .iter()
+            .map(|p| p.name.original().as_str())
+            .collect();
+        assert_eq!(names, vec!["IN1", "IN2"]);
+        assert!(atan2.is_stdlib());
     }
 
     #[test]
@@ -632,6 +724,25 @@ mod tests {
         assert_eq!(max.parameters[0].name.original(), "IN1");
         assert_eq!(max.parameters[1].name.original(), "IN2");
         assert!(max.is_stdlib());
+    }
+
+    #[spec_test(REQ_CB_analyzer_054)]
+    fn get_numeric_functions_when_min_or_max_then_extensible_past_in2() {
+        let functions = get_numeric_functions();
+        for name in ["MIN", "MAX"] {
+            let function = functions
+                .iter()
+                .find(|f| f.name.original() == name)
+                .unwrap();
+            assert!(function.is_extensible, "{name}");
+            assert_eq!(function.max_inputs, None, "{name}");
+            let names: Vec<String> = function
+                .input_parameters()
+                .take(4)
+                .map(|p| p.name.original().to_string())
+                .collect();
+            assert_eq!(names, ["IN1", "IN2", "IN3", "IN4"], "{name}");
+        }
     }
 
     #[test]
@@ -789,6 +900,40 @@ mod tests {
         assert_eq!(
             fmod.return_type,
             Some(FunctionReturnType::Named(TypeName::from("ANY_REAL")))
+        );
+    }
+
+    #[spec_test(REQ_CB_analyzer_055)]
+    fn get_string_functions_when_concat_then_extensible_past_in2() {
+        let functions = get_string_functions();
+        let concat = functions
+            .iter()
+            .find(|f| f.name.original() == "CONCAT")
+            .unwrap();
+
+        assert!(concat.is_extensible);
+        assert_eq!(concat.max_inputs, None);
+        let names: Vec<String> = concat
+            .input_parameters()
+            .take(4)
+            .map(|p| p.name.original().to_string())
+            .collect();
+        assert_eq!(names, ["IN1", "IN2", "IN3", "IN4"]);
+    }
+
+    #[test]
+    fn get_two_input_concat_function_when_called_then_takes_in1_and_in2_only() {
+        let concat = get_two_input_concat_function();
+
+        assert!(!concat.is_extensible);
+        let names: Vec<String> = concat
+            .input_parameters()
+            .map(|p| p.name.original().to_string())
+            .collect();
+        assert_eq!(names, ["IN1", "IN2"]);
+        assert_eq!(
+            concat.builtin_function,
+            Some(BuiltinFunction::String(StringFunction::Concat))
         );
     }
 

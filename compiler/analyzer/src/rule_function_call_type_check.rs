@@ -51,21 +51,28 @@ use ironplc_dsl::{
     diagnostic::{Diagnostic, Label},
     scope::ScopeNode,
     textual::*,
+    type_id::TypeId,
     visitor::Visitor,
 };
 use ironplc_problems::Problem;
 use std::convert::Infallible;
 
 use crate::{
-    intermediates::operator_function_form::operator_function_form,
+    builtin_function::BuiltinFunction,
+    function_environment::FunctionSignature,
+    intermediates::{
+        arithmetic_overload::in_numeric_category,
+        bit_shift_operand,
+        operator_function_form::{operator_function_form, FormOf},
+    },
     result::SemanticResult,
     rule_string_encoding_compat,
     rule_support::{run_rule, DiagnosticVisitor},
     semantic_context::SemanticContext,
-    semantic_type::{ParameterType, SemanticType},
+    semantic_type::{ParameterType, SemanticFunctionParameter, SemanticType},
     symbol_environment::ScopeTracker,
-    type_compat::is_checkable_type,
-    value_type::{self, ValueType},
+    value_type::{self, Mismatch},
+    variable_type,
 };
 use ironplc_parser::options::CompilerOptions;
 pub fn apply(
@@ -102,45 +109,33 @@ impl DiagnosticVisitor for RuleFunctionCallTypeCheck<'_> {
 }
 
 impl RuleFunctionCallTypeCheck<'_> {
-    /// The type name a variable in scope was declared with, or `None` for
-    /// one declared with an inline type or not declared at all.
+    /// The variable an assignment to `target` stores into, as a diagnostic
+    /// names it, and the type it stores its value at: the type of the
+    /// variable, field or element `target` names, or for a dereference
+    /// (`deref`) the type the reference `target` refers to.
+    ///
+    /// Every target the variable walk types is answered, a field (`t.f`), an
+    /// element (`a[1]`), a field of an element (`a[1].f`) and a member of
+    /// `THIS^` as well as a variable, so that each is checked as a variable
+    /// of its type is. `None` for a directly represented variable, and for
+    /// a target the walk does not type, such as a variable not declared or
+    /// a field the record does not have, which another rule reports.
     ///
     /// A function's or method's own name is its result variable, so
     /// assigning it is an assignment with a target type like any other.
-    fn declared_type_name(&self, id: &Id) -> Option<TypeName> {
-        let type_id = self
-            .context
-            .symbols()
-            .resolve_variable(id, &self.scope.current())
-            .declared()?
-            .type_id?;
-        self.context.types().name_of(type_id).cloned()
-    }
-
-    /// The type name an assignment to `id` stores its value at: the type `id`
-    /// was declared with, or for a dereference (`deref`) the elementary type
-    /// the reference `id` refers to.
-    fn assigned_type_name(&self, id: &Id, deref: bool) -> Option<TypeName> {
-        if deref {
-            self.referenced_type_name(id)
-        } else {
-            self.declared_type_name(id)
-        }
-    }
-
-    /// The elementary type the reference variable `id` refers to, or `None`
-    /// when `id` is not a reference or refers to a type that is not
-    /// elementary.
-    fn referenced_type_name(&self, id: &Id) -> Option<TypeName> {
-        let type_id = self
-            .context
-            .symbols()
-            .resolve_variable(id, &self.scope.current())
-            .declared()?
-            .type_id?;
+    fn assigned_type(&self, target: &Variable, deref: bool) -> Option<(String, TypeId)> {
+        let Variable::Symbolic(kind) = target else {
+            return None;
+        };
         let types = self.context.types();
-        let referenced = types.get_by_id(type_id)?.representation.referenced_type()?;
-        types.elementary_type_name_for(referenced)
+        let id =
+            variable_type::type_id(kind, self.context.symbols(), types, &self.scope.current())?;
+        let id = if deref {
+            types.referenced_type(id)?
+        } else {
+            id
+        };
+        Some((kind.to_string(), id))
     }
 
     /// Checks whether a function call expression assigned to a variable has a
@@ -157,19 +152,25 @@ impl RuleFunctionCallTypeCheck<'_> {
         let ExprKind::Function(ref func_call) = value.kind else {
             return;
         };
-        let Variable::Symbolic(SymbolicVariableKind::Named(ref nv)) = target else {
+        let types = self.context.types();
+        let Some((_, target_id)) = self.assigned_type(target, deref) else {
             return;
         };
-        let Some(target_type) = self.assigned_type_name(&nv.name, deref) else {
+        // A target of a type with no name, such as an array spelled out in
+        // its declaration, is not judged.
+        let Some(target_type) = types.name_of(target_id) else {
+            return;
+        };
+        // An alias or a subrange takes the result as the type it is operated
+        // as, as it takes any other value (ADR-0077).
+        let Some(expected) = value_type::operand_name_of(types, target_id) else {
             return;
         };
         if self.generic_return_bound_to_mismatched_argument(func_call) {
             return;
         }
 
-        if let Err(mismatch) =
-            value_type::check(self.context.types(), &target_type, value, self.options)
-        {
+        if let Err(mismatch) = value_type::check(types, &expected, value, self.options) {
             self.diagnostics.push(
                 Diagnostic::problem(
                     Problem::FunctionCallReturnTypeMismatch,
@@ -205,14 +206,55 @@ impl RuleFunctionCallTypeCheck<'_> {
             .inputs_of(&call.param_assignment)
             .any(|(param, argument)| {
                 param.param_type == return_type
-                    && value_type::check_parameter(
-                        self.context.types(),
-                        &param.param_type,
-                        argument,
-                        self.options,
-                    )
-                    .is_err()
+                    && self
+                        .check_argument(&call.name, signature, &param, argument)
+                        .is_err()
             })
+    }
+
+    /// Checks that `argument` may be passed to the parameter `param` of the
+    /// function `function`, whose signature is `signature`.
+    ///
+    /// A shift or rotate takes an integer or a bit-string count that its
+    /// signature does not, by the flags of
+    /// [`crate::intermediates::bit_shift_operand`]. An argument of `MOD(a, b)` is accepted when the operator `a MOD b`
+    /// takes it as an operand, so a bit string is with
+    /// `--allow-bit-string-arithmetic` although it is not in the `ANY_INT`
+    /// of the signature (ADR-0053).
+    fn check_argument(
+        &self,
+        function: &Id,
+        signature: &FunctionSignature,
+        param: &SemanticFunctionParameter,
+        argument: &Expr,
+    ) -> Result<(), Mismatch> {
+        let types = self.context.types();
+        let param_type = &param.param_type;
+        value_type::check_parameter(types, param_type, argument, self.options).or_else(|mismatch| {
+            let operand = argument
+                .expr_type
+                .as_ref()
+                .and_then(|expr_type| value_type::operand_type_name(types, expr_type));
+            if operand.as_ref().is_some_and(|operand| {
+                bit_shift_operand::accepted_by_flag(signature, &param.name, operand, self.options)
+            }) {
+                return Ok(());
+            }
+            // `ADD`, `SUB`, `MUL` and `DIV` have typed overloads, and their
+            // inputs are the operator rule's.
+            let is_operand = operator_function_form(function.original())
+                .filter(|form| {
+                    matches!(form.operator, FormOf::Arithmetic(_))
+                        && form.typed_overloads().is_empty()
+                })
+                .zip(operand)
+                .is_some_and(|(form, operand)| in_numeric_category(form, &operand, self.options));
+            if is_operand {
+                Ok(())
+            } else {
+                Err(mismatch)
+            }
+        })
     }
 
     /// A negated output assignment, `NOT q => v`, inverts a `BOOL`; on an
@@ -247,11 +289,13 @@ impl RuleFunctionCallTypeCheck<'_> {
     /// This complements [`Self::check_return_type`], which handles the case where
     /// the right-hand side is a user-function call. Here we handle every other
     /// right-hand side (arithmetic, variables, literals, stdlib calls) by
-    /// comparing the target's declared type against the resolved expression type.
-    /// Only simple named targets that resolve to an elementary type are checked,
-    /// and the dereference of one (`deref`), which stores into the variable
-    /// the reference refers to; user-defined targets (enums, structures,
-    /// arrays, function blocks) are skipped to avoid false positives.
+    /// comparing the target's type against the resolved expression type.
+    /// A target is checked whatever names it -- a variable, a field, an
+    /// array element -- and so is the dereference of one (`deref`), which
+    /// stores into the variable the reference refers to (see
+    /// [`Self::assigned_type`]). Which target types are judged is
+    /// [`value_type::check_stored`]'s, which judges an input of a function
+    /// block or method call the same way.
     ///
     /// `label` names the value in the diagnostic: an assigned value, or the
     /// output an output assignment stores.
@@ -261,9 +305,6 @@ impl RuleFunctionCallTypeCheck<'_> {
             return;
         }
 
-        let Variable::Symbolic(SymbolicVariableKind::Named(nv)) = target else {
-            return;
-        };
         // A string variable of the other encoding is P4034's business;
         // reporting it here too would give two diagnostics for one mistake.
         if rule_string_encoding_compat::mixes_encodings(
@@ -274,41 +315,19 @@ impl RuleFunctionCallTypeCheck<'_> {
         ) {
             return;
         }
-        let Some(declared) = self.assigned_type_name(&nv.name, deref) else {
+        let Some((target_name, target_type)) = self.assigned_type(target, deref) else {
             return;
         };
-        // Resolve aliases/subranges to the underlying elementary type so the
-        // comparison matches the already-resolved right-hand side type.
-        let target_type = self
-            .context
-            .types()
-            .resolve_elementary_type_name(&declared)
-            .unwrap_or(declared);
-        if !is_checkable_type(&target_type) {
-            return;
-        }
-
-        // A scalar value the compatibility relation cannot judge (a
-        // reference, a sized string) is skipped; a composite one is never
-        // assignable to an elementary target.
-        let types = self.context.types();
-        let checkable = match value_type::of(types, value) {
-            None => false,
-            Some(ValueType::Scalar(value_type)) => is_checkable_type(&value_type),
-            Some(ValueType::Composite(_)) => true,
-        };
-        if !checkable {
-            return;
-        }
-
-        if let Err(mismatch) = value_type::check(types, &target_type, value, self.options) {
+        if let Err(mismatch) =
+            value_type::check_stored(self.context.types(), target_type, value, self.options)
+        {
             self.diagnostics.push(
                 Diagnostic::problem(
                     Problem::AssignmentTypeMismatch,
                     Label::span(value.span(), label),
                 )
-                .with_context("target", &nv.name.original().to_string())
-                .with_context("target_type", &target_type.to_string())
+                .with_context("target", &target_name)
+                .with_context("target_type", &mismatch.expected)
                 .with_context("value_type", &mismatch.actual),
             );
         }
@@ -374,9 +393,28 @@ impl Visitor<Infallible> for RuleFunctionCallTypeCheck<'_> {
                     continue;
                 }
                 let types = self.context.types();
-                if let Err(mismatch) =
-                    value_type::check_parameter(types, &param.param_type, arg_expr, self.options)
-                {
+                // A type's name (`BOOL`) is an argument of the `SIZEOF`
+                // operator only. A function a program declares under that
+                // name takes values, and a type's name is not one.
+                let mismatch = match &arg_expr.kind {
+                    ExprKind::TypeName(type_name) => (signature.builtin_function
+                        != Some(BuiltinFunction::Sizeof))
+                    .then(|| format!("the type name {type_name}")),
+                    _ => self
+                        .check_argument(&node.name, signature, &param, arg_expr)
+                        .err()
+                        .map(|mismatch| mismatch.actual),
+                };
+                // An integer shifted without its flag is
+                // `rule_bit_shift_input_type`'s (P4131).
+                let shifted_integer = arg_expr
+                    .expr_type
+                    .as_ref()
+                    .and_then(|expr_type| value_type::operand_type_name(types, expr_type))
+                    .is_some_and(|operand| {
+                        bit_shift_operand::is_shifted_integer(signature, &param.name, &operand)
+                    });
+                if let Some(actual) = mismatch.filter(|_| !shifted_integer) {
                     let expected = value_type::describe_parameter(types, &param.param_type);
                     self.diagnostics.push(
                         Diagnostic::problem(
@@ -386,7 +424,7 @@ impl Visitor<Infallible> for RuleFunctionCallTypeCheck<'_> {
                         .with_context("function", &node.name.original().to_string())
                         .with_context("parameter", &param.name.original().to_string())
                         .with_context("expected", &expected)
-                        .with_context("actual", &mismatch.actual),
+                        .with_context("actual", &actual),
                     );
                 }
             }
@@ -395,6 +433,15 @@ impl Visitor<Infallible> for RuleFunctionCallTypeCheck<'_> {
         node.recurse_visit(self)
     }
 }
+
+#[cfg(test)]
+mod alias_tests;
+
+#[cfg(test)]
+mod any_input_tests;
+
+#[cfg(test)]
+mod bit_string_literal_tests;
 
 #[cfg(test)]
 mod bitwise_tests;
@@ -427,11 +474,55 @@ mod string_encoding_tests;
 mod subrange_tests;
 
 #[cfg(test)]
+mod target_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_helpers::{codes, fb_inheritance_options, rule_codes};
+    use crate::test_helpers::{analysis_codes, codes, fb_inheritance_options, rule_codes};
     use crate::test_helpers::{diagnostic_codes, rule_diagnostics};
     use rstest::rstest;
+
+    /// A function whose first input is of a type spelled in place, called
+    /// with `x`, a variable of the type `argument`.
+    fn call_with_type_in_place(input: &str, argument: &str) -> String {
+        format!(
+            "
+FUNCTION F : DINT
+VAR_INPUT
+    a : {input};
+    i : DINT;
+END_VAR
+    F := i;
+END_FUNCTION
+
+PROGRAM main
+VAR
+    x : {argument};
+    y : DINT;
+END_VAR
+    y := F(x, 3);
+END_PROGRAM"
+        )
+    }
+
+    #[rstest]
+    #[case::array("ARRAY[1..3] OF DINT", "ARRAY[1..3] OF DINT", &[])]
+    #[case::subrange("INT(1..5)", "INT", &[])]
+    #[case::array_of_other_bounds(
+        "ARRAY[1..3] OF DINT", "ARRAY[1..4] OF DINT", &[Problem::FunctionCallArgTypeMismatch]
+    )]
+    fn analyze_when_input_type_spelled_in_place_then_input_is_in_signature(
+        #[case] input: &str,
+        #[case] argument: &str,
+        #[case] expected: &[Problem],
+    ) {
+        let source = call_with_type_in_place(input, argument);
+        assert_eq!(
+            analysis_codes(&source, &CompilerOptions::default()),
+            codes(expected)
+        );
+    }
 
     rule_ok!(
         apply_when_matching_types_then_ok,
@@ -621,20 +712,6 @@ VAR
     result : WORD;
 END_VAR
     result := AND(a, b, c);
-END_PROGRAM",
-        [Problem::FunctionCallArgTypeMismatch]
-    );
-
-    rule_err!(
-        apply_when_mux_fourth_input_mismatch_then_error,
-        "
-PROGRAM main
-VAR
-    a : DINT;
-    s : STRING;
-    result : DINT;
-END_VAR
-    result := MUX(0, a, a, a, s);
 END_PROGRAM",
         [Problem::FunctionCallArgTypeMismatch]
     );
@@ -1320,8 +1397,8 @@ END_VAR
 END_PROGRAM",
         ACCEPTED
     )]
-    // Integer → bit-string is allowed only for the UDINT ↔ DWORD pair, which
-    // ElementaryTypeName::can_widen_cross_family_to carves out at equal width.
+    // Integer → bit-string is allowed only at equal width and unsigned
+    // (ElementaryTypeName::can_convert_cross_family_to).
     #[case::udint_arg_to_dword_param_ok(
         "
 FUNCTION TAKES_DWORD : DWORD
@@ -1340,7 +1417,26 @@ END_VAR
 END_PROGRAM",
         ACCEPTED
     )]
-    // INT → BYTE is not that pair, so it stays an error even with the flag.
+    #[case::uint_arg_to_word_param_ok(
+        "
+FUNCTION TAKES_WORD : WORD
+VAR_INPUT
+    x : WORD;
+END_VAR
+    TAKES_WORD := x;
+END_FUNCTION
+
+PROGRAM main
+VAR
+    result : WORD;
+    y : UINT;
+END_VAR
+    result := TAKES_WORD(x := y);
+END_PROGRAM",
+        ACCEPTED
+    )]
+    // INT → BYTE is neither equal width nor unsigned, so it stays an error
+    // even with the flag.
     #[case::int_arg_to_byte_param_error(
         "
 FUNCTION TAKES_BYTE : BYTE
@@ -1366,7 +1462,7 @@ END_PROGRAM",
         let opts = CompilerOptions {
             allow_cross_family_widening: true,
             allow_cross_family_conversion: true,
-            allow_int_literal_to_bit_string: true,
+            allow_untyped_int_to_bit_string: true,
             ..CompilerOptions::default()
         };
         assert_eq!(rule_codes(apply, program, &opts), codes(expected));
@@ -1374,7 +1470,9 @@ END_PROGRAM",
 
     /// One program per cross-family rule. Each is accepted under exactly one
     /// of the three flags, which is what makes them three flags rather than
-    /// one: enabling any other flag leaves the program rejected.
+    /// one: enabling any other flag leaves the program rejected. The third
+    /// rule is an integer whose width its context picks where a bit string is
+    /// expected (ADR-0067); an untyped literal there needs no flag.
     const WIDENING_PROGRAM: &str = "
 FUNCTION TAKES_INT : INT
 VAR_INPUT
@@ -1407,6 +1505,24 @@ END_VAR
     result := TAKES_DWORD(u);
 END_PROGRAM";
 
+    const UNTYPED_INT_PROGRAM: &str = "
+FUNCTION TAKES_BYTE : BYTE
+VAR_INPUT
+    x : BYTE;
+END_VAR
+    TAKES_BYTE := x;
+END_FUNCTION
+
+PROGRAM main
+VAR
+    result : BYTE;
+    r : REAL;
+END_VAR
+    result := TAKES_BYTE(TRUNC(r));
+END_PROGRAM";
+
+    /// An untyped integer literal is a bit-string literal where a bit string
+    /// is expected (ADR-0067), so no flag is needed for it.
     const LITERAL_PROGRAM: &str = "
 FUNCTION TAKES_BYTE : BYTE
 VAR_INPUT
@@ -1419,7 +1535,7 @@ PROGRAM main
 VAR
     result : BYTE;
 END_VAR
-    result := TAKES_BYTE(0);
+    result := TAKES_BYTE(16#A5);
 END_PROGRAM";
 
     const ACCEPTED: &[Problem] = &[];
@@ -1431,7 +1547,7 @@ END_PROGRAM";
         match flag {
             "widening" => opts.allow_cross_family_widening = true,
             "conversion" => opts.allow_cross_family_conversion = true,
-            "literal" => opts.allow_int_literal_to_bit_string = true,
+            "untyped" => opts.allow_untyped_int_to_bit_string = true,
             "none" => {}
             other => panic!("unknown cross-family flag {other}"),
         }
@@ -1441,16 +1557,16 @@ END_PROGRAM";
     #[rstest]
     #[case::widening_under_widening(WIDENING_PROGRAM, "widening", ACCEPTED)]
     #[case::widening_under_conversion(WIDENING_PROGRAM, "conversion", ARG_MISMATCH)]
-    #[case::widening_under_literal(WIDENING_PROGRAM, "literal", ARG_MISMATCH)]
+    #[case::widening_under_untyped(WIDENING_PROGRAM, "untyped", ARG_MISMATCH)]
     #[case::conversion_under_widening(CONVERSION_PROGRAM, "widening", ARG_MISMATCH)]
     #[case::conversion_under_conversion(CONVERSION_PROGRAM, "conversion", ACCEPTED)]
-    #[case::conversion_under_literal(CONVERSION_PROGRAM, "literal", ARG_MISMATCH)]
-    #[case::literal_under_widening(LITERAL_PROGRAM, "widening", ARG_MISMATCH)]
-    #[case::literal_under_conversion(LITERAL_PROGRAM, "conversion", ARG_MISMATCH)]
-    #[case::literal_under_literal(LITERAL_PROGRAM, "literal", ACCEPTED)]
+    #[case::conversion_under_untyped(CONVERSION_PROGRAM, "untyped", ARG_MISMATCH)]
+    #[case::untyped_under_widening(UNTYPED_INT_PROGRAM, "widening", ARG_MISMATCH)]
+    #[case::untyped_under_conversion(UNTYPED_INT_PROGRAM, "conversion", ARG_MISMATCH)]
+    #[case::untyped_under_untyped(UNTYPED_INT_PROGRAM, "untyped", ACCEPTED)]
     #[case::widening_under_none(WIDENING_PROGRAM, "none", ARG_MISMATCH)]
     #[case::conversion_under_none(CONVERSION_PROGRAM, "none", ARG_MISMATCH)]
-    #[case::literal_under_none(LITERAL_PROGRAM, "none", ARG_MISMATCH)]
+    #[case::untyped_under_none(UNTYPED_INT_PROGRAM, "none", ARG_MISMATCH)]
     fn apply_when_one_cross_family_flag_on_then_only_its_rule_is_accepted(
         #[case] program: &str,
         #[case] flag: &str,
@@ -1459,24 +1575,17 @@ END_PROGRAM";
         assert_eq!(rule_codes(apply, program, &only(flag)), codes(expected));
     }
 
-    rule_err!(
-        apply_when_literal_zero_to_byte_param_without_flag_then_error,
-        "
-FUNCTION TAKES_BYTE : BYTE
-VAR_INPUT
-    x : BYTE;
-END_VAR
-    TAKES_BYTE := x;
-END_FUNCTION
-
-PROGRAM main
-VAR
-    result : BYTE;
-END_VAR
-    result := TAKES_BYTE(0);
-END_PROGRAM",
-        [Problem::FunctionCallArgTypeMismatch]
-    );
+    #[rstest]
+    #[case::none("none")]
+    #[case::widening("widening")]
+    #[case::conversion("conversion")]
+    #[case::untyped("untyped")]
+    fn apply_when_untyped_literal_to_byte_param_then_ok_under_every_flag(#[case] flag: &str) {
+        assert_eq!(
+            rule_codes(apply, LITERAL_PROGRAM, &only(flag)),
+            codes(ACCEPTED)
+        );
+    }
 
     rule_err!(
         apply_when_byte_return_to_int_var_without_flag_then_error,
@@ -1766,10 +1875,9 @@ END_PROGRAM"
     /// on, and asserts the expected outcome; each row still runs as an
     /// individually-named test.
     #[rstest]
-    // UDINT -> DWORD is allowed even though the two are the same width, so it
-    // is a reinterpretation rather than a widening. Real TcXaeShell accepts it,
-    // which is why the rule is permissive here; ADR-0031 sets the cross-family
-    // policy but does not speak to the equal-width case.
+    // A bit string and the unsigned integer of its width convert in both
+    // directions: the two share a slot, so this is a reinterpretation rather
+    // than a widening (ADR-0031, equal-width amendments).
     #[case::dword_target_assigned_udint_var_ok(
         "
 PROGRAM main
@@ -1792,8 +1900,55 @@ END_VAR
 END_PROGRAM",
         ACCEPTED
     )]
-    // Signed integer, equal width -- not part of the verified exception, must
-    // stay rejected even with the flag on.
+    // The TwinCAT library AstroBROT assigns a UINT to a WORD structure field.
+    #[case::word_field_assigned_uint_var_ok(
+        "
+TYPE TS : STRUCT wYear : WORD; END_STRUCT; END_TYPE
+PROGRAM main
+VAR
+    t : TS;
+    wYear : UINT;
+END_VAR
+    t.wYear := wYear;
+END_PROGRAM",
+        ACCEPTED
+    )]
+    #[case::usint_target_assigned_byte_var_ok(
+        "
+PROGRAM main
+VAR
+    us : USINT;
+    b : BYTE;
+END_VAR
+    us := b;
+END_PROGRAM",
+        ACCEPTED
+    )]
+    #[case::lword_target_assigned_ulint_var_ok(
+        "
+PROGRAM main
+VAR
+    lw : LWORD;
+    ul : ULINT;
+END_VAR
+    lw := ul;
+END_PROGRAM",
+        ACCEPTED
+    )]
+    // A different width is not this rule: UINT to DWORD stays rejected.
+    #[case::dword_target_assigned_uint_var_error(
+        "
+PROGRAM main
+VAR
+    dw : DWORD;
+    u : UINT;
+END_VAR
+    dw := u;
+END_PROGRAM",
+        ASSIGNMENT_MISMATCH
+    )]
+    // Signed integer, equal width -- excluded, must stay rejected even with
+    // the flag on.
     #[case::dword_target_assigned_dint_var_error(
         "
 PROGRAM main
@@ -1812,7 +1967,7 @@ END_PROGRAM",
         let opts = CompilerOptions {
             allow_cross_family_widening: true,
             allow_cross_family_conversion: true,
-            allow_int_literal_to_bit_string: true,
+            allow_untyped_int_to_bit_string: true,
             ..CompilerOptions::default()
         };
         assert_eq!(rule_codes(apply, program, &opts), codes(expected));
@@ -1827,6 +1982,19 @@ VAR
     udValue : UDINT;
 END_VAR
     dwFromUdint := udValue;
+END_PROGRAM",
+        [Problem::AssignmentTypeMismatch]
+    );
+
+    rule_err!(
+        apply_when_word_target_assigned_uint_var_without_flag_then_error,
+        "
+PROGRAM main
+VAR
+    w : WORD;
+    u : UINT;
+END_VAR
+    w := u;
 END_PROGRAM",
         [Problem::AssignmentTypeMismatch]
     );

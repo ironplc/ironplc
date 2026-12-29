@@ -75,6 +75,8 @@ Example
    result := FIND('Hello World', 'xyz');     (* result = 0 *)
    result := FIND('ABCABC', 'BC');           (* result = 2 *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

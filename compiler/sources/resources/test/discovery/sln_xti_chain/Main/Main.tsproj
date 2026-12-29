@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<TcSmProject xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" TcSmVersion="1.0" TcVersion="3.1.4024.0">
+	<Project ProjectGUID="{9406D69C-EBA9-4591-A513-578A75D14426}" Target64Bit="true" ShowHideConfigurations="#x3c7">
+		<Plc>
+			<Project File="Runtime.xti"/>
+		</Plc>
+	</Project>
+</TcSmProject>

@@ -2,10 +2,12 @@
 
 use super::common::*;
 use rstest::rstest;
+use spec_test_macro::spec_test;
 
 fn inheritance_options() -> CompilerOptions {
     CompilerOptions {
         allow_fb_inheritance: true,
+        allow_this_pointer: true,
         ..CompilerOptions::default()
     }
 }
@@ -70,6 +72,22 @@ END_METHOD
 END_FUNCTION_BLOCK
 "
 )]
+#[case::base_body_call_in_body(
+    "
+FUNCTION_BLOCK FB_Motor EXTENDS FB_Base
+    SUPER^();
+END_FUNCTION_BLOCK
+"
+)]
+#[case::base_body_call_in_method(
+    "
+FUNCTION_BLOCK FB_Motor EXTENDS FB_Base
+METHOD Run
+    SUPER^();
+END_METHOD
+END_FUNCTION_BLOCK
+"
+)]
 // Subscript after `THIS^.field`: every element of the chain renders tight.
 #[case::this_field_subscript(
     "
@@ -108,4 +126,25 @@ END_FUNCTION_BLOCK
         rendered.contains("THIS^.count"),
         "Expected THIS^.count in output, got: {rendered}"
     );
+}
+
+/// REQ-PTR-plc2plc-620
+#[spec_test(REQ_PTR_plc2plc_620)]
+fn write_to_string_when_this_is_value_then_round_trips() {
+    let rendered = assert_round_trips(
+        "
+FUNCTION_BLOCK FB_Motor
+VAR
+    same : BOOL;
+END_VAR
+METHOD Run
+    registry[1] := THIS;
+    same := registry[1] = THIS;
+    THIS^.Take(THIS);
+END_METHOD
+END_FUNCTION_BLOCK
+",
+        &inheritance_options(),
+    );
+    assert!(rendered.contains(":= THIS ;"), "{rendered}");
 }

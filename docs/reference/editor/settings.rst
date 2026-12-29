@@ -101,15 +101,32 @@ Example: ``/tmp/ironplc.log`` or ``C:\Users\username\ironplc.log``
    The log file can grow large when using verbose log levels. Remember to disable
    file logging or delete the log file when troubleshooting is complete.
 
-ironplc.dialect
+ironplc.profile
 ---------------
 
 :Type: Enum
 :Default: ``iec61131-3-ed2``
-:Values: ``iec61131-3-ed2``, ``iec61131-3-ed3``, ``rusty``, ``codesys``, ``twincat``
+:Values: ``iec61131-3-ed2``, ``iec61131-3-ed3``, ``rusty``, ``codesys``, ``twincat``, ``oip``
 
-Selects the language dialect preset. A dialect controls the IEC 61131-3 edition
-and a default set of extensions.
+Selects the platform your code was written for. A profile selects a dialect,
+the behavior policies and a base set. Set this first; the two settings below
+change one part of what it selects. Run ``ironplcc profiles`` to see what
+each profile selects.
+
+This setting corresponds to the ``--profile`` command-line option documented
+in :doc:`/reference/compiler/ironplcc`.
+
+ironplc.dialect
+---------------
+
+:Type: Enum
+:Default: Empty (the profile's dialect)
+:Values: Empty, ``iec61131-3-ed2``, ``iec61131-3-ed3``, ``rusty``, ``codesys``, ``twincat``, ``oip``
+
+Replaces the profile's dialect: the IEC 61131-3 edition and the extensions
+the code may use. Leave it empty unless your code is written in a different
+language from the one the profile selects. The profile's behavior policies
+and base set stay.
 
 * ``iec61131-3-ed2``: Strict IEC 61131-3:2003 (Edition 2). No extensions.
 * ``iec61131-3-ed3``: IEC 61131-3:2013 (Edition 3) with ``LTIME``, ``REF_TO``, etc.
@@ -122,6 +139,8 @@ and a default set of extensions.
   the ``REF_TO`` reference extensions, since TwinCAT uses ``REFERENCE TO``
   (bound with ``REF=``) and ``POINTER TO`` (bound with ``ADR()``), which it
   enables instead.
+* ``oip``: Open Industry Project-compatible (experimental) — Edition 3 base with
+  the extensions OIP accepts. See :doc:`/reference/compiler/oip-profile`.
 
 This setting corresponds to the ``--dialect`` command-line option documented in
 :doc:`/reference/compiler/ironplcc`.
@@ -129,6 +148,37 @@ This setting corresponds to the ``--dialect`` command-line option documented in
 See :doc:`/explanation/enabling-dialects-and-features` for background on dialects and
 :doc:`/reference/language/edition-support` for the full list of edition-gated
 features.
+
+ironplc.baseSet
+---------------
+
+:Type: Enum
+:Default: Empty (the profile's base set)
+:Values: Empty, ``iec61131-3-ed2``, ``iec61131-3-ed3``, ``rusty``, ``codesys``, ``twincat``, ``oip``
+
+Replaces the base set that the profile selects: the standard functions and
+function blocks a program has without naming a library. Leave it empty unless your code needs a different set of them. Run
+``ironplcc profiles`` to see the base sets.
+
+This setting corresponds to the ``--base-set`` command-line option documented
+in :doc:`/reference/compiler/ironplcc`.
+
+ironplc.ignoredLibraries
+------------------------
+
+:Type: Array of strings
+:Default: Empty (ignore nothing)
+
+Names the libraries that project files reference but that your project does
+not use, for example ``["Tc3_Module"]``. A reference to a named library
+activates nothing and reports nothing. Names match exactly and
+case-sensitively.
+
+This setting corresponds to the ``--ignore-library`` command-line option
+documented in :doc:`/reference/compiler/ironplcc`. Reload the window after
+changing it.
+
+.. include:: /includes/ignore-library-risk.rst
 
 Settings in settings.json
 =========================
@@ -142,5 +192,6 @@ You can also configure these settings directly in your :file:`settings.json` fil
      "ironplc.debugServerPath": "/custom/path/to/ironplcvmd",
      "ironplc.logLevel": "DEBUG",
      "ironplc.logFile": "/tmp/ironplc-debug.log",
-     "ironplc.dialect": "rusty"
+     "ironplc.profile": "twincat",
+     "ironplc.ignoredLibraries": ["Tc3_Module"]
    }

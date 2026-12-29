@@ -8,7 +8,7 @@
 //! each construct the pass records settles only its own target type.
 
 use ironplc_dsl::common::{GenericTypeName, TypeName};
-use ironplc_dsl::textual::{Expr, ExprKind, ExprType};
+use ironplc_dsl::textual::{ConversionKind, Expr, ExprKind, ExprType};
 use ironplc_dsl::type_id::TypeId;
 
 use crate::semantic_type::SemanticType;
@@ -37,7 +37,10 @@ impl<'a> ConversionTarget<'a> {
             {
                 wrap(operand, target);
             }
-            Some(ExprType::Concrete(_) | ExprType::Inferred(_) | ExprType::Null) | None => {}
+            Some(
+                ExprType::Concrete(_) | ExprType::Inferred(_) | ExprType::Null | ExprType::Error,
+            )
+            | None => {}
         }
     }
 
@@ -68,7 +71,7 @@ impl<'a> ConversionTarget<'a> {
                 matches!(self.representation(*id), Some(SemanticType::String { .. }))
             }
             Some(ExprType::Literal(generic)) => *generic == GenericTypeName::AnyString,
-            Some(ExprType::Null) | None => false,
+            Some(ExprType::Null | ExprType::Error) | None => false,
         }
     }
 
@@ -95,9 +98,15 @@ impl<'a> ConversionTarget<'a> {
 
 /// Wraps `operand` in an [`ExprKind::ImplicitConversion`] to `target`.
 pub(crate) fn wrap(operand: &mut Expr, target: TypeId) {
+    wrap_as(operand, target, ConversionKind::Ordinary);
+}
+
+/// Wraps `operand` in the [`ExprKind::ImplicitConversion`] to `target` that
+/// `kind` describes.
+pub(crate) fn wrap_as(operand: &mut Expr, target: TypeId, kind: ConversionKind) {
     let placeholder = Expr::new(ExprKind::Null(operand.span.clone()));
     let inner = std::mem::replace(operand, placeholder);
-    *operand = Expr::implicit_conversion(inner, target);
+    *operand = Expr::conversion_of_kind(inner, target, kind);
 }
 
 /// The type of `expr` when it is a value of one concrete type.

@@ -9,7 +9,7 @@ use super::in_place::InPlaceCall;
 use super::invariant::broken;
 use super::place::Place;
 use super::scalar::{ScalarType, Signedness};
-use super::stmt::Stmt;
+use super::stmt::{check_store, store_narrowing, Stmt};
 use super::types::{NarrowWidth, TypeTable};
 use super::variables::{PouTable, VariableTable};
 
@@ -181,6 +181,14 @@ pub enum ExprKind {
     /// the expression is evaluated: the call, then the stores of its
     /// outputs (REQ-LOW-ir-182).
     InPlaceCall(InPlaceCall),
+    /// Stores `value` at `place`, a whole variable, as an `Assign` stores
+    /// it, and is the value stored, which a later `Read` of the place gives
+    /// (REQ-LOW-ir-208). Lowering stores in a temporary a value that a
+    /// construct uses more than once, so that it is evaluated once.
+    Store {
+        place: Place,
+        value: Box<Expr>,
+    },
     /// A reference to a place.
     RefTo(Place),
     /// The null reference.
@@ -274,6 +282,37 @@ impl Expr {
             )
         })?;
         Ok(Self::new(ExprKind::Read(place), ty, span))
+    }
+
+    /// Stores `value` at `place`, a whole variable, and is the value stored
+    /// (REQ-LOW-ir-208). The value is one an `Assign` could store at the
+    /// place: of the operation type of the place's type and, where the place
+    /// is stored narrower, already narrowed to it, so it is the value the
+    /// place then holds.
+    pub(crate) fn store(
+        types: &TypeTable,
+        place: Place,
+        value: Expr,
+        span: SourceSpan,
+    ) -> Result<Self, Diagnostic> {
+        const CONSTRUCTOR: &str = "Expr::store";
+        if !place.path().is_empty() {
+            return Err(broken(
+                CONSTRUCTOR,
+                &span,
+                "a value is stored and kept only in a whole variable",
+            ));
+        }
+        check_store(CONSTRUCTOR, types, &place, &value, &span)?;
+        let ty = value.ty;
+        Ok(Self::new(
+            ExprKind::Store {
+                place,
+                value: Box::new(value),
+            },
+            ty,
+            span,
+        ))
     }
 
     /// A reference to `place`.
@@ -571,7 +610,9 @@ impl Expr {
     fn new(kind: ExprKind, ty: ScalarType, span: SourceSpan) -> Self {
         let program = match &kind {
             ExprKind::Const(_) | ExprKind::Null => None,
-            ExprKind::Read(place) | ExprKind::RefTo(place) => Some(place.stamp()),
+            ExprKind::Read(place) | ExprKind::RefTo(place) | ExprKind::Store { place, .. } => {
+                Some(place.stamp())
+            }
             ExprKind::Convert(value)
             | ExprKind::ConvertChecked(value)
             | ExprKind::Truncate { value, .. }
@@ -630,8 +671,9 @@ impl Expr {
 /// parameter's operation type, or a place of the type a `VAR_IN_OUT`,
 /// `VAR_OUTPUT` or method's instance parameter refers to, or of a function
 /// block type that extends it (REQ-LOW-lowering-071, REQ-LOW-lowering-072,
-/// REQ-LOW-lowering-076, REQ-LOW-ir-173), that read places of the program
-/// the tables belong to. Returns the operation
+/// REQ-LOW-lowering-076, REQ-LOW-ir-173), each value narrowed to its
+/// parameter's storage unless it already fits (REQ-LOW-lowering-212), that
+/// read places of the program the tables belong to. Returns the operation
 /// type of the result; `None` for a method without one.
 pub(crate) fn check_user_call(
     constructor: &str,
@@ -675,6 +717,27 @@ pub(crate) fn check_user_call(
             constructor,
             span,
             format!("{pou} takes {params:?}, not {passed:?}"),
+        ));
+    }
+    let unnarrowed = signature
+        .parameters()
+        .iter()
+        .zip(args)
+        .find_map(|(parameter, arg)| {
+            let Arg::Value(value) = arg else {
+                return None;
+            };
+            let ty = variables.get(*parameter)?.ty();
+            store_narrowing(types, ty, value).map(|width| (width, ty))
+        });
+    if let Some((width, ty)) = unnarrowed {
+        return Err(broken(
+            constructor,
+            span,
+            format!(
+                "an argument is not narrowed to the {} bits of {ty}",
+                width.bits()
+            ),
         ));
     }
     if let Some(other) = args.iter().find_map(Arg::program) {

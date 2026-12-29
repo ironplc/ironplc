@@ -29,8 +29,12 @@ use crate::value_type::operand_type_name;
 use crate::variable_type;
 use ironplc_parser::options::CompilerOptions;
 
+mod omitted_input;
+mod overloaded_call;
+
 /// Returns the library with every expression's type, and the unqualified
-/// enumerated values whose type is ambiguous (`P2043`).
+/// enumerated values whose type is ambiguous (`P2043`) and the calls of a
+/// base set's overload that no implementation takes (`P4144`).
 pub fn apply(
     lib: Library,
     symbols: &SymbolEnvironment,
@@ -47,6 +51,7 @@ pub fn apply(
         options: *options,
         named_enumerations,
         ambiguous: Vec::new(),
+        overload_problems: Vec::new(),
         calls: Vec::new(),
     };
 
@@ -55,24 +60,9 @@ pub fn apply(
         .ambiguous
         .iter()
         .map(enumerated_value_type::ambiguous)
+        .chain(resolver.overload_problems)
         .collect();
     Ok((library, diagnostics))
-}
-
-/// Returns true if the type name is an IEC 61131-3 generic type category.
-///
-/// These are abstract types used in stdlib function signatures that must be
-/// resolved to concrete types based on the actual arguments.
-fn is_generic_type(tn: &TypeName) -> bool {
-    const GENERIC_TYPES: &[&str] = &[
-        "ANY",
-        "ANY_NUM",
-        "ANY_REAL",
-        "ANY_INT",
-        "ANY_BIT",
-        "ANY_STRING",
-    ];
-    GENERIC_TYPES.iter().any(|name| TypeName::from(name) == *tn)
 }
 
 /// The inputs of `f` when every argument is an input, in the order the call
@@ -85,18 +75,33 @@ fn all_inputs(f: &Function) -> Option<Vec<&Expr>> {
         .collect()
 }
 
+/// Returns true when `expr` has the error type.
+fn is_error(expr: &Expr) -> bool {
+    expr.expr_type == Some(ExprType::Error)
+}
+
 /// The type of an operation on two operands that keeps their type: the
-/// concrete operand's when the other is an untyped literal (an untyped
-/// literal and a `DWORD` give a `DWORD`), else the left operand's, else the
-/// right's.
+/// error type when either operand has it, else the concrete operand's when
+/// the other is an untyped literal (an untyped literal and a `DWORD` give a
+/// `DWORD`), else the left operand's, else the right's.
 fn prefer_concrete(left: &Option<ExprType>, right: &Option<ExprType>) -> Option<ExprType> {
     match (left, right) {
+        (Some(ExprType::Error), _) | (_, Some(ExprType::Error)) => Some(ExprType::Error),
         (Some(ExprType::Literal(_)), Some(concrete @ ExprType::Concrete(_))) => {
             Some(concrete.clone())
         }
         (Some(left), _) => Some(left.clone()),
         (None, right) => right.clone(),
     }
+}
+
+/// The type of a call to `ADD`, `SUB`, `MUL`, `DIV` or `MOD` that the
+/// overloads decide.
+enum OverloadedCall {
+    /// The result type of the overload that applies.
+    Result(TypeName),
+    /// The error type: an input has it, or no overload applies.
+    Error,
 }
 
 struct ExprTypeResolver<'a> {
@@ -113,6 +118,8 @@ struct ExprTypeResolver<'a> {
     /// The unqualified enumerated values left ambiguous so far. A value
     /// leaves the list when the place it is used in gives it a type.
     ambiguous: Vec<EnumeratedValue>,
+    /// The calls of a base set's overload that no implementation takes.
+    overload_problems: Vec<Diagnostic>,
     /// The calls the fold is inside, innermost last: an
     /// [`ExprKind::CallOutput`] reads an output of the innermost.
     calls: Vec<CallFrame>,
@@ -121,18 +128,15 @@ struct ExprTypeResolver<'a> {
 /// A call whose arguments the fold is inside, for the type of the outputs a
 /// [`ExprKind::CallOutput`] reads from it.
 enum CallFrame {
-    /// A call of the function block instance of this name: its output `q`
-    /// has the type `instance.q` has.
-    Instance(Id),
+    /// A call of this function block instance: its output `q` has the type
+    /// `instance.q` has.
+    Instance(InstancePath),
     /// A call of the function of this name: an output has the type its
     /// signature declares.
     Function(Id),
     /// A call of a method on a receiver: an output has the type the method
-    /// declares it with. A receiver other than an instance has none.
-    Method {
-        receiver: MethodReceiver,
-        method: Id,
-    },
+    /// declares it with. A `THIS^` or `SUPER^` receiver gives it none.
+    Method { receiver: InstancePath, method: Id },
 }
 
 impl ExprTypeResolver<'_> {
@@ -146,51 +150,80 @@ impl ExprTypeResolver<'_> {
             // precise one for an alias (`x : MyByte` is a `MyByte`).
             ExprKind::Variable(var) => self.variable_type_id(var).map(ExprType::Concrete),
             ExprKind::BinaryOp(op) => {
+                if is_error(&op.left) || is_error(&op.right) {
+                    return Some(ExprType::Error);
+                }
                 let left = self.operand_name(&op.left);
                 let right = self.operand_name(&op.right);
                 // The type of the overload that applies (see
-                // `intermediates::arithmetic_overload`). Where none is
-                // judged or none applies, the left operand's type, so later
-                // passes still see a type and the operator rule reports it.
-                match resolve_arithmetic_overload(
+                // `intermediates::arithmetic_overload`). Where none applies,
+                // the operator rule reports the expression and it has the
+                // error type, so nothing enclosing it is judged against a
+                // type the operands do not have. Where none is judged, the
+                // left operand's type, so codegen can still place it.
+                let result = match resolve_arithmetic_overload(
                     &op.op,
                     left.as_ref(),
                     right.as_ref(),
                     &self.options,
                 ) {
                     Some(Overload::Numeric { result } | Overload::Typed { result, .. }) => {
-                        return self.expr_type_named(result);
+                        self.expr_type_named(result)
                     }
-                    Some(Overload::Unchecked { .. }) | None => {}
-                }
-                prefer_concrete(&op.left.expr_type, &op.right.expr_type)
+                    Some(Overload::Unchecked { .. }) => {
+                        prefer_concrete(&op.left.expr_type, &op.right.expr_type)
+                    }
+                    None => Some(ExprType::Error),
+                };
+                self.narrowed(result, &GenericTypeName::AnyNum)
             }
-            ExprKind::UnaryOp(op) => op.term.expr_type.clone(),
+            ExprKind::UnaryOp(op) => {
+                let category = match op.op {
+                    UnaryOp::Neg | UnaryOp::Pos => GenericTypeName::AnyNum,
+                    UnaryOp::Not => GenericTypeName::AnyBit,
+                };
+                self.narrowed(op.term.expr_type.clone(), &category)
+            }
             ExprKind::Compare(compare) => match compare.op.kind() {
                 // AND, OR and XOR, and their short-circuit forms AND_THEN
                 // and OR_ELSE, have the type both operands widen to, as the
                 // function forms do: `w OR lw` on a `WORD` and an `LWORD` is
                 // an `LWORD`, and `d AND 16#FF` on a `DWORD` is a `DWORD`.
-                CompareOpKind::Bitwise => self.inputs_of_one_type_result(
-                    &[&compare.left, &compare.right],
-                    InputsOfOneType {
-                        first: 0,
-                        result: OneTypeResult::Common,
-                    },
+                CompareOpKind::Bitwise => self.narrowed(
+                    self.inputs_of_one_type_result(
+                        &[&compare.left, &compare.right],
+                        InputsOfOneType {
+                            first: 0,
+                            result: OneTypeResult::Common,
+                        },
+                    ),
+                    &GenericTypeName::AnyBit,
                 ),
                 CompareOpKind::Equality | CompareOpKind::Ordering => {
                     self.expr_type_named(TypeName::from("BOOL"))
                 }
             },
             ExprKind::Function(f) => {
-                if let Some(result) = self.resolve_overloaded_call(f) {
-                    return self.expr_type_named(result);
+                match self.resolve_overloaded_call(f) {
+                    Some(OverloadedCall::Result(result)) => {
+                        return self
+                            .narrowed(self.expr_type_named(result), &GenericTypeName::AnyNum)
+                    }
+                    Some(OverloadedCall::Error) => return Some(ExprType::Error),
+                    None => {}
                 }
                 let sig = self.function_environment.get(&f.name)?;
-                let return_type = sig.return_type.as_ref()?.to_type_name();
-                if !is_generic_type(&return_type) {
-                    return self.expr_type_named(return_type);
+                // A reference spelled in place names no type; the type it is
+                // was recorded in the return type when it was resolved.
+                if let FunctionReturnType::Reference(reference) = sig.return_type.as_ref()? {
+                    return reference.type_id.map(ExprType::Concrete);
                 }
+                let return_type = sig.return_type.as_ref()?.to_type_name();
+                // A generic category, such as the ANY_ELEMENTARY of MIN,
+                // is resolved to a concrete type from the arguments.
+                let Ok(generic) = GenericTypeName::try_from(&return_type.id) else {
+                    return self.expr_type_named(return_type);
+                };
                 match &sig.builtin_function {
                     // An integer of whichever type its context stores it
                     // at, which the literal pass gives it (ADR-0028).
@@ -206,30 +239,37 @@ impl ExprTypeResolver<'_> {
                     .and_then(BuiltinFunction::inputs_of_one_type)
                 {
                     if let Some(inputs) = all_inputs(f) {
-                        return self.inputs_of_one_type_result(&inputs, shape);
+                        return self
+                            .narrowed(self.inputs_of_one_type_result(&inputs, shape), &generic);
                     }
                 }
                 // Generic return type: infer concrete type from the first argument
                 // whose parameter declaration type matches the generic return type.
                 // This correctly skips selector parameters whose type differs from
-                // the return type (e.g., BOOL for SEL, ANY_INT for MUX).
-                let generic =
-                    ParameterType::Generic(GenericTypeName::try_from(&return_type.id).ok()?);
-                sig.inputs_of(&f.param_assignment)
-                    .find_map(|(param, expr)| {
-                        if param.param_type == generic {
-                            expr.expr_type.clone()
-                        } else {
-                            None
-                        }
-                    })
+                // the return type (e.g., BOOL for SEL, ANY_INT for MUX). When any
+                // such argument has the error type, so does the call: the type
+                // binds to it as much as to the first.
+                let category = generic.clone();
+                let generic = ParameterType::Generic(generic);
+                let mut bound = sig
+                    .inputs_of(&f.param_assignment)
+                    .filter(|(param, _)| param.param_type == generic)
+                    .filter_map(|(_, expr)| expr.expr_type.clone());
+                let first = bound.next()?;
+                if first == ExprType::Error || bound.any(|t| t == ExprType::Error) {
+                    return Some(ExprType::Error);
+                }
+                self.narrowed(Some(first), &category)
             }
             // The method's return type. A call to a method without a return
             // type has no type here; the method call rule reports it.
             ExprKind::MethodCall(call) => {
-                let block = match &call.receiver {
-                    MethodReceiver::Instance(instance) => self.declared_type_id(instance)?,
-                    MethodReceiver::SelfRef(self_ref) => {
+                let block = match (&call.receiver.head, call.receiver.steps.as_slice()) {
+                    (PathHead::Named(instance), []) => self.declared_type_id(instance)?,
+                    (PathHead::InList(_), _) | (_, [_, ..]) => {
+                        self.symbolic_type_id(&call.receiver.to_variable())?
+                    }
+                    (PathHead::SelfRef(self_ref), []) => {
                         let block = self
                             .symbols
                             .self_type(&self.scope.current(), self_ref.kind)?;
@@ -238,9 +278,17 @@ impl ExprTypeResolver<'_> {
                 };
                 // The result's type named again, as a function call's
                 // is, so a `STRING[10]` result types the call as `STRING`.
+                // A reference spelled in place names no type, so it is the
+                // type the method recorded, as it is for a function call.
                 let result = self.method_of(block, &call.method)?.result_type()?;
-                let return_type = self.type_environment.name_of(result)?.clone();
-                self.expr_type_named(return_type)
+                match self.type_environment.name_of(result) {
+                    Some(return_type) => self.expr_type_named(return_type.clone()),
+                    None => self
+                        .type_environment
+                        .get_by_id(result)
+                        .filter(|attributes| attributes.representation.is_reference())
+                        .map(|_| ExprType::Concrete(result)),
+                }
             }
             ExprKind::EnumeratedValue(ev) => match &ev.type_name {
                 Some(type_name) => self.expr_type_named(type_name.clone()),
@@ -255,12 +303,24 @@ impl ExprTypeResolver<'_> {
                     .reference_to(target)
                     .map(ExprType::Concrete)
             }
+            // `THIS` is a pointer to the enclosing function block. Outside
+            // one it has no type; `rule_self_reference_context` reports it.
+            ExprKind::This(_) => {
+                let block = self
+                    .symbols
+                    .self_type(&self.scope.current(), SelfRefKind::This)?;
+                let target = self.type_environment.id_of(&block)?;
+                self.type_environment
+                    .reference_to(target)
+                    .map(ExprType::Concrete)
+            }
             // Dereferencing a reference gives the type it references.
             ExprKind::Deref(inner) => match &inner.expr_type {
                 Some(ExprType::Concrete(reference) | ExprType::Inferred(reference)) => self
                     .type_environment
                     .referenced_type(*reference)
                     .map(ExprType::Concrete),
+                Some(ExprType::Error) => Some(ExprType::Error),
                 Some(ExprType::Literal(_) | ExprType::Null) | None => None,
             },
             ExprKind::Null(_) => Some(ExprType::Null),
@@ -269,6 +329,11 @@ impl ExprTypeResolver<'_> {
             // keeps.
             ExprKind::ImplicitConversion(_) => None,
             ExprKind::CallOutput(output) => self.call_output_type(output).map(ExprType::Concrete),
+            // An input a call omits has the type its parameter has in the
+            // call, which the call gives it (`omitted_input`).
+            ExprKind::OmittedInput(_) => None,
+            // The type it names, which is what `SIZEOF` sizes.
+            ExprKind::TypeName(type_name) => self.expr_type_named(type_name.clone()),
         }
     }
 
@@ -280,9 +345,7 @@ impl ExprTypeResolver<'_> {
         match self.calls.last()? {
             CallFrame::Instance(instance) => {
                 self.symbolic_type_id(&SymbolicVariableKind::Structured(StructuredVariable {
-                    record: Box::new(SymbolicVariableKind::Named(NamedVariable {
-                        name: instance.clone(),
-                    })),
+                    record: Box::new(instance.to_variable()),
                     field: output.clone(),
                 }))
             }
@@ -298,14 +361,16 @@ impl ExprTypeResolver<'_> {
                     ParameterType::Generic(_) | ParameterType::Unresolved(_) => None,
                 }
             }
-            CallFrame::Method {
-                receiver: MethodReceiver::Instance(instance),
-                method,
-            } => {
-                let block = self.declared_type_id(instance)?;
+            // A receiver that is a variable gives its outputs a type;
+            // `THIS^` and `SUPER^` do not.
+            CallFrame::Method { receiver, method } => {
+                let block = match receiver.as_named() {
+                    Some(instance) => self.declared_type_id(instance)?,
+                    None if receiver.steps.is_empty() => return None,
+                    None => self.symbolic_type_id(&receiver.to_variable())?,
+                };
                 self.method_of(block, method)?.output_type(output)
             }
-            CallFrame::Method { .. } => None,
         }
     }
 
@@ -386,9 +451,44 @@ impl ExprTypeResolver<'_> {
     /// The type a value the input `input` of the function block instance
     /// `instance` receives is expected to have: the declared type of the
     /// field, own or inherited.
-    fn function_block_input_type(&self, instance: &Id, input: &Id) -> Option<TypeId> {
+    fn function_block_input_type(&self, instance: &InstancePath, input: &Id) -> Option<TypeId> {
         self.type_environment
-            .field_type(self.declared_type_id(instance)?, input)
+            .field_type(self.symbolic_type_id(&instance.to_variable())?, input)
+    }
+
+    /// The type of an operation declared on the category `category` whose
+    /// value is `result`, the type it takes from its operands.
+    ///
+    /// An operation whose result takes the type of an untyped integer literal
+    /// computes a value of the category it is declared on, and the literal
+    /// stands for the part of that category it can be (ADR-0067): an
+    /// arithmetic operation, a negation or a numeric function such as `ABS`
+    /// computes an integer (`ANY_INT`), so `16#0F + 1` is not a bit string; a
+    /// bitwise operation, a shift or a rotation computes a bit string, so
+    /// `16#0F AND 16#F0` is not an integer. A selection such as `SEL` or
+    /// `MAX`, declared on every type, leaves the literal a literal.
+    ///
+    /// With `--allow-untyped-int-to-bit-string`, an integer whose width its
+    /// context picks is accepted as a bit string, so a bitwise operation on
+    /// literals is such an integer, which may also be stored in an integer,
+    /// as the dialects that enable the flag accept. It is not a literal, so
+    /// `NOT 1` is no more a `BOOL` there than in the other dialects
+    /// (ADR-0086).
+    fn narrowed(&self, result: Option<ExprType>, category: &GenericTypeName) -> Option<ExprType> {
+        if result != Some(ExprType::Literal(GenericTypeName::UnsignedIntLiteral)) {
+            return result;
+        }
+        match category {
+            GenericTypeName::AnyNum
+            | GenericTypeName::AnyInt
+            | GenericTypeName::AnyReal
+            | GenericTypeName::AnyMagnitude => Some(ExprType::Literal(GenericTypeName::AnyInt)),
+            GenericTypeName::AnyBit if self.options.allow_untyped_int_to_bit_string => {
+                Some(ExprType::Literal(GenericTypeName::AnyInt))
+            }
+            GenericTypeName::AnyBit => Some(ExprType::Literal(GenericTypeName::UntypedBitString)),
+            _ => result,
+        }
     }
 
     /// The type `type_name` names: a literal of the category a generic name
@@ -407,30 +507,40 @@ impl ExprTypeResolver<'_> {
         operand_type_name(self.type_environment, expr.expr_type.as_ref()?)
     }
 
-    /// Returns the result type of a call to `ADD`, `SUB`, `MUL` or `DIV`, the
-    /// arithmetic functions with typed overloads, from the overload that
-    /// applies to its inputs folded from the left: `SUB(d1, d2)` on `DATE`
-    /// is `TIME`, and `ADD(i, d)` on `INT` and `DINT` is `DINT`.
+    /// Returns the result type of a call to `ADD`, `SUB`, `MUL`, `DIV` or
+    /// `MOD`, the function forms of the arithmetic operators, from the
+    /// overload that applies to its inputs folded from the left:
+    /// `SUB(d1, d2)` on `DATE` is `TIME`, and `ADD(i, d)` on `INT` and `DINT`
+    /// is `DINT`.
+    ///
+    /// The call has the error type when an input has it, or when no
+    /// overload applies to a step of the fold; the operator rule reports
+    /// the latter, or the function-call rule an argument of `MOD` outside
+    /// its category.
     ///
     /// Returns `None` for any other function, for a call with an output
-    /// assignment, or when no overload is judged or applies; the caller then
-    /// types the call from its signature.
-    fn resolve_overloaded_call(&self, f: &Function) -> Option<TypeName> {
+    /// assignment, or when no overload is judged; the caller then types the
+    /// call from its signature.
+    fn resolve_overloaded_call(&self, f: &Function) -> Option<OverloadedCall> {
         let form = operator_function_form(&f.name.to_string())?;
         let FormOf::Arithmetic(op) = &form.operator else {
             return None;
         };
-        if form.typed_overloads().is_empty() {
-            return None;
+        let inputs = all_inputs(f)?;
+        if inputs.iter().any(|input| is_error(input)) {
+            return Some(OverloadedCall::Error);
         }
-        let names: Vec<Option<TypeName>> = all_inputs(f)?
+        let names: Vec<Option<TypeName>> = inputs
             .into_iter()
             .map(|input| self.operand_name(input))
             .collect();
         let inputs: Vec<Option<&TypeName>> = names.iter().map(Option::as_ref).collect();
         match resolve_arithmetic_fold(op, &inputs, &self.options) {
-            Ok(Overload::Numeric { result } | Overload::Typed { result, .. }) => Some(result),
-            Ok(Overload::Unchecked { .. }) | Err(_) => None,
+            Ok(Overload::Numeric { result } | Overload::Typed { result, .. }) => {
+                Some(OverloadedCall::Result(result))
+            }
+            Ok(Overload::Unchecked { .. }) => None,
+            Err(_) => Some(OverloadedCall::Error),
         }
     }
 
@@ -467,12 +577,17 @@ impl ExprTypeResolver<'_> {
     /// compares at its concrete left operand's;
     /// `rule_function_inputs_common_type` reports the call, as the
     /// comparison rule reports the comparison.
+    ///
+    /// When an input has the error type, so does the call.
     fn inputs_of_one_type_result(
         &self,
         inputs: &[&Expr],
         shape: InputsOfOneType,
     ) -> Option<ExprType> {
         let inputs = inputs.get(shape.first..)?;
+        if inputs.iter().any(|input| is_error(input)) {
+            return Some(ExprType::Error);
+        }
         let index = match shape.result {
             OneTypeResult::First => 0,
             OneTypeResult::Common => {
@@ -523,7 +638,7 @@ impl ExprTypeResolver<'_> {
                         let tn: TypeName = elem.into();
                         tn
                     })
-                    .unwrap_or_else(|| TypeName::from("ANY_INT")),
+                    .unwrap_or_else(|| untyped_integer_category(lit).into()),
             ),
             ConstantKind::RealLiteral(lit) => Some(
                 lit.data_type
@@ -603,6 +718,21 @@ impl Fold<Diagnostic> for ExprTypeResolver<'_> {
             }
         }
 
+        // A call of a base set's overload that `fold_function` left as one
+        // selected no implementation (ADR-0094), so it has the error type.
+        if let ExprKind::Function(f) = &expr.kind {
+            if self.function_environment.overload(&f.name).is_some() {
+                expr.expr_type = Some(ExprType::Error);
+                return Ok(expr);
+            }
+        }
+
+        // An input a call of a standard function omits has the type its
+        // parameter has in the call, which the call's own type depends on.
+        if let ExprKind::Function(f) = &mut expr.kind {
+            self.type_omitted_inputs(f);
+        }
+
         // Then determine type based on the (now-folded) kind
         if !matches!(expr.kind, ExprKind::ImplicitConversion(_)) {
             expr.expr_type = self.resolve_type(&expr.kind);
@@ -622,7 +752,12 @@ impl Fold<Diagnostic> for ExprTypeResolver<'_> {
         self.calls.push(CallFrame::Function(node.name.clone()));
         let folded = node.recurse_fold(self);
         self.calls.pop();
-        folded
+        // A call of a base set's overload, in an expression or a statement,
+        // is a call of the implementation its argument selects (ADR-0094),
+        // once the argument's type is known.
+        let mut folded = folded?;
+        self.resolve_overload(&mut folded);
+        Ok(folded)
     }
 
     fn fold_method_call(&mut self, node: MethodCall) -> Result<MethodCall, Diagnostic> {
@@ -636,36 +771,33 @@ impl Fold<Diagnostic> for ExprTypeResolver<'_> {
     }
 
     fn fold_fb_call(&mut self, node: FbCall) -> Result<FbCall, Diagnostic> {
-        self.calls.push(CallFrame::Instance(node.var_name.clone()));
+        self.calls.push(CallFrame::Instance(node.instance.clone()));
         let folded = node.recurse_fold(self);
         self.calls.pop();
         let mut node = folded?;
         // An unqualified enumerated value passed to an input has its type.
         for param in &mut node.params {
             if let ParamAssignmentKind::NamedInput(input) = param {
-                let input_type = self.function_block_input_type(&node.var_name, &input.name);
+                let input_type = self.function_block_input_type(&node.instance, &input.name);
                 self.type_from_context(&mut input.expr, input_type);
             }
         }
         Ok(node)
     }
+}
 
-    fn fold_initial_value_assignment_kind(
-        &mut self,
-        node: InitialValueAssignmentKind,
-    ) -> Result<InitialValueAssignmentKind, Diagnostic> {
-        if let InitialValueAssignmentKind::Simple(simple) = &node {
-            if let Some(resolved) = self
-                .type_environment
-                .resolve_elementary_type_name(&simple.type_name)
-            {
-                return Ok(InitialValueAssignmentKind::Simple(SimpleInitializer {
-                    type_name: resolved,
-                    initial_value: simple.initial_value.clone(),
-                }));
-            }
-        }
-        node.recurse_fold(self)
+/// The category of `literal`, an integer literal written without a type
+/// prefix.
+///
+/// An unsigned literal (`16#A5`, `165`) has a category of its own, so that
+/// it can be told from an integer whose type its context picks, such as the
+/// result of `TRUNC`. A signed one (`-1`) is `ANY_INT`. Both are judged as
+/// `ANY_INT` (see `type_compat`).
+fn untyped_integer_category(literal: &IntegerLiteral) -> GenericTypeName {
+    if literal.value.is_neg {
+        GenericTypeName::AnyInt
+    } else {
+        GenericTypeName::UnsignedIntLiteral
     }
 }
 

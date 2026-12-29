@@ -40,7 +40,7 @@ fn parse_when_function_with_any_num_return_type_then_parses() {
     let func = cast!(&lib.elements[0], LibraryElementKind::FunctionDeclaration);
     assert_eq!(
         func.return_type,
-        FunctionReturnType::Named(TypeName::from("ANY_NUM"))
+        Some(FunctionReturnType::Named(TypeName::from("ANY_NUM")))
     );
 }
 
@@ -99,7 +99,7 @@ fn parse_when_all_generic_type_names_then_parses() {
         let func = cast!(&lib.elements[0], LibraryElementKind::FunctionDeclaration);
         assert_eq!(
             func.return_type,
-            FunctionReturnType::Named(TypeName::from(generic_type)),
+            Some(FunctionReturnType::Named(TypeName::from(generic_type))),
             "Return type mismatch for {}",
             generic_type
         );
@@ -119,7 +119,10 @@ fn parse_when_function_with_string_length_return_type_then_parses() {
 
     assert_eq!(lib.elements.len(), 1);
     let func = cast!(&lib.elements[0], LibraryElementKind::FunctionDeclaration);
-    let spec = cast!(&func.return_type, FunctionReturnType::String);
+    let spec = cast!(
+        func.return_type.as_ref().unwrap(),
+        FunctionReturnType::String
+    );
     assert_eq!(spec.width, dsl::common::StringType::String);
     assert!(spec.length.is_some());
 }
@@ -137,7 +140,10 @@ fn parse_when_function_with_wstring_length_return_type_then_parses() {
 
     assert_eq!(lib.elements.len(), 1);
     let func = cast!(&lib.elements[0], LibraryElementKind::FunctionDeclaration);
-    let spec = cast!(&func.return_type, FunctionReturnType::WString);
+    let spec = cast!(
+        func.return_type.as_ref().unwrap(),
+        FunctionReturnType::WString
+    );
     assert_eq!(spec.width, dsl::common::StringType::WString);
     assert!(spec.length.is_some());
 }
@@ -161,7 +167,10 @@ fn parse_when_function_with_string_paren_length_return_type_then_parses() {
 
     assert_eq!(lib.elements.len(), 1);
     let func = cast!(&lib.elements[0], LibraryElementKind::FunctionDeclaration);
-    let spec = cast!(&func.return_type, FunctionReturnType::String);
+    let spec = cast!(
+        func.return_type.as_ref().unwrap(),
+        FunctionReturnType::String
+    );
     assert_eq!(spec.width, dsl::common::StringType::String);
     assert!(spec.length.is_some());
 }
@@ -179,7 +188,10 @@ fn parse_when_function_with_wstring_paren_length_return_type_then_parses() {
 
     assert_eq!(lib.elements.len(), 1);
     let func = cast!(&lib.elements[0], LibraryElementKind::FunctionDeclaration);
-    let spec = cast!(&func.return_type, FunctionReturnType::WString);
+    let spec = cast!(
+        func.return_type.as_ref().unwrap(),
+        FunctionReturnType::WString
+    );
     assert_eq!(spec.width, dsl::common::StringType::WString);
     assert!(spec.length.is_some());
 }
@@ -399,7 +411,10 @@ fn parse_when_function_with_bare_string_return_type_then_parses() {
 
     assert_eq!(lib.elements.len(), 1);
     let func = cast!(&lib.elements[0], LibraryElementKind::FunctionDeclaration);
-    let spec = cast!(&func.return_type, FunctionReturnType::String);
+    let spec = cast!(
+        func.return_type.as_ref().unwrap(),
+        FunctionReturnType::String
+    );
     assert_eq!(spec.width, dsl::common::StringType::String);
     assert!(spec.length.is_none());
 }
@@ -458,4 +473,30 @@ fn parse_when_struct_member_with_string_length_then_parses() {
             MY_FUNC := 0;
             END_FUNCTION",
     );
+}
+
+#[test]
+fn parse_when_function_returns_subrange_with_constant_bound_then_bound_is_constant() {
+    let source = "FUNCTION F : UINT(0..MaxN)
+            F := 1;
+            END_FUNCTION";
+    let lib = parse_text(source);
+
+    let func = cast!(&lib.elements[0], LibraryElementKind::FunctionDeclaration);
+    let subrange = cast!(
+        func.return_type.as_ref().unwrap(),
+        FunctionReturnType::Subrange
+    );
+    let spec = cast!(&subrange.spec, SpecificationKind::Inline);
+    assert_eq!(spec.type_name, dsl::common::ElementaryTypeName::UINT);
+    assert_eq!(
+        spec.subrange.end,
+        dsl::common::SignedIntegerRef::Constant(Box::new(dsl::common::ConstantRef::bare(
+            Id::from("MaxN")
+        )))
+    );
+    // The span covers the whole type, from its name to its `)`, which is
+    // what the flag's diagnostic points at.
+    let span = &subrange.span;
+    assert_eq!(&source[span.start..span.end], "UINT(0..MaxN)");
 }

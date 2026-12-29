@@ -13,15 +13,19 @@
 //!   is `v^` (REQ-LOW-lowering-033, REQ-LOW-lowering-092);
 //! * a method has the variables a function has, and reaches the fields of
 //!   its function block through its instance parameter, as the block's body
-//!   does;
+//!   does. A method's `VAR_INST` is such a field too, which only that method
+//!   names;
 //! * a global is a variable of its own, and a `VAR_EXTERNAL` names the
 //!   global it refers to rather than a variable of its own
-//!   (REQ-LOW-lowering-022).
+//!   (REQ-LOW-lowering-022);
+//! * a `VAR_STAT` of a function, function block or method is a global, held
+//!   once whichever call or instance names it.
 //!
 //! Each declaration gets one variable, by its [`DeclRef`], so two variables
 //! of one name in different scopes are different variables
 //! (REQ-LOW-lowering-020).
 
+use ironplc_analyzer::method_field_name;
 use ironplc_analyzer::symbol_environment::{
     DeclRef, Resolution, ScopeKind, ScopePath, SymbolInfo, SymbolKind,
 };
@@ -37,6 +41,7 @@ use ironplc_ir::lowered::{
     PouId, Retention, Section, TypeEntry, TypeId, TypeKind, VarId,
 };
 
+use crate::execution_model::static_name;
 use crate::{Body, Lowered, Lowering, Unlowered};
 
 /// What lowering knows of the body a statement belongs to, and what encloses
@@ -70,21 +75,26 @@ pub(crate) enum CallOutputs {
     Temporaries(Vec<(Id, Place)>),
 }
 
-/// The instance parameter of a body and the fields of its type.
+/// The instance a body works on: its instance parameter, and the place of
+/// the instance itself, whose fields the body's names reach.
 #[derive(Clone, Debug)]
 pub(crate) struct Instance {
+    /// The instance parameter, a non-null reference to the instance.
     pub(crate) this: VarId,
-    /// The type of the instance `this` refers to.
-    pub(crate) instance_type: TypeId,
-    /// The name of each field of the instance's type, by position.
-    field_names: Vec<Id>,
+    /// The instance itself: what `this` refers to, or, in `init`, which runs
+    /// in no body, the variable that holds the instance
+    /// ([`BodyFrame::held_by`]).
+    pub(crate) root: Place,
     /// The scope that declares the fields: the body's own for a program or
     /// function block, and its block's for a method.
     scope: ScopeKind,
-    /// The variable that holds the instance itself, when the fields are
-    /// reached through it rather than through `this`: in `init`, which runs
-    /// in no body and so has no instance parameter.
-    holder: Option<VarId>,
+}
+
+impl Instance {
+    /// The scope that declares the instance's fields.
+    pub(crate) fn scope(&self) -> &ScopeKind {
+        &self.scope
+    }
 }
 
 impl<'e> BodyFrame<'e> {
@@ -121,14 +131,14 @@ impl<'e> BodyFrame<'e> {
         self.call_outputs
     }
 
-    /// This frame, with the fields of its instance reached through the
-    /// variable `holder`, which holds the instance, rather than through the
-    /// body's instance parameter: the frame an initializer of a field of a
-    /// program instance is lowered in, as `init` runs in no body.
-    pub(crate) fn held_by(&self, holder: VarId) -> BodyFrame<'e> {
+    /// This frame with its instance at `holder`, the variable that holds
+    /// the instance, rather than at what the body's instance parameter
+    /// refers to: the frame an initializer of a field of a program instance
+    /// is lowered in, as `init` runs in no body.
+    pub(crate) fn held_by(&self, holder: Place) -> BodyFrame<'e> {
         let mut frame = self.clone();
         if let Some(instance) = frame.instance.as_mut() {
-            instance.holder = Some(holder);
+            instance.root = holder;
         }
         frame
     }
@@ -251,12 +261,15 @@ impl<'a> Lowering<'a> {
     /// `VAR_TEMP`, a `VAR_EXTERNAL`, a global variable or an access path,
     /// which a PLCopen program declares in its interface and statements
     /// reach in global scope, and a located variable with no name, which no
-    /// statement names (REQ-LOW-lowering-170).
+    /// statement names (REQ-LOW-lowering-170); then the trigger of each of
+    /// its edge inputs (REQ-LOW-lowering-222).
     fn instance_fields(&mut self, variables: &[VarDecl]) -> Lowered<Vec<Field>> {
         let mut fields = Vec::new();
         for decl in variables {
             let section = match decl.var_type {
                 VariableType::VarTemp
+                | VariableType::VarInst
+                | VariableType::VarStat
                 | VariableType::External
                 | VariableType::Global
                 | VariableType::Access => continue,
@@ -282,13 +295,27 @@ impl<'a> Lowering<'a> {
                 Some(section),
                 ty,
             );
-            fields.push(field.declared(location, retention(&decl.qualifier)));
+            fields.push(field.declared(
+                location,
+                retention(&decl.qualifier),
+                decl.qualifier == DeclarationQualifier::Constant && !decl.is_input_constant(),
+            ));
         }
+        let edges = variables.iter().filter_map(|decl| {
+            let edge = decl.edge?;
+            Some((
+                decl.identifier.symbolic_id()?,
+                edge,
+                retention(&decl.qualifier),
+            ))
+        });
+        fields.extend(self.trigger_fields(edges)?);
         Ok(fields)
     }
 
-    /// The instance parameter of the body of `pou`, a non-null reference to
-    /// `instance_type`, whose fields `scope` declares.
+    /// The instance of the body of `pou`, of type `instance_type`, whose
+    /// fields `scope` declares, reached through the body's instance
+    /// parameter, a non-null reference to it.
     fn instance(
         &mut self,
         pou: PouId,
@@ -296,28 +323,16 @@ impl<'a> Lowering<'a> {
         instance_type: TypeId,
         scope: ScopeKind,
     ) -> Result<Instance, Diagnostic> {
-        let field_names = self
-            .program
-            .types()
-            .fields(instance_type)
-            .unwrap_or_default()
-            .iter()
-            .map(|field| Id::from(&field.name.to_string()))
-            .collect();
-        let this_type = self.non_null_reference(instance_type, &name.span())?;
+        let span = name.span();
+        let this_type = self.non_null_reference(instance_type, &span)?;
         let this = self.program.push_declared_variable(
-            DebugName::new("THIS", name.span()),
+            DebugName::new("THIS", span.clone()),
             Owner::Pou(pou),
             Declared::in_section(Section::Instance),
             this_type,
         )?;
-        Ok(Instance {
-            this,
-            instance_type,
-            field_names,
-            scope,
-            holder: None,
-        })
+        let root = self.program.deref(self.program.var(this, &span)?, &span)?;
+        Ok(Instance { this, root, scope })
     }
 
     /// The place `name` refers to in the body of `frame`. A name that is no
@@ -341,10 +356,15 @@ impl<'a> Lowering<'a> {
         if decl.scope == ScopeKind::Global || info.variable_type == Some(VariableType::Global) {
             return self.global_variable(decl, info, span);
         }
+        // A `VAR_STAT` is held once, not in the body's frame or instance,
+        // whichever body names it: its own POU's, or a method of its block.
+        if info.variable_type == Some(VariableType::VarStat) {
+            return self.static_variable(decl, info, span);
+        }
         if let Some(instance) = frame
             .instance
             .as_ref()
-            .filter(|instance| instance.scope == decl.scope)
+            .filter(|instance| self.is_field_of(instance, &decl))
         {
             match info.variable_type {
                 // A `VAR_TEMP` of a program or function block is a variable
@@ -354,29 +374,31 @@ impl<'a> Lowering<'a> {
                     let owner = Owner::Pou(frame.pou);
                     return self.declared_variable(decl, info, owner, false, span);
                 }
-                // A `VAR_IN_OUT` of a program or function block is a field
-                // its call binds, which lowering does not express yet.
-                Some(VariableType::VarTemp | VariableType::InOut) => return Err(Unlowered::NotYet),
+                // A `VAR_TEMP` of a block, named in a method, is not
+                // lowered yet.
+                Some(VariableType::VarTemp) => return Err(Unlowered::NotYet),
+                // A `VAR_IN_OUT` of a function block is a field that holds a
+                // reference to the variable the call binds, reached through
+                // `^` (REQ-LOW-lowering-232). A program's is not lowered yet.
+                Some(VariableType::InOut) => {
+                    let field = self.field_of(instance.root.clone(), &decl.name, span)?;
+                    if self.program.types().reference(field.ty()).is_none() {
+                        return Err(Unlowered::NotYet);
+                    }
+                    return Ok(self.program.deref(field, span)?);
+                }
                 Some(_) | None => {}
             }
-            let field = instance
-                .field_names
-                .iter()
-                .position(|field| *field == decl.name)
-                .and_then(|position| self.program.field_idx(instance.instance_type, position))
-                .ok_or(Unlowered::NotYet)?;
-            let instance_place = match instance.holder {
-                Some(holder) => self.program.var(holder, span)?,
-                None => {
-                    let this = self.program.var(instance.this, span)?;
-                    self.program.deref(this, span)?
-                }
-            };
-            return Ok(self.program.field(instance_place, field, span)?);
+            let root = instance.root.clone();
+            return self.field_of(root, &decl.name, span);
+        }
+        // A method's `VAR_INST` is a field of the instance it works on.
+        if info.variable_type == Some(VariableType::VarInst) {
+            return self.method_field(frame, &decl, span);
         }
         if decl.scope != frame.scope {
-            // A field a function block inherits through `EXTENDS` is not
-            // lowered yet.
+            // A variable of another scope that is no field of the body's
+            // instance is not lowered yet.
             return Err(Unlowered::NotYet);
         }
         // A variable of a function or method. Its `VAR_IN_OUT` is a non-null
@@ -397,6 +419,44 @@ impl<'a> Lowering<'a> {
         self.declared_variable(decl, info, owner, false, span)
     }
 
+    /// Whether `decl` declares a field of `instance`: one its block or
+    /// program declares, or one its block inherits through `EXTENDS`, which
+    /// the instance's type holds as well (REQ-LOW-lowering-170).
+    pub(crate) fn is_field_of(&self, instance: &Instance, decl: &DeclRef) -> bool {
+        if instance.scope == decl.scope {
+            return true;
+        }
+        let ScopeKind::Named(path) = &instance.scope else {
+            return false;
+        };
+        let [block] = path.segments() else {
+            return false;
+        };
+        self.analysis
+            .context()
+            .symbols()
+            .inherited_member(&decl.name, block)
+            .is_some_and(|(_, inherited)| inherited.scope == decl.scope)
+    }
+
+    /// The field that holds the `VAR_INST` variable `decl` declares, in the
+    /// instance the method of `frame` works on.
+    fn method_field(
+        &mut self,
+        frame: &BodyFrame,
+        decl: &DeclRef,
+        span: &SourceSpan,
+    ) -> Lowered<Place> {
+        let (Some(instance), ScopeKind::Named(path)) = (&frame.instance, &decl.scope) else {
+            return Err(Unlowered::NotYet);
+        };
+        let [block, method] = path.segments() else {
+            return Err(Unlowered::NotYet);
+        };
+        let field = method_field_name(block, method, &decl.name);
+        self.field_of(instance.root.clone(), &field, span)
+    }
+
     /// The variable of the global `name`, declared in global scope. A
     /// `VAR_GLOBAL` a body reaches only through a `VAR_EXTERNAL` is the same
     /// variable.
@@ -408,6 +468,18 @@ impl<'a> Lowering<'a> {
             }
             Resolution::NotAVariable | Resolution::Undeclared => Err(Unlowered::NotYet),
         }
+    }
+
+    /// The global that holds the variable `name` of the named global
+    /// variable list `list`, reached through the list's name (`GVL.nCount`).
+    /// Its debug name is the reference as written.
+    pub(crate) fn list_place(&mut self, list: &Id, name: &Id, span: &SourceSpan) -> Lowered<Place> {
+        let symbols = self.analysis.context().symbols();
+        let Resolution::Variable { decl, info } = symbols.resolve_list_variable(list, name) else {
+            return Err(Unlowered::NotYet);
+        };
+        let debug = static_name(std::slice::from_ref(list), &decl.name);
+        self.named_variable(decl, info, Owner::Global, false, debug, span)
     }
 
     /// The variable of the global `decl` declares, which `info` describes.
@@ -429,6 +501,44 @@ impl<'a> Lowering<'a> {
             info
         };
         self.declared_variable(decl, info, Owner::Global, false, span)
+    }
+
+    /// The global that holds the `VAR_STAT` variable `name` of the POU whose
+    /// scope is `scope`.
+    pub(crate) fn static_place(
+        &mut self,
+        scope: &[Id],
+        name: &Id,
+        span: &SourceSpan,
+    ) -> Lowered<Place> {
+        let scope = ScopeKind::Named(ScopePath::new(scope.to_vec()));
+        let symbols = self.analysis.context().symbols();
+        match symbols.resolve_variable(name, &scope) {
+            Resolution::Variable { decl, info }
+                if info.variable_type == Some(VariableType::VarStat) =>
+            {
+                self.static_variable(decl, info, span)
+            }
+            Resolution::Variable { .. }
+            | Resolution::GlobalNotVisible { .. }
+            | Resolution::NotAVariable
+            | Resolution::Undeclared => Err(Unlowered::NotYet),
+        }
+    }
+
+    /// The global that holds the `VAR_STAT` variable `decl` declares, which
+    /// `info` describes, named as the execution model names it.
+    fn static_variable(
+        &mut self,
+        decl: DeclRef,
+        info: &SymbolInfo,
+        span: &SourceSpan,
+    ) -> Lowered<Place> {
+        let ScopeKind::Named(path) = &decl.scope else {
+            return Err(Unlowered::NotYet);
+        };
+        let name = static_name(path.segments(), &decl.name);
+        self.named_variable(decl, info, Owner::Global, false, name, span)
     }
 
     /// Whether `name`, in the body of `frame`, names a `VAR_IN_OUT`.
@@ -480,6 +590,21 @@ impl<'a> Lowering<'a> {
         by_reference: bool,
         span: &SourceSpan,
     ) -> Lowered<Place> {
+        let name = DebugName::new(decl.name.to_string(), info.span.clone());
+        self.named_variable(decl, info, owner, by_reference, name, span)
+    }
+
+    /// The variable `decl` declares, as [`Self::declared_variable`], under
+    /// the debug name `name`.
+    fn named_variable(
+        &mut self,
+        decl: DeclRef,
+        info: &SymbolInfo,
+        owner: Owner,
+        by_reference: bool,
+        name: DebugName,
+        span: &SourceSpan,
+    ) -> Lowered<Place> {
         let id = match self.declared.get(&decl) {
             Some(id) => *id,
             None => {
@@ -489,7 +614,6 @@ impl<'a> Lowering<'a> {
                 if by_reference {
                     ty = self.non_null_reference(ty, &info.span)?;
                 }
-                let name = DebugName::new(decl.name.to_string(), info.span.clone());
                 let id = self
                     .program
                     .push_declared_variable(name, owner, declared, ty)?;
@@ -525,7 +649,9 @@ impl<'a> Lowering<'a> {
 /// owns is a global, a compiler-provided one included, which records no
 /// section. A function's or method's result is an output, as the debug
 /// section shows it. `None` for a declaration that is no variable lowering
-/// expresses yet, a `VAR_ACCESS`.
+/// expresses as one: a `VAR_ACCESS`, which it does not express yet, a
+/// `VAR_INST`, which is a field of an instance, and a `VAR_STAT`, which is a
+/// global.
 fn declared(info: &SymbolInfo, owner: Owner) -> Option<Declared> {
     let section = if owner == Owner::Global {
         Section::Global
@@ -539,13 +665,16 @@ fn declared(info: &SymbolInfo, owner: Owner) -> Option<Declared> {
             Some(VariableType::InOut) => Section::InOut,
             Some(VariableType::Var) => Section::Local,
             Some(VariableType::VarTemp) => Section::Temporary,
-            Some(VariableType::Access) | None => return None,
+            Some(VariableType::Access | VariableType::VarInst | VariableType::VarStat) | None => {
+                return None
+            }
         }
     };
     Some(Declared {
         section,
         location: info.address.as_ref().map(direct_address),
         retention: info.qualifier.as_ref().map_or(Retention::None, retention),
+        constant: info.is_constant_after_inference(),
     })
 }
 
@@ -554,7 +683,11 @@ pub(crate) fn retention(qualifier: &DeclarationQualifier) -> Retention {
     match qualifier {
         DeclarationQualifier::Retain => Retention::Retain,
         DeclarationQualifier::NonRetain => Retention::NonRetain,
-        DeclarationQualifier::Persistent => Retention::Persistent,
+        // CODESYS documents `RETAIN PERSISTENT` as having the same effect
+        // as `PERSISTENT`.
+        DeclarationQualifier::Persistent | DeclarationQualifier::RetainPersistent => {
+            Retention::Persistent
+        }
         DeclarationQualifier::Unspecified | DeclarationQualifier::Constant => Retention::None,
     }
 }

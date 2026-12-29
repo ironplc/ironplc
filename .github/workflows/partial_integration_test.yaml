@@ -27,6 +27,39 @@ on:
         type: string
         description: "The identifier for the Visual Studio Code extension"
 
+  # Run the smoke test by itself, from any branch, against an already published
+  # release. The deployment workflow cannot do this from a branch because its
+  # release job is restricted to main. Needs no secrets.
+  workflow_dispatch:
+    inputs:
+      extension-version:
+        required: true
+        type: string
+        description: 'The release version to test with (without the "v" prefix)'
+
+      compiler-version:
+        required: true
+        type: string
+        description: 'The release version to test with (without the "v" prefix)'
+
+      ironplcc-installer-x86_64-windows-filename:
+        required: true
+        type: string
+        default: "ironplcc-x86_64-windows.exe"
+        description: "File name of the IronPLC compiler installer artifact from GitHub releases"
+
+      ironplc-vscode-extension-filename:
+        required: true
+        type: string
+        default: "ironplc-vscode-extension-marketplace.vsix"
+        description: "File name of the VS Code Extension artifact from GitHub releases"
+
+      ironplc-vscode-extension-name:
+        required: true
+        type: string
+        default: "ironplc.ironplc-vscode"
+        description: "The identifier for the Visual Studio Code extension"
+
 permissions:
   contents: read
 
@@ -38,10 +71,12 @@ jobs:
     steps:
       # Fetch input artifacts and code
       - name: Checkout HEAD
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Configure the execution environment
-      - uses: taiki-e/install-action@01159adff8f38113be7211e869405f6f6abf02d7 # just
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+        with:
+          tool: just
 
       # Execute build recipes
       - name: End to end test

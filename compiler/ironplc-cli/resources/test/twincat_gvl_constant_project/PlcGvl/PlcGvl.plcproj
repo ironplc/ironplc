@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <FileVersion>1.0.0.0</FileVersion>
+    <SchemaVersion>2.0</SchemaVersion>
+    <ProjectGuid>{3c7a9e21-4f58-4b6d-9a03-e15d82b4c6f7}</ProjectGuid>
+    <Name>PlcGvl</Name>
+    <ProgramVersion>3.1.4024.0</ProgramVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="DUTs\T_Count.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="GVLs\GVL.TcGVL">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="POUs\MAIN.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
+  </ItemGroup>
+</Project>

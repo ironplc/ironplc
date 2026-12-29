@@ -37,6 +37,7 @@ pub(super) fn get_conversion_functions() -> Vec<FunctionSignature> {
     functions.extend(get_int_to_bit_string_conversions());
     functions.extend(get_bool_bit_string_conversions());
     functions.extend(get_bit_string_real_conversions());
+    functions.extend(get_typed_bcd_conversions());
 
     functions.extend(get_time_date_conversions());
 
@@ -145,21 +146,38 @@ const TIME_DATE_TARGETS: &[Spelling] = &[
     ("LWORD", ElementaryTypeName::LWORD),
 ];
 
-/// Numeric types that convert to STRING (W32 signed).
+/// Signed integer types that convert to STRING.
 const SIGNED_INT_TO_STRING_TYPES: &[Spelling] = &[
     ("SINT", ElementaryTypeName::SINT),
     ("INT", ElementaryTypeName::INT),
     ("DINT", ElementaryTypeName::DINT),
+    ("LINT", ElementaryTypeName::LINT),
 ];
 
-/// Numeric types that convert to STRING (W32 unsigned / bit-string).
+/// Unsigned integer and bit-string types that convert to STRING.
 const UNSIGNED_INT_TO_STRING_TYPES: &[Spelling] = &[
     ("USINT", ElementaryTypeName::USINT),
     ("UINT", ElementaryTypeName::UINT),
     ("UDINT", ElementaryTypeName::UDINT),
+    ("ULINT", ElementaryTypeName::ULINT),
     ("BYTE", ElementaryTypeName::BYTE),
     ("WORD", ElementaryTypeName::WORD),
     ("DWORD", ElementaryTypeName::DWORD),
+    ("LWORD", ElementaryTypeName::LWORD),
+];
+
+/// Time and date types that convert to STRING, under every spelling: the
+/// durations and the short date and time types. The long date and time types
+/// (`LDATE`, `LTOD`, `LDT`) do not, as their text is not established
+/// (`specs/design/library-interfaces/twincat-time-to-string.md`).
+const TIME_DATE_TO_STRING_TYPES: &[Spelling] = &[
+    ("TIME", ElementaryTypeName::TIME),
+    ("LTIME", ElementaryTypeName::LTIME),
+    ("DATE", ElementaryTypeName::DATE),
+    ("TOD", ElementaryTypeName::TimeOfDay),
+    ("TIME_OF_DAY", ElementaryTypeName::TimeOfDay),
+    ("DT", ElementaryTypeName::DateAndTime),
+    ("DATE_AND_TIME", ElementaryTypeName::DateAndTime),
 ];
 
 /// Integer and bit-string types that can be parsed from STRING. A bit-string
@@ -382,6 +400,41 @@ fn get_bit_string_real_conversions() -> Vec<FunctionSignature> {
     functions
 }
 
+/// Generates the typed BCD conversion functions of IEC 61131-3:2003
+/// Table 22, features 3 and 4: `<BIT>_BCD_TO_<UINT>` and
+/// `<UINT>_TO_BCD_<BIT>` for every pairing of a bit string (`BYTE`, `WORD`,
+/// `DWORD`, `LWORD`) with an unsigned integer (`USINT`, `UINT`, `UDINT`,
+/// `ULINT`), as footnote d defines them. Footnote d names only unsigned
+/// integers, so there is no signed form such as `INT_TO_BCD_WORD`.
+fn get_typed_bcd_conversions() -> Vec<FunctionSignature> {
+    let mut functions = Vec::new();
+
+    for (bit_name, bit_type) in BIT_STRING_TYPES {
+        for (int_name, int_type) in UNSIGNED_INT_TYPES {
+            functions.push(FunctionSignature::stdlib(
+                &format!("{bit_name}_BCD_TO_{int_name}"),
+                BuiltinFunction::BcdToUnsigned {
+                    source: bit_type.clone(),
+                    target: int_type.clone(),
+                },
+                TypeName::from(int_name),
+                vec![input_param("IN", bit_name)],
+            ));
+            functions.push(FunctionSignature::stdlib(
+                &format!("{int_name}_TO_BCD_{bit_name}"),
+                BuiltinFunction::UnsignedToBcd {
+                    source: int_type.clone(),
+                    target: bit_type.clone(),
+                },
+                TypeName::from(bit_name),
+                vec![input_param("IN", int_name)],
+            ));
+        }
+    }
+
+    functions
+}
+
 /// Generates time/date type conversion functions.
 ///
 /// Creates bidirectional conversions between all time/date types (TIME, DATE,
@@ -402,10 +455,11 @@ fn get_time_date_conversions() -> Vec<FunctionSignature> {
 
 /// Returns string ↔ numeric conversion function definitions.
 ///
-/// Covers all W32 numeric types: signed integers (SINT, INT, DINT),
-/// unsigned integers and bit-strings (USINT, UINT, UDINT, BYTE, WORD, DWORD),
-/// and REAL. Each type gets a *_TO_STRING function, and a subset gets
-/// STRING_TO_* functions.
+/// Covers the signed integers (SINT, INT, DINT, LINT), the unsigned integers
+/// and bit-strings (USINT, UINT, UDINT, ULINT, BYTE, WORD, DWORD, LWORD), and
+/// the reals (REAL, LREAL). Each type gets a *_TO_STRING function and a
+/// STRING_TO_* function. The durations and the short date and time types
+/// also get a *_TO_STRING function.
 fn get_string_conversion_functions() -> Vec<FunctionSignature> {
     let mut functions = Vec::new();
 
@@ -419,8 +473,15 @@ fn get_string_conversion_functions() -> Vec<FunctionSignature> {
         functions.push(build_conversion_function(source, &STRING));
     }
 
-    // REAL → STRING
-    functions.push(build_conversion_function(&REAL, &STRING));
+    // Real → STRING
+    for source in REAL_TYPES {
+        functions.push(build_conversion_function(source, &STRING));
+    }
+
+    // Time and date → STRING
+    for source in TIME_DATE_TO_STRING_TYPES {
+        functions.push(build_conversion_function(source, &STRING));
+    }
 
     // STRING → integer and bit-string types
     for target in STRING_TO_INT_TYPES {
@@ -526,6 +587,49 @@ mod tests {
         ElementaryTypeName::LDateAndTime
     )]
     #[case::to_string("BYTE_TO_STRING", ElementaryTypeName::BYTE, ElementaryTypeName::STRING)]
+    #[case::lint_to_string("LINT_TO_STRING", ElementaryTypeName::LINT, ElementaryTypeName::STRING)]
+    #[case::ulint_to_string(
+        "ULINT_TO_STRING",
+        ElementaryTypeName::ULINT,
+        ElementaryTypeName::STRING
+    )]
+    #[case::lword_to_string(
+        "LWORD_TO_STRING",
+        ElementaryTypeName::LWORD,
+        ElementaryTypeName::STRING
+    )]
+    #[case::lreal_to_string(
+        "LREAL_TO_STRING",
+        ElementaryTypeName::LREAL,
+        ElementaryTypeName::STRING
+    )]
+    #[case::time_to_string("TIME_TO_STRING", ElementaryTypeName::TIME, ElementaryTypeName::STRING)]
+    #[case::ltime_to_string(
+        "LTIME_TO_STRING",
+        ElementaryTypeName::LTIME,
+        ElementaryTypeName::STRING
+    )]
+    #[case::date_to_string("DATE_TO_STRING", ElementaryTypeName::DATE, ElementaryTypeName::STRING)]
+    #[case::tod_to_string(
+        "TOD_TO_STRING",
+        ElementaryTypeName::TimeOfDay,
+        ElementaryTypeName::STRING
+    )]
+    #[case::time_of_day_to_string(
+        "TIME_OF_DAY_TO_STRING",
+        ElementaryTypeName::TimeOfDay,
+        ElementaryTypeName::STRING
+    )]
+    #[case::dt_to_string(
+        "DT_TO_STRING",
+        ElementaryTypeName::DateAndTime,
+        ElementaryTypeName::STRING
+    )]
+    #[case::date_and_time_to_string(
+        "DATE_AND_TIME_TO_STRING",
+        ElementaryTypeName::DateAndTime,
+        ElementaryTypeName::STRING
+    )]
     #[case::from_string(
         "STRING_TO_LREAL",
         ElementaryTypeName::STRING,
@@ -544,6 +648,21 @@ mod tests {
             sig.and_then(|sig| sig.builtin_function.clone()),
             Some(BuiltinFunction::Conversion { source, target })
         );
+    }
+
+    /// The long date and time types have no conversion to `STRING`: their
+    /// text is not established.
+    #[rstest]
+    #[case::ldate("LDATE_TO_STRING")]
+    #[case::ltod("LTOD_TO_STRING")]
+    #[case::ltime_of_day("LTIME_OF_DAY_TO_STRING")]
+    #[case::ldt("LDT_TO_STRING")]
+    #[case::ldate_and_time("LDATE_AND_TIME_TO_STRING")]
+    fn get_conversion_functions_when_long_date_or_time_to_string_then_not_declared(
+        #[case] name: &str,
+    ) {
+        let functions = get_conversion_functions();
+        assert!(!functions.iter().any(|f| f.name.original() == name));
     }
 
     #[test]
@@ -766,6 +885,72 @@ mod tests {
         assert!(functions
             .iter()
             .any(|f| f.name.original() == "DWORD_TO_UINT"));
+    }
+
+    #[test]
+    fn get_typed_bcd_conversions_when_called_then_every_bit_string_and_unsigned_pairing() {
+        let functions = get_typed_bcd_conversions();
+
+        assert_eq!(functions.len(), 32);
+        assert!(functions
+            .iter()
+            .any(|f| f.name.original() == "BYTE_BCD_TO_ULINT"));
+        assert!(functions
+            .iter()
+            .any(|f| f.name.original() == "ULINT_TO_BCD_BYTE"));
+        assert!(!functions
+            .iter()
+            .any(|f| f.name.original() == "INT_TO_BCD_WORD"));
+    }
+
+    #[test]
+    fn get_typed_bcd_conversions_when_decode_then_bit_string_in_unsigned_out() {
+        let functions = get_typed_bcd_conversions();
+        let sig = functions
+            .iter()
+            .find(|f| f.name.original() == "WORD_BCD_TO_UINT")
+            .unwrap();
+
+        assert_eq!(
+            sig.parameters[0].param_type,
+            elementary(ElementaryTypeName::WORD)
+        );
+        assert_eq!(
+            sig.return_type,
+            Some(FunctionReturnType::Named(TypeName::from("UINT")))
+        );
+        assert_eq!(
+            sig.builtin_function,
+            Some(BuiltinFunction::BcdToUnsigned {
+                source: ElementaryTypeName::WORD,
+                target: ElementaryTypeName::UINT,
+            })
+        );
+    }
+
+    #[test]
+    fn get_typed_bcd_conversions_when_encode_then_unsigned_in_bit_string_out() {
+        let functions = get_typed_bcd_conversions();
+        let sig = functions
+            .iter()
+            .find(|f| f.name.original() == "UINT_TO_BCD_WORD")
+            .unwrap();
+
+        assert_eq!(
+            sig.parameters[0].param_type,
+            elementary(ElementaryTypeName::UINT)
+        );
+        assert_eq!(
+            sig.return_type,
+            Some(FunctionReturnType::Named(TypeName::from("WORD")))
+        );
+        assert_eq!(
+            sig.builtin_function,
+            Some(BuiltinFunction::UnsignedToBcd {
+                source: ElementaryTypeName::UINT,
+                target: ElementaryTypeName::WORD,
+            })
+        );
     }
 
     #[test]

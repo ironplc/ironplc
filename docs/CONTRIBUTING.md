@@ -34,8 +34,15 @@ for the rule and for the kinds of duplication that are acceptable.
 `just duplicates` runs [jscpd](https://jscpd.dev) over the `.rst` sources and
 fails when duplication rises above the `threshold` in `.jscpd.json`.
 
-**Read the threshold with care.** It is currently 19%, which is not a quality
-target — it is roughly where the docs sit today. jscpd has no reStructuredText
+**Read the threshold with care.** It is currently 32%, which is not a quality
+target. The docs sit at about 27%; the margin above that lets ordinary
+reference pages, which share their table and section markup, be added without
+tripping the check, while still catching a large regression. The figure also
+depends on the jscpd version. jscpd 5.4.0 changed how it counts duplicated
+lines, which moved the same docs from 18% to 21%, and jscpd 5.4.4 reports many
+more short matches, mostly around section underlines, which moved them from 19%
+to 27%. Neither came with any new duplication, so recalibrate the threshold
+when a jscpd upgrade alone moves the figure. jscpd has no reStructuredText
 tokenizer: it registers a `rest` format with no extension mapping and no
 grammar, so RST falls through to a generic lexer that treats `//` and `/* */`
 as comments. The result is that most of what it reports is section underlines

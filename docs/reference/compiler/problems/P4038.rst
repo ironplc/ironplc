@@ -7,8 +7,9 @@ P4038
 This error occurs when a ``VAR`` initializer's constant expression
 (enabled by ``--allow-constant-initializer-expressions``) does not fully
 reduce to a constant value — for example, because it references a variable
-that is not declared with the ``CONSTANT`` qualifier, or an undeclared
-identifier.
+that is not declared with the ``CONSTANT`` qualifier, an undeclared
+identifier, or a constant whose own expression names a constant declared
+after it (two constants that name each other are one such case).
 
 Example
 -------

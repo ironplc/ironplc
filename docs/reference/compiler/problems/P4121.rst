@@ -1,0 +1,52 @@
+=====
+P4121
+=====
+
+.. problem-summary:: P4121
+
+This error occurs when a call passes a variable declared ``CONSTANT``, or a
+property, to a ``VAR_IN_OUT CONSTANT`` parameter. The parameter is passed as
+a ``VAR_IN_OUT`` parameter is, so the argument has to be a variable the callee
+can reach while it runs. A constant's value may be put in place of each read
+of it when the program is compiled, and a property is read by calling its
+``GET`` accessor, so neither is such a variable.
+
+Example
+-------
+
+The following code will generate error P4121:
+
+.. code-block::
+
+   FUNCTION Twice : INT
+   VAR_IN_OUT CONSTANT
+       x : INT;
+   END_VAR
+       Twice := x * 2;
+   END_FUNCTION
+
+   PROGRAM main
+   VAR CONSTANT
+       Limit : INT := 10;
+   END_VAR
+   VAR
+       r : INT;
+   END_VAR
+       r := Twice(x := Limit);  (* Error: Limit is a constant *)
+   END_PROGRAM
+
+To fix this error, copy the value into a variable and pass that variable:
+
+.. code-block::
+
+   PROGRAM main
+   VAR CONSTANT
+       Limit : INT := 10;
+   END_VAR
+   VAR
+       value : INT;
+       r : INT;
+   END_VAR
+       value := Limit;
+       r := Twice(x := value);
+   END_PROGRAM

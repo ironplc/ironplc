@@ -50,9 +50,9 @@ against its single row.
   two operation widths, operands promoted on load, results narrowed on store.
   The numeric codegen rule below is that model applied to an expression whose
   operands differ in width.
-- **[ADR-0021](../adrs/0021-time-32bit-ltime-64bit.md)** — `TIME` is 32-bit
-  and `LTIME` 64-bit, both in milliseconds, so the two widths of a temporal
-  family convert without a unit change.
+- **[ADR-0021](../adrs/0021-time-32bit-ltime-64bit.md)** — `TIME` is a
+  32-bit count of milliseconds; **[ADR-0087](../adrs/0087-ltime-counts-nanoseconds-and-its-sign-is-a-behavior-policy.md)** — `LTIME` is a 64-bit count of
+  nanoseconds, so widening a `TIME` to an `LTIME` multiplies it by 10^6.
 - **[ADR-0025](../adrs/0025-datetime-unsigned-representation.md)** — `DATE` and
   `DATE_AND_TIME` are stored as unsigned seconds and `TIME_OF_DAY` as unsigned
   milliseconds, and each long form stores the same unit as its short form, so
@@ -251,13 +251,13 @@ A bit string judged this way is an unsigned integer, and it widens only as one.
 because `UINT` and `INT` do not widen to each other, and neither do `USINT`
 and `SINT`.
 
-The rule applies to the `ADD`, `SUB`, `MUL` and `DIV` rows and not to `MOD`.
-The function form `MOD(a, b)` is checked by the function-call rule against
-its `ANY_INT` signature (below), which the flag does not change. Applying the
-rule to `a MOD b` would therefore accept an operator whose function form is
-rejected, breaking the invariant of Keyword Function Forms. `b MOD 2` on a
-`BYTE` is rejected in every dialect today, so leaving it rejected changes
-nothing.
+The rule applies to the `MOD` row as to the others, in both spellings, and the
+remainder is that of the unsigned integers. `MOD` has no typed overloads, so
+the function-call rule checks the inputs of `MOD(a, b)` (below); it asks the
+resolver's question of each input, whether the input is in the form's category
+or is a bit string judged as an integer of it, rather than comparing the input
+with the `ANY_INT` signature alone. The function form so accepts what the
+operator does, the invariant of Keyword Function Forms.
 
 An extensible call with more than two inputs (`ADD(a, b, c)`) folds from the
 left: the resolver runs on the first two inputs, then on that result and the
@@ -279,13 +279,33 @@ type.
 `xform_resolve_expr_types` asks the resolver for the type of an arithmetic
 `BinaryOp` and of a call to an overloaded name. The result type of a
 resolved overload replaces today's "left operand" rule. When the resolver
-returns `Unchecked` or `None`, the pass keeps today's rule so later passes
-still see a type and the operator rule can report the operands.
+returns `Unchecked`, the pass keeps today's rule, so codegen still sees a
+type for an operand it can place, such as a subrange.
+
+When the resolver returns `None`, the expression has the *error type*
+(`ExprType::Error`): its value has no valid type, and the operator rule
+reports it. The error type spreads to every expression whose type is
+computed from an operand of the error type: an arithmetic operator, `AND`,
+`OR`, `XOR`, `AND_THEN`, `OR_ELSE`, `NOT` and negation, a parenthesised
+expression, a dereference, a call to `ADD`, `SUB`, `MUL` or `DIV`, and a
+call to a generic function whose result type binds to that operand
+(`MAX(1, s1 + s2)`). A relational comparison is still `BOOL`, and a call to
+a function with a concrete return type still has that type, because what
+encloses them is well typed whatever their operands are.
+
+Every check that judges a value's type skips a value of the error type, as
+it skips one with no resolved type. The two differ where an expression is
+typed from its operands: an operand with no resolved type lets the other
+operand type the expression (`prefer_concrete`, a generic return type
+binding to the next argument), which would judge the enclosing expression
+again against a type the user never wrote. So `(s1 + s2) * 2` is one P4049,
+not two, and `r := d * r2` with `r, r2 : REAL` and `d : DATE` is one P4049
+and no P4035.
 
 ### Rules
 
 `rule_operator_operand_type_check` checks every arithmetic operator, not only
-`MOD`, and also every call to one of the four overloaded names, by asking the
+`MOD`, and also every call to their function forms, by asking the
 resolver; `checked_form` goes away. It reports P4049 when the answer is
 `None`. Both spellings of an operator get the same diagnostic, so `t1 * t2` and
 `MUL(t1, t2)` are reported the same way. P4049 changes its context from an
@@ -301,9 +321,9 @@ error[P4049]: Operator is not defined for the operand types
 An arithmetic expression is reported once, labelled at the whole expression,
 rather than once per operand as `MOD` is today: with overloads, no single
 operand is the wrong one. A call is reported at its name, with the operand
-types of the fold step that failed. An enclosing expression whose operand
-failed may be reported as well, since the failed operand keeps the left
-operand's type.
+types of the fold step that failed. Nothing that encloses the failed
+expression is reported because of it (see *Type resolution*): not an
+enclosing operator or call, not the assignment, not a `CASE` selector.
 
 P4049 is also the code for the bit-string operators `AND`, `OR`, `XOR` and
 `NOT`, which are checked against `ANY_BIT` and have no overloads. They keep
@@ -314,58 +334,55 @@ and `right` in any case. The new message reads correctly for both shapes.
 `rule_function_call_type_check` no longer checks the inputs of a call to one
 of the four overloaded names, since the operator rule has reported them. It
 still checks their arity (P4018) and every other function's inputs (P4026),
+those of `MOD(a, b)` among them. An input of `MOD` outside its category is
+therefore P4026, and the operator rule reports P4049 only for two inputs in it
+neither of which widens to the other, such as a `DINT` and a `UDINT`,
 including a call to a typed name such as `ADD_TIME(a, b)`, which is not
 resolved: it is bound to its own registered signature as today.
 
-### Codegen
+### Lowering
 
-Codegen changes in two places. The code that reads the AST, where this was
-first built, is deleted: lowering now does both, a typed pair through the
-time intrinsics (`lowering/src/time.rs`) and a numeric expression at the
-width of its resolved type, and the requirements below hold of the lowered
-program the bytecode backend compiles.
+Two things follow from the resolved overload. Lowering makes both: it lowers
+a typed pair to the arithmetic of its time function and a numeric expression
+at the width of its resolved type, and the requirements below hold of the
+lowered program the bytecode backend compiles.
 
-**Typed dispatch.** Both spellings compile in `compile_arith.rs`: the
-operator expression and the function-form fold ask the typed step. When it
-answers, they compile the two operands through the routine of the time
-function that the answer's signature names as its intrinsic
-(`compile_time_arith.rs`), the routine a call of `ADD_TIME(a, b)` reaches
-through the same intrinsic. The typed routines take their operands rather
-than a `Function`, so both spellings share them, and take their operation
-width from the intrinsic (32-bit for the short form, 64-bit for the long one)
-instead of hard-coding 32-bit, so the long forms compile. The analyzer writes
-a typed fold of three or more inputs as the two-input calls it folds to, and
-converts a short-width operand of a long form to its long type (see
+**Typed dispatch.** Both spellings lower the same way: the operator
+expression (`lowering/src/expr.rs`) and the function-form fold
+(`lowering/src/call.rs`) lower a pair the typed step answered to the
+arithmetic of the time function its signature names, the arithmetic a call
+of `ADD_TIME(a, b)` lowers to (`lowering/src/time.rs`). The operation's width
+follows the time function (32-bit for the short form, 64-bit for the long
+one), so the long forms compile. The analyzer writes a typed fold of three
+or more inputs as the two-input calls it folds to, and converts a
+short-width operand of a long form to its long type (see
 `implicit-conversions.md`, Time and date operations), which widens it by its
 signedness: a `TIME` is sign-extended and a date type is zero-extended. Each
-routine compiles its operands at the types the analyzer recorded.
+operand lowers at the type the analyzer recorded.
 
-**Numeric width.** A numeric binary expression compiles at the width of its
-resolved type, not at the width of the variable it is assigned to. An operand
-whose natural width differs is compiled at its own width and followed by the
-conversion opcode, as `compile_user_function_call` already does for an
-argument; the result is converted to the enclosing width after the opcode.
-This is ADR-0001's promote-operate-truncate applied to the expression rather
-than to the statement: `INT + REAL` loads the `INT` at 32 bits, converts it
-to `REAL`, and adds as `REAL`; `UDINT + LINT` zero-extends the `UDINT` before
-the 64-bit add. It also changes an expression whose operands are narrower than
-its target: `l := d1 * d2` with `l : LINT` and `DINT` operands multiplies at
-32 bits and widens the product, which is what the standard's "the result has
-the input type" means, rather than multiplying at 64 bits as today.
+**Numeric width.** A numeric binary expression is computed at the width of
+its resolved type, not at the width of the variable it is assigned to. An
+operand whose natural width differs is computed at its own width and then
+converted, and the result is converted to the enclosing width after the
+operation. This is ADR-0001's promote-operate-truncate applied to the
+expression rather than to the statement: `INT + REAL` loads the `INT` at 32
+bits, converts it to `REAL`, and adds as `REAL`; `UDINT + LINT` zero-extends
+the `UDINT` before the 64-bit add. It also fixes an expression whose
+operands are narrower than its target: `l := d1 * d2` with `l : LINT` and
+`DINT` operands multiplies at 32 bits and widens the product, which is what
+the standard's "the result has the input type" means.
 
-The resolved type fixes the signedness as well as the width. Today an
-expression takes the signedness of its target, so `d := u1 / u2` with `UDINT`
-operands and a `DINT` target divides signed; it now divides unsigned, as its
-operands are. An expression whose operands and target share both width and
-signedness compiles to the same bytecode as before.
+The resolved type fixes the signedness as well as the width, so
+`d := u1 / u2` with `UDINT` operands and a `DINT` target divides unsigned,
+as its operands are, not signed as its target is.
 
-Codegen applies this when the expression's resolved type is a concrete
-elementary numeric or bit-string type, a subrange being known by its base
-type's name. An expression the analyzer resolved to neither that nor a typed
-overload is an internal error, not compiled at another type.
+This applies when the expression's resolved type is a concrete elementary
+numeric or bit-string type, a subrange being known by its base type's name.
+An expression the analyzer resolved to neither that nor a typed overload is
+an internal error (P9998), not computed at another type.
 
 The function form follows the same rule at each step of its fold, so
-`ADD(i, r)` and `i + r` compute the same value, and `ADD(a, b, c)` compiles
+`ADD(i, r)` and `i + r` compute the same value, and `ADD(a, b, c)` computes
 as `(a + b) + c` does.
 
 ### Considered: lowering to typed calls
@@ -375,9 +392,9 @@ into a call of the typed name, in a transform after constant folding, so that
 codegen would only ever see calls it already compiles. That is one more pass,
 a call node in the analyzed tree that the user did not write, a fabricated
 span on its name, and a rule whose correctness depends on the pass having
-run. Codegen already depends on the analyzer's table (`compile_function_call`
-compiles a call as the intrinsic its signature names), so asking the typed
-step from codegen is
+run. The backend already depends on the analyzer's table (lowering compiles
+a call as the intrinsic its signature names, `compiler/lowering/src/call.rs`),
+so asking the typed step from the backend is
 the same dependency with no new node, and the tree stays what the parser
 produced for every consumer of it. The rewrite was dropped.
 
@@ -465,9 +482,11 @@ Programs that keep working: `t1 + t2`, `t + lt`, `lt + LTIME#1s`, `dt + t`,
 
 **REQ-AO-analyzer-014** Every typed name listed in the operator-form table, in both widths, is a registered function signature with two inputs.
 
-**REQ-AO-analyzer-015** With `--allow-bit-string-arithmetic`, `MOD` on a bit-string operand does not resolve, so `b MOD 2` is reported as `MOD(b, 2)` is.
-
 **REQ-AO-analyzer-016** An untyped real literal operand beside an integer operand resolves to the numeric overload with result `REAL` when the integer widens losslessly to `REAL` (`SINT`, `INT`, `USINT`, `UINT`, or a bit string judged as one of them), on either side and in the function form, and does not resolve beside an integer that does not (`DINT`, `LINT`, `UDINT`, `ULINT`).
+
+**REQ-AO-analyzer-017** With `--allow-bit-string-arithmetic`, `MOD` takes a `BYTE`, `WORD`, `DWORD` or `LWORD` operand as REQ-AO-analyzer-010 says of the other operators, and `MOD(a, b)` accepts exactly the operand types `a MOD b` does, so `dw MOD 10` and `MOD(dw, 10)` on a `DWORD` are each a `DWORD`.
+
+**REQ-AO-analyzer-018** The type of `MOD(a, b)` is the type of `a MOD b`, so `MOD(i, l)` on `INT` and `LINT` is `LINT`, and two integer inputs neither of which widens to the other are reported as P4049.
 
 ### Type resolution
 
@@ -475,11 +494,19 @@ Programs that keep working: `t1 + t2`, `t + lt`, `lt + LTIME#1s`, `dt + t`,
 
 **REQ-AO-analyzer-021** The resolved type of a call to an overloaded name is the result type of its resolved overload, so `SUB(d1, d2)` on `DATE` is `TIME`.
 
-**REQ-AO-analyzer-022** An arithmetic binary expression or call that resolves as unchecked or does not resolve keeps the left operand's type.
+**REQ-AO-analyzer-022** An arithmetic binary expression or call that resolves as unchecked keeps the left operand's type.
 
 **REQ-AO-analyzer-023** The analyzed tree contains no node the parser did not produce for an arithmetic expression: a resolved operator stays a binary expression and a resolved call stays a call.
 
 **REQ-AO-analyzer-024** Constant folding of literal arithmetic is unaffected.
+
+**REQ-AO-analyzer-025** An arithmetic binary expression or call to `ADD`, `SUB`, `MUL` or `DIV` that does not resolve has the error type.
+
+**REQ-AO-analyzer-026** An arithmetic, bitwise or unary operator, a parenthesised expression, or a call to `ADD`, `SUB`, `MUL` or `DIV` with an operand of the error type has the error type.
+
+**REQ-AO-analyzer-027** A call to a generic function whose result type binds to an argument of the error type has the error type.
+
+**REQ-AO-analyzer-028** A relational comparison with an operand of the error type is `BOOL`, and a call to a function with a concrete return type keeps that type.
 
 ### Diagnostics
 
@@ -496,6 +523,16 @@ Programs that keep working: `t1 + t2`, `t + lt`, `lt + LTIME#1s`, `dt + t`,
 **REQ-AO-analyzer-035** A call to a typed name is checked against its own signature as today, so `ADD_TIME(t1, t2)` is clean and `ADD_TIME(t1, r)` is P4026.
 
 **REQ-AO-analyzer-036** An arithmetic expression whose operands do not resolve is reported as one P4049, while an operand of `AND`, `OR`, `XOR` or `NOT` outside `ANY_BIT` is still reported as one P4049 per operand with `expected` and `actual` contexts.
+
+**REQ-AO-analyzer-037** An operator or call to `ADD`, `SUB`, `MUL` or `DIV` with an operand of the error type is not reported, so `(s1 + s2) * 2`, `ADD(d * r, r)` and `(s1 + s2) AND b` are each one P4049.
+
+**REQ-AO-analyzer-038** An assignment whose value has the error type is not reported, so `r := d * r2` with `r, r2 : REAL` and `d : DATE` is one P4049 and no P4035.
+
+**REQ-AO-analyzer-039** A function call whose result has the error type is not reported against its assignment target, so `x := ADD(s1, s2)` with `x : DINT` is one P4049 and no P4027.
+
+**REQ-AO-analyzer-040** A function call argument of the error type is not reported, so `MAX(1, s1 + s2)` is one P4049 and no P4026.
+
+**REQ-AO-analyzer-041** A `CASE` selector or an `IF`, `ELSIF`, `WHILE` or `REPEAT` condition of the error type is not reported, so `CASE s1 + s2 OF` is one P4049 and no P4053.
 
 ### Codegen
 
@@ -524,6 +561,8 @@ Programs that keep working: `t1 + t2`, `t + lt`, `lt + LTIME#1s`, `dt + t`,
 **REQ-AO-codegen-012** An arithmetic expression on a subrange computes at the subrange's base type, and its result is widened by the conversion the analyzer records to its target: `l := s + s` on a subrange of `INT` adds at 32 bits and widens the sum.
 
 **REQ-AO-codegen-013** An integer operand beside an untyped real literal computes at `REAL`, with the integer converted first: `i * 1.5`, `1.5 * i` and `MUL(i, 1.5)` give 4.5 for `INT` 3, and `i / 32767.0 * 150.0 - 50.0` gives 100.0 for `INT` 32767.
+
+**REQ-AO-codegen-014** `MOD` on a bit string computes the remainder of the unsigned integers, in both spellings, so `16#FFFFFFFF MOD 10` on `DWORD` is 5.
 
 ## Out of scope
 

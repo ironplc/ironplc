@@ -2,9 +2,9 @@
 //! as Visual Studio Code.
 
 use crossbeam_channel::{Receiver, Sender};
-use ironplc_parser::options::{CompilerOptions, Dialect};
+use ironplc_parser::options::{BaseSetName, CompilerOptions, Dialect, Profile};
 use log::{debug, trace};
-use lsp_server::{Connection, ExtractError, Message, RequestId};
+use lsp_server::{Connection, ErrorCode, ExtractError, Message, RequestId};
 use lsp_types::{
     notification::{self, Notification, PublishDiagnostics},
     request::{self, Request},
@@ -16,12 +16,12 @@ use lsp_types::{
 };
 use serde::{de::DeserializeOwned, Serialize};
 use std::collections::HashSet;
-use std::str::FromStr;
 
-use crate::lsp_project::{LspProject, UriKey};
+use crate::lsp_custom_requests;
+use crate::lsp_libraries;
+use crate::lsp_project::LspProject;
+use crate::lsp_uri::UriKey;
 use crate::semantic_tokens::TOKEN_TYPE_LEGEND;
-use ironplc_project::disassemble;
-use ironplc_project::FileBackedProject;
 
 /// Start the LSP server.
 ///
@@ -59,23 +59,36 @@ fn to_lower_camel_case(snake: &str) -> String {
 
 /// Extract parse options from LSP initialization options.
 ///
-/// Reads `"dialect"` to select the base preset, then overlays individual
-/// `--allow-*` flags and `--policy-*` selections.  Recognised dialect values
-/// come from [`Dialect::ALL`] via `FromStr`; unknown or missing values fall
-/// back to the default ([`Dialect::Iec61131_3Ed2`]).
+/// Reads `"profile"` to select the target, then `"dialect"`, which when
+/// present replaces the profile's dialect flags. Then overlays individual
+/// `--allow-*` flags, `--policy-*` selections and `"baseSet"`. An unknown or
+/// missing profile falls back to the default ([`Profile::Iec61131_3Ed2`]);
+/// an unknown or empty dialect or base set is ignored.
 fn extract_compiler_options(initialize_params: &InitializeParams) -> CompilerOptions {
     if let Some(ref opts) = initialize_params.initialization_options {
-        let dialect = opts
-            .get("dialect")
-            .and_then(|v| v.as_str())
-            .and_then(|s| s.parse::<Dialect>().ok())
+        let named = |key: &str| {
+            opts.get(key)
+                .and_then(|v| v.as_str())
+                .filter(|s| !s.is_empty())
+        };
+        let profile = named("profile")
+            .and_then(|s| s.parse::<Profile>().ok())
             .unwrap_or_default();
+        let dialect = named("dialect").and_then(|s| s.parse::<Dialect>().ok());
         debug!(
-            "Using {} dialect from initializationOptions",
-            dialect.display_name()
+            "Using {} profile and {} dialect from initializationOptions",
+            profile.display_name(),
+            dialect.map_or("its", |d| d.display_name())
         );
 
-        let mut options = CompilerOptions::from_dialect(dialect);
+        let mut options = CompilerOptions::from_selection(profile, dialect);
+
+        if let Some(name) = named("baseSet") {
+            match name.parse::<BaseSetName>() {
+                Ok(base_set) => options.base_set = base_set,
+                Err(error) => debug!("Ignoring baseSet in initializationOptions: {error}"),
+            }
+        }
 
         // Overlay individual dialect flags (can only enable, never disable). The
         // LSP option key is the lowerCamelCase form of each descriptor's
@@ -90,7 +103,7 @@ fn extract_compiler_options(initialize_params: &InitializeParams) -> CompilerOpt
         }
 
         // Overlay behavior policies (ADR-0049): a string naming one of the
-        // policy's alternatives replaces the dialect's selection. An unknown
+        // policy's alternatives replaces the profile's selection. An unknown
         // alternative is logged and ignored, like an unknown dialect.
         for pd in CompilerOptions::POLICY_DESCRIPTORS {
             let key = to_lower_camel_case(pd.option_key);
@@ -100,6 +113,17 @@ fn extract_compiler_options(initialize_params: &InitializeParams) -> CompilerOpt
                         "Ignoring unknown alternative {value:?} for {key} in initializationOptions"
                     );
                 }
+            }
+        }
+
+        // The default string length takes a length, a number from 0 to
+        // 65535, rather than an alternative's name.
+        let length_policy = &CompilerOptions::DEFAULT_STRING_LENGTH_POLICY;
+        let key = to_lower_camel_case(length_policy.option_key);
+        if let Some(value) = opts.get(&key) {
+            match value.as_u64().and_then(|n| u16::try_from(n).ok()) {
+                Some(length) => options.policy_default_string_length = length,
+                None => debug!("Ignoring {key} {value} in initializationOptions: not a length"),
             }
         }
         options
@@ -137,7 +161,10 @@ fn start_with_connection(
         None => {
             let compiler_options = extract_compiler_options(&initialize_params);
             LspProject::with_options(
-                Box::new(FileBackedProject::with_options(compiler_options)),
+                Box::new(lsp_libraries::file_backed_project(
+                    &initialize_params,
+                    compiler_options,
+                )),
                 compiler_options,
             )
         }
@@ -280,7 +307,7 @@ impl<'a> LspServer<'a> {
         // edit — would block.
         if !new_published.contains(&edited_key) && !self.published_uris.contains(&edited_key) {
             self.send_notification::<PublishDiagnostics>(PublishDiagnosticsParams {
-                uri: edited_uri.clone(),
+                uri: edited_key.to_uri(),
                 diagnostics: vec![],
                 version: edited_version,
             });
@@ -313,11 +340,11 @@ impl<'a> LspServer<'a> {
         Err("terminated but no shutdown".to_owned())
     }
 
-    fn handle_request(&mut self, req: lsp_server::Request) -> &'static str {
+    fn handle_request(&mut self, req: lsp_server::Request) {
         let req_id = req.id.clone();
         let req = match Self::cast_request::<request::Shutdown>(req) {
             Ok(_params) => {
-                return request::Shutdown::METHOD;
+                return;
             }
             Err(req) => req,
         };
@@ -343,11 +370,11 @@ impl<'a> LspServer<'a> {
                     }
                 }
 
-                return request::SemanticTokensFullRequest::METHOD;
+                return;
             }
             Err(req) => req,
         };
-        let _req = match Self::cast_request::<request::DocumentSymbolRequest>(req) {
+        let req = match Self::cast_request::<request::DocumentSymbolRequest>(req) {
             Ok(params) => {
                 let uri = params.text_document.uri;
                 let symbols = self.project.document_symbols(&uri);
@@ -355,67 +382,21 @@ impl<'a> LspServer<'a> {
                 trace!("DocumentSymbolRequest Response {symbols:?}");
                 self.send_response::<request::DocumentSymbolRequest>(req_id, Some(symbols));
 
-                return request::DocumentSymbolRequest::METHOD;
+                return;
             }
             Err(req) => req,
         };
 
-        // Handle custom requests by method name
-        if _req.method == "ironplc/disassemble" {
-            let params: serde_json::Value = serde_json::from_value(_req.params).unwrap_or_default();
-            let uri_str = params["uri"].as_str().unwrap_or("");
-
-            let result = match lsp_types::Uri::from_str(uri_str) {
-                Ok(uri) => {
-                    let path_str = uri_to_file_path(&uri);
-                    let path = std::path::Path::new(&path_str);
-                    disassemble::disassemble_file(path)
-                }
-                Err(_) => serde_json::json!({"error": "Invalid URI"}),
-            };
-
-            let response = lsp_server::Response::new_ok(req_id, result);
-            self.sender
-                .send(lsp_server::Message::Response(response))
-                .unwrap();
-            return "ironplc/disassemble";
-        }
-
-        if _req.method == "ironplc/run" {
-            let params: serde_json::Value = serde_json::from_value(_req.params).unwrap_or_default();
-            let source = params["source"].as_str().unwrap_or("");
-            let cycle_time_us = params["cycleTimeUs"].as_u64().unwrap_or(100_000);
-
-            let result = self.project.run_load(source, cycle_time_us);
-            let response = lsp_server::Response::new_ok(req_id, result);
-            self.sender
-                .send(lsp_server::Message::Response(response))
-                .unwrap();
-            return "ironplc/run";
-        }
-
-        if _req.method == "ironplc/step" {
-            let params: serde_json::Value = serde_json::from_value(_req.params).unwrap_or_default();
-            let scans = params["scans"].as_u64().unwrap_or(1) as u32;
-
-            let result = self.project.run_step(scans);
-            let response = lsp_server::Response::new_ok(req_id, result);
-            self.sender
-                .send(lsp_server::Message::Response(response))
-                .unwrap();
-            return "ironplc/step";
-        }
-
-        if _req.method == "ironplc/stop" {
-            let result = self.project.run_stop();
-            let response = lsp_server::Response::new_ok(req_id, result);
-            self.sender
-                .send(lsp_server::Message::Response(response))
-                .unwrap();
-            return "ironplc/stop";
-        }
-
-        ""
+        // The protocol requires a response to every request: without one, the
+        // client waits forever.
+        let response = lsp_custom_requests::respond(&mut self.project, &req).unwrap_or_else(|| {
+            lsp_server::Response::new_err(
+                req_id,
+                ErrorCode::MethodNotFound as i32,
+                format!("Unknown request method: {}", req.method),
+            )
+        });
+        self.sender.send(Message::Response(response)).unwrap();
     }
 
     fn cast_request<T>(request: lsp_server::Request) -> Result<T::Params, lsp_server::Request>
@@ -515,41 +496,32 @@ impl<'a> LspServer<'a> {
     }
 }
 
-/// Converts a `file:` URI to a filesystem path string.
-///
-/// On Windows, file URIs have the form `file:///C:/path` where the URI path
-/// component is `/C:/path`. This function strips the leading `/` so the
-/// result is a valid Windows path like `C:/path`.
-fn uri_to_file_path(uri: &lsp_types::Uri) -> String {
-    let path = uri.path().as_str();
-    // On Windows, strip the leading / before the drive letter (e.g. /C:/foo -> C:/foo)
-    #[cfg(windows)]
-    if path.len() >= 3 && path.as_bytes()[0] == b'/' && path.as_bytes()[2] == b':' {
-        return path[1..].to_string();
-    }
-    path.to_string()
-}
+#[cfg(test)]
+mod profile_tests;
 
 #[cfg(test)]
 mod test {
     use core::time::Duration;
-    use lsp_server::{Connection, Message, RequestId};
-    use lsp_server::{Notification, Response};
+    use lsp_server::{Connection, ErrorCode, Message, RequestId};
+    use lsp_server::{Notification, Response, ResponseError};
     use lsp_types::DidChangeTextDocumentParams;
     use lsp_types::Uri;
     use lsp_types::VersionedTextDocumentIdentifier;
     use lsp_types::{notification, WorkDoneProgressParams};
     use lsp_types::{
         request, ClientCapabilities, InitializeParams, InitializeResult, InitializedParams,
-        PublishDiagnosticsParams, TextDocumentContentChangeEvent,
+        PublishDiagnosticsParams, SetTraceParams, TextDocumentContentChangeEvent, TraceValue,
     };
     use serde::de::DeserializeOwned;
     use serde::Serialize;
     use std::collections::HashMap;
     use std::str::FromStr;
 
-    use crate::lsp_project::{LspProject, UriKey};
+    use crate::lsp_project::LspProject;
+    use crate::lsp_uri::UriKey;
     use ironplc_project::{FileBackedProject, Project};
+    use ironplc_test::fixtures;
+    use rstest::rstest;
 
     use super::start_with_connection;
 
@@ -695,6 +667,13 @@ mod test {
             serde_json::from_value::<T>(result).unwrap()
         }
 
+        /// Receives the response to `request_id`, which must be an error.
+        fn receive_error(&mut self, request_id: RequestId) -> ResponseError {
+            self.receive();
+            let response = self.responses.remove(&request_id).unwrap();
+            response.response_result.unwrap_err()
+        }
+
         fn receive_notification<T: DeserializeOwned>(&mut self) -> T {
             self.receive();
             let notification = self.notifications.pop().unwrap();
@@ -825,9 +804,28 @@ mod test {
     }
 
     #[test]
-    fn extract_compiler_options_when_policy_value_unknown_then_dialect_selection_kept() {
+    fn extract_compiler_options_when_default_string_length_set_then_replaces_profile_selection() {
         let params = params_with_init_options(
-            serde_json::json!({ "dialect": "codesys", "policyStringToNumFailure": "wrap" }),
+            serde_json::json!({ "profile": "twincat", "policyDefaultStringLength": 1000 }),
+        );
+        let options = super::extract_compiler_options(&params);
+        assert_eq!(options.policy_default_string_length, 1000);
+    }
+
+    #[test]
+    fn extract_compiler_options_when_default_string_length_not_a_length_then_profile_selection_kept(
+    ) {
+        let params = params_with_init_options(
+            serde_json::json!({ "profile": "twincat", "policyDefaultStringLength": 70000 }),
+        );
+        let options = super::extract_compiler_options(&params);
+        assert_eq!(options.policy_default_string_length, 80);
+    }
+
+    #[test]
+    fn extract_compiler_options_when_policy_value_unknown_then_profile_selection_kept() {
+        let params = params_with_init_options(
+            serde_json::json!({ "profile": "codesys", "policyStringToNumFailure": "wrap" }),
         );
         let options = super::extract_compiler_options(&params);
         assert_eq!(
@@ -1252,7 +1250,7 @@ mod test {
         server.send_notification::<notification::DidChangeTextDocument>(
             DidChangeTextDocumentParams {
                 text_document: VersionedTextDocumentIdentifier {
-                    uri: Uri::from_str("file://example.net/test.st").unwrap(),
+                    uri: Uri::from_str("file:///workspace/test.st").unwrap(),
                     version: 1,
                 },
                 content_changes: vec![TextDocumentContentChangeEvent {
@@ -1285,7 +1283,7 @@ mod test {
         let result: serde_json::Value = server.receive_response(req_id);
 
         assert_eq!(result["ok"], true);
-        assert_eq!(result["total_scans"], 0);
+        assert_eq!(result["totalScans"], 0);
     }
 
     #[test]
@@ -1323,11 +1321,14 @@ mod test {
         let result: serde_json::Value = server.receive_response(step_id);
 
         assert_eq!(result["ok"], true);
-        assert_eq!(result["total_scans"], 1);
-        let vars = result["variables"].as_array().unwrap();
-        assert!(!vars.is_empty());
-        assert_eq!(vars[0]["name"], "x");
-        assert_eq!(vars[0]["value"], "42");
+        assert_eq!(result["totalScans"], 1);
+        // The names of the fields are those the VS Code extension reads.
+        assert_eq!(
+            result["variables"],
+            serde_json::json!([
+                {"index": 0, "name": "x", "typeName": "DINT", "value": "42"}
+            ])
+        );
     }
 
     #[test]
@@ -1371,6 +1372,35 @@ mod test {
     }
 
     #[test]
+    fn handle_request_when_method_unknown_then_method_not_found_error() {
+        let proj = Box::new(FileBackedProject::default());
+        let mut server = TestServer::new(proj);
+
+        let req_id = server.send_raw_request("ironplc/notARequest", serde_json::json!({}));
+        let error = server.receive_error(req_id);
+
+        assert_eq!(error.code, ErrorCode::MethodNotFound as i32);
+        assert!(error.message.contains("ironplc/notARequest"));
+    }
+
+    #[test]
+    fn handle_notification_when_method_unknown_then_no_response() {
+        let proj = Box::new(FileBackedProject::default());
+        let mut server = TestServer::new(proj);
+
+        // The server does not handle `$/setTrace`.
+        server.send_notification::<notification::SetTrace>(SetTraceParams {
+            value: TraceValue::Off,
+        });
+
+        // The server answers in order and `receive_response` reads exactly one
+        // message, so it fails if the notification was answered first.
+        let stop_id = server.send_raw_request("ironplc/stop", serde_json::json!({}));
+        let result: serde_json::Value = server.receive_response(stop_id);
+        assert_eq!(result["ok"], true);
+    }
+
+    #[test]
     fn lsp_when_default_options_then_demotes_ltime_to_identifier() {
         let proj = Box::new(FileBackedProject::default());
         let mut server = TestServer::new(proj);
@@ -1379,7 +1409,7 @@ mod test {
         server.send_notification::<notification::DidChangeTextDocument>(
             DidChangeTextDocumentParams {
                 text_document: VersionedTextDocumentIdentifier {
-                    uri: Uri::from_str("file://example.net/test.st").unwrap(),
+                    uri: Uri::from_str("file:///workspace/test.st").unwrap(),
                     version: 1,
                 },
                 content_changes: vec![TextDocumentContentChangeEvent {
@@ -1586,5 +1616,51 @@ mod test {
         assert!(n.contains_key(&clean_key));
         assert!(!n[&broken_key].diagnostics.is_empty());
         assert!(n[&clean_key].diagnostics.is_empty());
+    }
+
+    /// A folder name that a raw path and a client's URI spell differently must
+    /// not move a file's error to another file, or clear it. The URIs are the
+    /// ones VS Code sends.
+    #[rstest]
+    #[case::space("file:///my%20plc")]
+    #[case::encoded_drive("file:///c%3A/plc")]
+    // Windows does not allow `:` in a folder name.
+    #[cfg_attr(not(windows), case::folder_named_as_drive("file:///plc/c%3A"))]
+    #[case::percent("file:///100%25")]
+    #[case::hash("file:///a%23b")]
+    #[case::question("file:///a%3Fb")]
+    #[case::non_ascii("file:///T%C3%BCr")]
+    #[case::unc("file://server/share")]
+    fn multi_file_when_folder_is_encoded_then_error_stays_on_broken_file(#[case] folder: &str) {
+        let mut server = TestServer::new(Box::new(FileBackedProject::default()));
+        let broken = Uri::from_str(&format!("{folder}/broken.st")).unwrap();
+        let clean = Uri::from_str(&format!("{folder}/clean.st")).unwrap();
+
+        server.send_notification::<notification::DidChangeTextDocument>(change_doc(
+            &broken,
+            1,
+            fixtures::SYNTAX_ERROR_PROGRAM,
+        ));
+        let opened = server.receive_notification::<PublishDiagnosticsParams>();
+        assert_eq!(opened.uri.as_str(), broken.as_str());
+        assert!(!opened.diagnostics.is_empty());
+        assert_eq!(opened.version, Some(1));
+
+        server.send_notification::<notification::DidChangeTextDocument>(change_doc(
+            &clean,
+            1,
+            fixtures::VALID_PROGRAM,
+        ));
+        let errors = server.receive_notification::<PublishDiagnosticsParams>();
+        assert_eq!(errors.uri.as_str(), broken.as_str());
+        assert!(!errors.diagnostics.is_empty());
+        let empty = server.receive_notification::<PublishDiagnosticsParams>();
+        assert_eq!(empty.uri.as_str(), clean.as_str());
+        assert!(empty.diagnostics.is_empty());
+
+        // Nothing else is published for either file: the next message the
+        // server sends is the reply to this request.
+        let id = server.send_raw_request("ironplc/stop", serde_json::json!({}));
+        server.receive_response::<serde_json::Value>(id);
     }
 }

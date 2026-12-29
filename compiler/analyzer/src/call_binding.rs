@@ -11,7 +11,13 @@
 //!   parameters of a function block or method, and to the `VAR_INPUT` and
 //!   `VAR_IN_OUT` parameters of a function
 //!   ([`CallParameters::positional`]), and there must be one for each.
-//! - Named and positional inputs may not be mixed, and no parameter may be
+//! - Named and positional inputs may not be mixed, except that with
+//!   `allow_positional_prefix_call`, as CODESYS and TwinCAT do, positional
+//!   inputs may come before the named ones: they bind as a positional call's
+//!   first inputs do, and the named ones bind by name. With
+//!   `allow_positional_after_named_call`, as TwinCAT does, named inputs that
+//!   name the first inputs, in order, may come before positional ones, which
+//!   bind to the inputs after them ([`mix_problem`]). No parameter may be
 //!   named twice.
 //!
 //! A call that binds is written in **normal form**: one named input for each
@@ -19,11 +25,17 @@
 //! then its output assignments in the order the callee declares those. That
 //! order is the order the arguments are evaluated in. A parameter the call
 //! does not supply is absent: an omitted function block input keeps its value
-//! from the previous call, and a function or method call must supply every
-//! input ([`Binding::omitted`]).
+//! from the previous call, an omitted input of a user-defined function starts
+//! from its initial value, and a method call must supply every input
+//! ([`Binding::omitted`]). A standard function's inputs are read by position,
+//! so its normal form lists every input it declares, one the call omits as an
+//! [`ExprKind::OmittedInput`](ironplc_dsl::textual::ExprKind::OmittedInput)
+//! ([`CallParameters::writes_omitted_inputs`]),
+//! which takes the default of the type it has in the call.
 
-use ironplc_dsl::core::Id;
-use ironplc_dsl::textual::{NamedInput, Output, ParamAssignmentKind};
+use ironplc_dsl::core::{Id, SourceSpan};
+use ironplc_dsl::textual::{Expr, NamedInput, Output, ParamAssignmentKind};
+use ironplc_parser::options::CompilerOptions;
 
 use crate::callee_resolution::{CallParameter, CallParameters, ParameterSection};
 
@@ -34,10 +46,15 @@ pub(crate) enum BindProblem<'a> {
     /// only problem reported: with the call's shape in doubt, any other would
     /// be noise derived from a misreading of the arguments.
     Mixed,
+    /// The call names its first inputs, in order, and passes the rest by
+    /// position, which needs `allow_positional_after_named_call`. Like
+    /// [`BindProblem::Mixed`], it is the only problem reported.
+    PositionalAfterNamed,
     /// A named input names no `VAR_INPUT` or `VAR_IN_OUT`.
     UnknownInput(&'a Id),
     /// A positional call does not supply exactly one argument for each
-    /// `VAR_INPUT`.
+    /// `VAR_INPUT`, or a call's positional inputs before its named ones are
+    /// more than its inputs.
     PositionalCount { required: usize, actual: usize },
     /// An output assignment names no `VAR_OUTPUT`.
     UnknownOutput(&'a Output),
@@ -45,13 +62,11 @@ pub(crate) enum BindProblem<'a> {
     Duplicate(&'a Id),
 }
 
-/// Which argument binds to which parameter, in normal order: each argument's
-/// index in the call, inputs and `VAR_IN_OUT` in declaration order, then
-/// outputs in declaration order.
+/// Which argument binds to which parameter: for each parameter the call was
+/// bound to, in declaration order, the index in the call of the argument that
+/// binds to it, if one does.
 pub(crate) struct Binding {
-    arguments: Vec<usize>,
-    /// The position of each input and `VAR_IN_OUT` no argument binds to.
-    omitted: Vec<usize>,
+    bound: Vec<Option<usize>>,
 }
 
 impl Binding {
@@ -59,35 +74,146 @@ impl Binding {
     /// the call was bound to, that no argument binds to, in declaration
     /// order.
     pub(crate) fn omitted<'p>(&self, parameters: &'p CallParameters) -> Vec<&'p CallParameter> {
-        let declared: Vec<_> = parameters.iter().collect();
-        self.omitted
+        parameters
             .iter()
-            .map(|&position| declared[position])
+            .zip(&self.bound)
+            .filter(|(parameter, at)| parameter.section != ParameterSection::Output && at.is_none())
+            .map(|(parameter, _)| parameter)
             .collect()
     }
 }
 
-/// Binds `args` to `parameters`, or returns every problem found, in argument
-/// order except that a positional count comes after the named inputs and
-/// before the outputs.
+/// Why `args`, the arguments of a call to a callee with `parameters`, mix
+/// named and positional inputs in a way `options` does not accept, if they
+/// do. Output assignments may come anywhere. A mix is accepted:
+///
+/// - with `allow_positional_prefix_call`, when every positional input comes
+///   before the named ones;
+/// - with `allow_positional_after_named_call`, when the named inputs come
+///   first and name the callee's first inputs, in the order positional
+///   inputs bind to them, as in `FIND(STR1 := s, '.')`
+///   ([`named_first_inputs`]). Without the flag, that call is
+///   [`BindProblem::PositionalAfterNamed`].
+///
+/// Any other mix is [`BindProblem::Mixed`].
+pub(crate) fn mix_problem<'a>(
+    parameters: &CallParameters,
+    args: &[ParamAssignmentKind],
+    options: &CompilerOptions,
+) -> Option<BindProblem<'a>> {
+    let first_named = args
+        .iter()
+        .position(|arg| matches!(arg, ParamAssignmentKind::NamedInput(_)))?;
+    let positional =
+        |arg: &ParamAssignmentKind| matches!(arg, ParamAssignmentKind::PositionalInput(_));
+    if !args.iter().any(positional) {
+        return None;
+    }
+    if options.allow_positional_prefix_call && !args[first_named..].iter().any(positional) {
+        return None;
+    }
+    if named_first_inputs(parameters, args) {
+        if options.allow_positional_after_named_call {
+            return None;
+        }
+        return Some(BindProblem::PositionalAfterNamed);
+    }
+    Some(BindProblem::Mixed)
+}
+
+/// The number of named inputs in `args` before its first positional input.
+/// Output assignments do not count.
+fn named_before_positional(args: &[ParamAssignmentKind]) -> usize {
+    args.iter()
+        .filter(|arg| !matches!(arg, ParamAssignmentKind::Output(_)))
+        .take_while(|arg| matches!(arg, ParamAssignmentKind::NamedInput(_)))
+        .count()
+}
+
+/// Whether the inputs of `args` are one or more named inputs, then one or
+/// more positional ones, and the named inputs name the first inputs of
+/// `parameters`, in the order positional inputs bind to them. This is the
+/// shape TcUnit, built by TwinCAT, writes: `FIND(STR1 := s, '.')` and
+/// `File.Write(BufferPointer := ADR(Buffer), Xml.Length)`. Every reading of
+/// where a positional input after a named one binds agrees on this shape:
+/// the input after the named ones.
+fn named_first_inputs(parameters: &CallParameters, args: &[ParamAssignmentKind]) -> bool {
+    let inputs: Vec<&ParamAssignmentKind> = args
+        .iter()
+        .filter(|arg| !matches!(arg, ParamAssignmentKind::Output(_)))
+        .collect();
+    let named = named_before_positional(args);
+    if named == 0 || named == inputs.len() {
+        return false;
+    }
+    let rest_positional = inputs[named..]
+        .iter()
+        .all(|arg| matches!(arg, ParamAssignmentKind::PositionalInput(_)));
+    let order: Vec<&CallParameter> = parameters.positional().collect();
+    rest_positional
+        && named <= order.len()
+        && inputs[..named]
+            .iter()
+            .zip(order)
+            .all(|(arg, parameter)| {
+                matches!(arg, ParamAssignmentKind::NamedInput(input) if input.name == parameter.name)
+            })
+}
+
+/// Binds `args` to `parameters` with the call forms `options` accepts, or
+/// returns every problem found, in argument order except that a positional
+/// count comes after the named inputs and before the outputs.
 pub(crate) fn bind<'a>(
     parameters: &CallParameters,
     args: &'a [ParamAssignmentKind],
+    options: &CompilerOptions,
 ) -> Result<Binding, Vec<BindProblem<'a>>> {
+    if let Some(problem) = mix_problem(parameters, args, options) {
+        return Err(vec![problem]);
+    }
     let has_named = args
         .iter()
         .any(|arg| matches!(arg, ParamAssignmentKind::NamedInput(_)));
     let has_positional = args
         .iter()
         .any(|arg| matches!(arg, ParamAssignmentKind::PositionalInput(_)));
-    if has_named && has_positional {
-        return Err(vec![BindProblem::Mixed]);
-    }
 
     let declared: Vec<_> = parameters.iter().collect();
     // The argument bound to each parameter, by the parameter's position.
     let mut bound: Vec<Option<usize>> = vec![None; declared.len()];
     let mut problems = Vec::new();
+
+    // The positional inputs bind first, to the inputs after the named ones
+    // before them, if any: to the first inputs, so a named input after them
+    // that names one of those is named twice. A positional call supplies
+    // every input; a call that also names inputs, no more than there are.
+    let mut count_problem = None;
+    if has_positional {
+        let inputs = parameters.positional_indices();
+        let skipped = named_before_positional(args);
+        let positional: Vec<usize> = args
+            .iter()
+            .enumerate()
+            .filter(|(_, arg)| matches!(arg, ParamAssignmentKind::PositionalInput(_)))
+            .map(|(at, _)| at)
+            .collect();
+        let supplied = skipped + positional.len();
+        let binds = if has_named {
+            supplied <= inputs.len()
+        } else {
+            supplied == inputs.len()
+        };
+        if binds {
+            for (position, at) in inputs.into_iter().skip(skipped).zip(positional) {
+                bound[position] = Some(at);
+            }
+        } else {
+            count_problem = Some(BindProblem::PositionalCount {
+                required: inputs.len(),
+                actual: supplied,
+            });
+        }
+    }
 
     for (at, arg) in args.iter().enumerate() {
         if let ParamAssignmentKind::NamedInput(named) = arg {
@@ -103,32 +229,7 @@ pub(crate) fn bind<'a>(
             }
         }
     }
-
-    if has_positional {
-        let binds_positional: Vec<&CallParameter> = parameters.positional().collect();
-        let inputs: Vec<usize> = declared
-            .iter()
-            .enumerate()
-            .filter(|(_, parameter)| binds_positional.contains(parameter))
-            .map(|(position, _)| position)
-            .collect();
-        let positional: Vec<usize> = args
-            .iter()
-            .enumerate()
-            .filter(|(_, arg)| matches!(arg, ParamAssignmentKind::PositionalInput(_)))
-            .map(|(at, _)| at)
-            .collect();
-        if inputs.len() == positional.len() {
-            for (position, at) in inputs.into_iter().zip(positional) {
-                bound[position] = Some(at);
-            }
-        } else {
-            problems.push(BindProblem::PositionalCount {
-                required: inputs.len(),
-                actual: positional.len(),
-            });
-        }
-    }
+    problems.extend(count_problem);
 
     for (at, arg) in args.iter().enumerate() {
         if let ParamAssignmentKind::Output(output) = arg {
@@ -148,38 +249,18 @@ pub(crate) fn bind<'a>(
     if !problems.is_empty() {
         return Err(problems);
     }
-
-    let in_order = |outputs: bool| {
-        declared
-            .iter()
-            .zip(&bound)
-            .filter(move |(parameter, _)| {
-                (parameter.section == ParameterSection::Output) == outputs
-            })
-            .filter_map(|(_, at)| *at)
-            .collect::<Vec<_>>()
-    };
-    let mut arguments = in_order(false);
-    arguments.extend(in_order(true));
-    let omitted = declared
-        .iter()
-        .zip(&bound)
-        .enumerate()
-        .filter(|(_, (parameter, at))| {
-            parameter.section != ParameterSection::Output && at.is_none()
-        })
-        .map(|(position, _)| position)
-        .collect();
-    Ok(Binding { arguments, omitted })
+    Ok(Binding { bound })
 }
 
 /// `args`, the arguments of a call to a callee with `parameters`, in normal
-/// form; or `args` unchanged when they do not bind, for the rules to report.
+/// form; or `args` unchanged when they do not bind with the call forms
+/// `options` accepts, for the rules to report.
 pub(crate) fn normal_form(
     parameters: &CallParameters,
     args: Vec<ParamAssignmentKind>,
+    options: &CompilerOptions,
 ) -> Result<Vec<ParamAssignmentKind>, Vec<ParamAssignmentKind>> {
-    let Ok(binding) = bind(parameters, &args) else {
+    let Ok(binding) = bind(parameters, &args, options) else {
         return Err(args);
     };
     let inputs: Vec<&Id> = parameters
@@ -187,8 +268,9 @@ pub(crate) fn normal_form(
         .map(|parameter| &parameter.name)
         .collect();
     // A positional argument binds to the input at its position among the
-    // positional arguments; name it after that input.
-    let mut positional = 0;
+    // positional arguments, counted on from the named inputs before them;
+    // name it after that input.
+    let mut positional = named_before_positional(&args);
     let mut named_args: Vec<Option<ParamAssignmentKind>> = Vec::with_capacity(args.len());
     for arg in args {
         named_args.push(Some(match arg {
@@ -204,11 +286,34 @@ pub(crate) fn normal_form(
             other => other,
         }));
     }
-    Ok(binding
-        .arguments
-        .into_iter()
-        .filter_map(|at| named_args[at].take())
-        .collect())
+    // The inputs and in-outs in declaration order, then the outputs.
+    let mut normal = Vec::with_capacity(binding.bound.len());
+    for outputs in [false, true] {
+        for (parameter, at) in parameters.iter().zip(&binding.bound) {
+            if (parameter.section == ParameterSection::Output) != outputs {
+                continue;
+            }
+            match at {
+                Some(at) => normal.extend(named_args[*at].take()),
+                None if parameter.section == ParameterSection::Input
+                    && parameters.writes_omitted_inputs() =>
+                {
+                    normal.push(omitted_input(&parameter.name));
+                }
+                None => {}
+            }
+        }
+    }
+    Ok(normal)
+}
+
+/// The named input that stands for the input `name` a call omits: the
+/// program wrote neither the name nor the value.
+fn omitted_input(name: &Id) -> ParamAssignmentKind {
+    ParamAssignmentKind::NamedInput(NamedInput {
+        name: name.clone().with_position(SourceSpan::synthesized()),
+        expr: Expr::omitted_input(),
+    })
 }
 
 #[cfg(test)]
@@ -217,7 +322,7 @@ mod tests {
     use ironplc_dsl::core::FileId;
     use ironplc_dsl::textual::{FbCall, StmtKind};
     use ironplc_dsl::visitor::Visitor;
-    use ironplc_parser::{options::CompilerOptions, parse_program};
+    use ironplc_parser::parse_program;
     use spec_test_macro::spec_test;
 
     use super::*;
@@ -271,10 +376,23 @@ END_PROGRAM"
         find.0.unwrap()
     }
 
+    /// The options that bind positional inputs before named ones.
+    fn positional_prefix() -> CompilerOptions {
+        CompilerOptions {
+            allow_positional_prefix_call: true,
+            ..CompilerOptions::default()
+        }
+    }
+
     /// The normal form of `call`, as `name := value` and `name => target`.
     fn normalized(call: &str) -> Vec<String> {
+        normalized_with(call, &CompilerOptions::default())
+    }
+
+    /// The normal form of `call` with `options`.
+    fn normalized_with(call: &str, options: &CompilerOptions) -> Vec<String> {
         let (parameters, args) = parse_call(call);
-        normal_form(&parameters, args)
+        normal_form(&parameters, args, options)
             .unwrap()
             .iter()
             .map(ToString::to_string)
@@ -283,8 +401,13 @@ END_PROGRAM"
 
     /// The problems binding `call` finds, as debug text.
     fn problems(call: &str) -> Vec<String> {
+        problems_with(call, &CompilerOptions::default())
+    }
+
+    /// The problems binding `call` with `options` finds, as debug text.
+    fn problems_with(call: &str, options: &CompilerOptions) -> Vec<String> {
         let (parameters, args) = parse_call(call);
-        match bind(&parameters, &args) {
+        match bind(&parameters, &args, options) {
             Ok(_) => vec![],
             Err(problems) => problems.iter().map(|p| format!("{p:?}")).collect(),
         }
@@ -310,7 +433,7 @@ END_PROGRAM"
             .iter()
             .filter_map(|arg| arg.input_expr().map(|expr| expr.span.clone()))
             .collect();
-        let normal = normal_form(&parameters, args).unwrap();
+        let normal = normal_form(&parameters, args, &CompilerOptions::default()).unwrap();
         let names: Vec<_> = normal
             .iter()
             .map(|arg| match arg {
@@ -347,13 +470,16 @@ END_PROGRAM"
     #[test]
     fn normal_form_when_arguments_do_not_bind_then_returns_them_unchanged() {
         let (parameters, args) = parse_call("inst(a := x, nope := y);");
-        assert_eq!(Err(args.clone()), normal_form(&parameters, args));
+        assert_eq!(
+            Err(args.clone()),
+            normal_form(&parameters, args, &CompilerOptions::default())
+        );
     }
 
     /// The names of the inputs and in-outs `call` omits.
     fn omitted(call: &str) -> Vec<String> {
         let (parameters, args) = parse_call(call);
-        let binding = bind(&parameters, &args).unwrap();
+        let binding = bind(&parameters, &args, &CompilerOptions::default()).unwrap();
         binding
             .omitted(&parameters)
             .iter()
@@ -431,5 +557,110 @@ END_PROGRAM"
         assert!(found[0].starts_with("UnknownInput"));
         assert!(found[1].starts_with("Duplicate"));
         assert!(found[2].starts_with("UnknownOutput"));
+    }
+
+    #[spec_test(REQ_CB_analyzer_063)]
+    fn normal_form_when_positional_prefix_allowed_then_prefix_binds_first_inputs() {
+        assert_eq!(
+            vec!["a := x", "b := y", "q => r"],
+            normalized_with("inst(x, q => r, b := y);", &positional_prefix())
+        );
+    }
+
+    #[spec_test(REQ_CB_analyzer_063)]
+    fn omitted_when_positional_prefix_allowed_then_unsupplied_inputs_omitted() {
+        let (parameters, args) = parse_call("inst(x, io := z);");
+        let binding = bind(&parameters, &args, &positional_prefix()).unwrap();
+        let omitted: Vec<_> = binding
+            .omitted(&parameters)
+            .iter()
+            .map(|parameter| parameter.name.to_string())
+            .collect();
+        assert_eq!(vec!["b"], omitted);
+    }
+
+    #[spec_test(REQ_CB_analyzer_023)]
+    fn bind_when_positional_prefix_not_allowed_then_mixed() {
+        assert_eq!(vec!["Mixed"], problems("inst(x, b := y);"));
+    }
+
+    #[spec_test(REQ_CB_analyzer_064)]
+    fn bind_when_positional_prefix_allowed_and_positional_after_named_then_only_mixed() {
+        assert_eq!(
+            vec!["Mixed"],
+            problems_with("inst(b := y, x, nope => d);", &positional_prefix())
+        );
+    }
+
+    #[spec_test(REQ_CB_analyzer_065)]
+    fn bind_when_positional_prefix_allowed_and_named_input_bound_by_position_then_duplicate() {
+        let found = problems_with("inst(x, a := y);", &positional_prefix());
+        assert_eq!(1, found.len());
+        assert!(found[0].starts_with("Duplicate"), "{found:?}");
+    }
+
+    #[spec_test(REQ_CB_analyzer_066)]
+    fn bind_when_positional_prefix_allowed_and_more_than_inputs_then_positional_count() {
+        assert_eq!(
+            vec!["PositionalCount { required: 2, actual: 3 }"],
+            problems_with("inst(x, y, z, io := r);", &positional_prefix())
+        );
+    }
+
+    /// The options that bind named first inputs before positional ones.
+    fn positional_after_named() -> CompilerOptions {
+        CompilerOptions {
+            allow_positional_after_named_call: true,
+            ..CompilerOptions::default()
+        }
+    }
+
+    #[spec_test(REQ_CB_analyzer_075)]
+    fn normal_form_when_positional_after_named_allowed_then_positional_binds_after_named() {
+        assert_eq!(
+            vec!["a := x", "b := y", "q => r"],
+            normalized_with("inst(a := x, q => r, y);", &positional_after_named())
+        );
+    }
+
+    #[spec_test(REQ_CB_analyzer_076)]
+    fn bind_when_positional_after_named_not_allowed_then_positional_after_named() {
+        assert_eq!(vec!["PositionalAfterNamed"], problems("inst(a := x, y);"));
+        assert_eq!(
+            vec!["PositionalAfterNamed"],
+            problems_with("inst(a := x, y);", &positional_prefix())
+        );
+    }
+
+    #[spec_test(REQ_CB_analyzer_077)]
+    fn bind_when_positional_after_named_allowed_and_named_not_first_inputs_then_only_mixed() {
+        for call in [
+            "inst(b := y, x);",
+            "inst(io := z, x);",
+            "inst(a := x, y, b := y);",
+            "inst(a := x, y, io := z, d => z);",
+        ] {
+            assert_eq!(
+                vec!["Mixed"],
+                problems_with(call, &positional_after_named()),
+                "{call}"
+            );
+        }
+    }
+
+    #[spec_test(REQ_CB_analyzer_078)]
+    fn bind_when_positional_after_named_allowed_and_more_than_inputs_then_positional_count() {
+        assert_eq!(
+            vec!["PositionalCount { required: 2, actual: 3 }"],
+            problems_with("inst(a := x, y, z);", &positional_after_named())
+        );
+    }
+
+    #[test]
+    fn bind_when_positional_prefix_allowed_and_no_named_input_then_every_input_required() {
+        assert_eq!(
+            vec!["PositionalCount { required: 2, actual: 1 }"],
+            problems_with("inst(x, q => r);", &positional_prefix())
+        );
     }
 }

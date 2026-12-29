@@ -7,7 +7,7 @@ use super::expr::Expr;
 use super::ids::{PouId, Stamp, TypeId};
 use super::invariant::broken;
 use super::place::Place;
-use super::policy::ParsePolicy;
+use super::policy::{DigitOverflow, InvalidDigit, NegativeShift, ParsePolicy};
 use super::scalar::{ScalarType, Signedness};
 use super::str_expr::StrExpr;
 use super::types::{Encoding, TypeTable};
@@ -123,9 +123,11 @@ impl Param {
 /// a call's arguments have exactly the types its variant names
 /// (REQ-LOW-ir-145).
 ///
-/// A shift or rotate takes a bit string at its operation type and a count of
-/// the same width; `SHR` fills with zeros, and a count is taken modulo the
-/// width (REQ-LOW-codegen-089). A rotate of a `BYTE` or a `WORD` keeps its bits
+/// A shift or rotate takes a bit string, or an unsigned integer, at its
+/// operation type and a count of the same width; `SHR` fills with zeros, and
+/// a count is taken modulo the width (REQ-LOW-codegen-089). `SHR` also takes a
+/// signed integer, and names the alternative of the behaviour policy that says
+/// what it does with a negative one. A rotate of a `BYTE` or a `WORD` keeps its bits
 /// within that width, so it has a variant of its own.
 ///
 /// A numeric function takes and returns values of one type. `ABS` takes a
@@ -136,8 +138,10 @@ impl Param {
 /// selector, then two or more inputs of its type: its last parameter repeats.
 ///
 /// `BCD_TO_INT` decodes a bit string to a signed integer of its operation
-/// width, and `INT_TO_BCD` encodes an integer as the bit string as wide as it.
-/// Each has a variant for each width, which fixes its number of digits.
+/// width, and `INT_TO_BCD` encodes an unsigned 64-bit value as a bit string.
+/// Each has a variant for each width of the bit string, which fixes its
+/// number of digits, and names the alternative of the behaviour policy that
+/// says what it does with input that is not BCD or does not fit.
 ///
 /// A string function takes strings of one encoding, so it has a variant for
 /// each. `LEN` counts the code units of its string, and `FIND` gives the
@@ -160,6 +164,11 @@ pub enum Intrinsic {
     ShrU32,
     /// `SHR` of an `LWORD`.
     ShrU64,
+    /// `SHR` of a 32-bit signed integer, a negative one handled as the
+    /// [`NegativeShift`] it names says.
+    ShrI32(NegativeShift),
+    /// `SHR` of a 64-bit signed integer.
+    ShrI64(NegativeShift),
     /// `ROL` of a `BYTE`.
     RolU8,
     /// `ROL` of a `WORD`.
@@ -244,6 +253,13 @@ pub enum Intrinsic {
     TruncF32,
     /// `__TRUNC` of an `LREAL`: truncated toward zero, still an `LREAL`.
     TruncF64,
+    /// A `REAL` rounded to the nearest integer, a value halfway between two
+    /// integers to the even one, still a `REAL`: the rounding an explicit
+    /// conversion from a `REAL` to an integer does before its `Convert`.
+    RoundEvenF32,
+    /// An `LREAL` rounded to the nearest integer, half to even, still an
+    /// `LREAL`.
+    RoundEvenF64,
     /// `__MOD` of two `REAL`s: the remainder with the sign of the dividend.
     ModF32,
     /// `__MOD` of two `LREAL`s: the remainder with the sign of the dividend.
@@ -308,30 +324,26 @@ pub enum Intrinsic {
     MuxF32,
     /// `MUX` among two or more `LREAL`s.
     MuxF64,
-    /// `BCD_TO_INT` of a `BYTE`: two digits.
-    BcdToIntU8,
+    /// `BCD_TO_INT` of a `BYTE`: two digits, a nibble above 9 handled as
+    /// the [`InvalidDigit`] it names says.
+    BcdToIntU8(InvalidDigit),
     /// `BCD_TO_INT` of a `WORD`: four digits.
-    BcdToIntU16,
+    BcdToIntU16(InvalidDigit),
     /// `BCD_TO_INT` of a `DWORD`: eight digits.
-    BcdToIntU32,
+    BcdToIntU32(InvalidDigit),
     /// `BCD_TO_INT` of an `LWORD`: sixteen digits.
-    BcdToIntU64,
-    /// `INT_TO_BCD` of a `SINT`, to a `BYTE`.
-    IntToBcdI8,
-    /// `INT_TO_BCD` of a `USINT`, to a `BYTE`.
-    IntToBcdU8,
-    /// `INT_TO_BCD` of an `INT`, to a `WORD`.
-    IntToBcdI16,
-    /// `INT_TO_BCD` of a `UINT`, to a `WORD`.
-    IntToBcdU16,
-    /// `INT_TO_BCD` of a `DINT`, to a `DWORD`.
-    IntToBcdI32,
-    /// `INT_TO_BCD` of a `UDINT`, to a `DWORD`.
-    IntToBcdU32,
-    /// `INT_TO_BCD` of an `LINT`, to an `LWORD`.
-    IntToBcdI64,
-    /// `INT_TO_BCD` of a `ULINT`, to an `LWORD`.
-    IntToBcdU64,
+    BcdToIntU64(InvalidDigit),
+    /// `INT_TO_BCD` to a `BYTE`: two digits of an unsigned 64-bit value, more
+    /// digits handled as the [`DigitOverflow`] it names says. Its one
+    /// parameter is 64 bits at every width, so a value of any integer type
+    /// is its operand.
+    IntToBcdU8(DigitOverflow),
+    /// `INT_TO_BCD` to a `WORD`: four digits.
+    IntToBcdU16(DigitOverflow),
+    /// `INT_TO_BCD` to a `DWORD`: eight digits.
+    IntToBcdU32(DigitOverflow),
+    /// `INT_TO_BCD` to an `LWORD`: sixteen digits.
+    IntToBcdU64(DigitOverflow),
     /// `LEN` of a `STRING`.
     LenString,
     /// `LEN` of a `WSTRING`.
@@ -401,6 +413,30 @@ pub enum Intrinsic {
     U32ToString,
     /// `REAL_TO_STRING`.
     F32ToString,
+    /// `LINT_TO_STRING`.
+    I64ToString,
+    /// `ULINT_TO_STRING` and `LWORD_TO_STRING`.
+    U64ToString,
+    /// `LREAL_TO_STRING`.
+    F64ToString,
+    /// `TIME_TO_STRING` of a signed `TIME`: its literal, such as
+    /// `T#-1h5s`.
+    TimeToString,
+    /// `TIME_TO_STRING` of an unsigned `TIME`.
+    UTimeToString,
+    /// `LTIME_TO_STRING` of a signed `LTIME`: its literal, such as
+    /// `LTIME#1d2us`.
+    LTimeToString,
+    /// `LTIME_TO_STRING` of an unsigned `LTIME`.
+    ULTimeToString,
+    /// `TOD_TO_STRING`: the literal of a time of day, such as
+    /// `TOD#06:21:11.492`.
+    TodToString,
+    /// `DATE_TO_STRING`: the literal of a date, such as `D#1996-05-06`.
+    DateToString,
+    /// `DT_TO_STRING`: the literal of a date and time, such as
+    /// `DT#1996-05-06-15:36:30`.
+    DtToString,
 }
 
 const U32: Param = Param::Value(ScalarType::I32(Signedness::Unsigned));
@@ -518,6 +554,8 @@ impl Intrinsic {
             Intrinsic::ShlU64 | Intrinsic::ShrU64 | Intrinsic::RolU64 | Intrinsic::RorU64 => {
                 Signature::fixed(&[U64, I64], U64)
             }
+            Intrinsic::ShrI32(_) => Signature::fixed(&[I32, I32], I32),
+            Intrinsic::ShrI64(_) => Signature::fixed(&[I64, I64], I64),
             Intrinsic::AbsI32 => Signature::fixed(&[I32], I32),
             Intrinsic::AbsI64 => Signature::fixed(&[I64], I64),
             Intrinsic::ExptI32 => Signature::fixed(&[I32, I32], I32),
@@ -535,7 +573,8 @@ impl Intrinsic {
             | Intrinsic::AsinF32
             | Intrinsic::AcosF32
             | Intrinsic::AtanF32
-            | Intrinsic::TruncF32 => Signature::fixed(&[F32], F32),
+            | Intrinsic::TruncF32
+            | Intrinsic::RoundEvenF32 => Signature::fixed(&[F32], F32),
             Intrinsic::AbsF64
             | Intrinsic::SqrtF64
             | Intrinsic::LnF64
@@ -547,7 +586,8 @@ impl Intrinsic {
             | Intrinsic::AsinF64
             | Intrinsic::AcosF64
             | Intrinsic::AtanF64
-            | Intrinsic::TruncF64 => Signature::fixed(&[F64], F64),
+            | Intrinsic::TruncF64
+            | Intrinsic::RoundEvenF64 => Signature::fixed(&[F64], F64),
             Intrinsic::ExptF32 | Intrinsic::Atan2F32 | Intrinsic::ModF32 => {
                 Signature::fixed(&[F32, F32], F32)
             }
@@ -578,18 +618,14 @@ impl Intrinsic {
             Intrinsic::MuxU64 => Signature::repeating(&[I32, U64, U64], U64),
             Intrinsic::MuxF32 => Signature::repeating(&[I32, F32, F32], F32),
             Intrinsic::MuxF64 => Signature::repeating(&[I32, F64, F64], F64),
-            Intrinsic::BcdToIntU8 | Intrinsic::BcdToIntU16 | Intrinsic::BcdToIntU32 => {
+            Intrinsic::BcdToIntU8(_) | Intrinsic::BcdToIntU16(_) | Intrinsic::BcdToIntU32(_) => {
                 Signature::fixed(&[U32], I32)
             }
-            Intrinsic::BcdToIntU64 => Signature::fixed(&[U64], I64),
-            Intrinsic::IntToBcdI8 | Intrinsic::IntToBcdI16 | Intrinsic::IntToBcdI32 => {
-                Signature::fixed(&[I32], U32)
+            Intrinsic::BcdToIntU64(_) => Signature::fixed(&[U64], I64),
+            Intrinsic::IntToBcdU8(_) | Intrinsic::IntToBcdU16(_) | Intrinsic::IntToBcdU32(_) => {
+                Signature::fixed(&[U64], U32)
             }
-            Intrinsic::IntToBcdU8 | Intrinsic::IntToBcdU16 | Intrinsic::IntToBcdU32 => {
-                Signature::fixed(&[U32], U32)
-            }
-            Intrinsic::IntToBcdI64 => Signature::fixed(&[I64], U64),
-            Intrinsic::IntToBcdU64 => Signature::fixed(&[U64], U64),
+            Intrinsic::IntToBcdU64(_) => Signature::fixed(&[U64], U64),
             Intrinsic::LenString => Signature::fixed(&[STRING], I32),
             Intrinsic::LenWString => Signature::fixed(&[WSTRING], I32),
             Intrinsic::FindString => Signature::fixed(&[STRING, STRING], I32),
@@ -627,6 +663,16 @@ impl Intrinsic {
             Intrinsic::I32ToString => Signature::fixed(&[I32], STRING),
             Intrinsic::U32ToString => Signature::fixed(&[U32], STRING),
             Intrinsic::F32ToString => Signature::fixed(&[F32], STRING),
+            Intrinsic::I64ToString => Signature::fixed(&[I64], STRING),
+            Intrinsic::U64ToString => Signature::fixed(&[U64], STRING),
+            Intrinsic::F64ToString => Signature::fixed(&[F64], STRING),
+            Intrinsic::TimeToString => Signature::fixed(&[I32], STRING),
+            Intrinsic::UTimeToString
+            | Intrinsic::TodToString
+            | Intrinsic::DateToString
+            | Intrinsic::DtToString => Signature::fixed(&[U32], STRING),
+            Intrinsic::LTimeToString => Signature::fixed(&[I64], STRING),
+            Intrinsic::ULTimeToString => Signature::fixed(&[U64], STRING),
         }
     }
 
@@ -637,6 +683,8 @@ impl Intrinsic {
             Intrinsic::ShlU64 => "shl_u64",
             Intrinsic::ShrU32 => "shr_u32",
             Intrinsic::ShrU64 => "shr_u64",
+            Intrinsic::ShrI32(_) => "shr_i32",
+            Intrinsic::ShrI64(_) => "shr_i64",
             Intrinsic::RolU8 => "rol_u8",
             Intrinsic::RolU16 => "rol_u16",
             Intrinsic::RolU32 => "rol_u32",
@@ -679,6 +727,8 @@ impl Intrinsic {
             Intrinsic::Atan2F64 => "atan2_f64",
             Intrinsic::TruncF32 => "trunc_f32",
             Intrinsic::TruncF64 => "trunc_f64",
+            Intrinsic::RoundEvenF32 => "round_even_f32",
+            Intrinsic::RoundEvenF64 => "round_even_f64",
             Intrinsic::ModF32 => "mod_f32",
             Intrinsic::ModF64 => "mod_f64",
             Intrinsic::MinI32 => "min_i32",
@@ -711,18 +761,14 @@ impl Intrinsic {
             Intrinsic::MuxU64 => "mux_u64",
             Intrinsic::MuxF32 => "mux_f32",
             Intrinsic::MuxF64 => "mux_f64",
-            Intrinsic::BcdToIntU8 => "bcd_to_int_u8",
-            Intrinsic::BcdToIntU16 => "bcd_to_int_u16",
-            Intrinsic::BcdToIntU32 => "bcd_to_int_u32",
-            Intrinsic::BcdToIntU64 => "bcd_to_int_u64",
-            Intrinsic::IntToBcdI8 => "int_to_bcd_i8",
-            Intrinsic::IntToBcdU8 => "int_to_bcd_u8",
-            Intrinsic::IntToBcdI16 => "int_to_bcd_i16",
-            Intrinsic::IntToBcdU16 => "int_to_bcd_u16",
-            Intrinsic::IntToBcdI32 => "int_to_bcd_i32",
-            Intrinsic::IntToBcdU32 => "int_to_bcd_u32",
-            Intrinsic::IntToBcdI64 => "int_to_bcd_i64",
-            Intrinsic::IntToBcdU64 => "int_to_bcd_u64",
+            Intrinsic::BcdToIntU8(_) => "bcd_to_int_u8",
+            Intrinsic::BcdToIntU16(_) => "bcd_to_int_u16",
+            Intrinsic::BcdToIntU32(_) => "bcd_to_int_u32",
+            Intrinsic::BcdToIntU64(_) => "bcd_to_int_u64",
+            Intrinsic::IntToBcdU8(_) => "int_to_bcd_u8",
+            Intrinsic::IntToBcdU16(_) => "int_to_bcd_u16",
+            Intrinsic::IntToBcdU32(_) => "int_to_bcd_u32",
+            Intrinsic::IntToBcdU64(_) => "int_to_bcd_u64",
             Intrinsic::LenString => "len_string",
             Intrinsic::LenWString => "len_wstring",
             Intrinsic::FindString => "find_string",
@@ -756,6 +802,16 @@ impl Intrinsic {
             Intrinsic::I32ToString => "i32_to_string",
             Intrinsic::U32ToString => "u32_to_string",
             Intrinsic::F32ToString => "f32_to_string",
+            Intrinsic::I64ToString => "i64_to_string",
+            Intrinsic::U64ToString => "u64_to_string",
+            Intrinsic::F64ToString => "f64_to_string",
+            Intrinsic::TimeToString => "time_to_string",
+            Intrinsic::UTimeToString => "utime_to_string",
+            Intrinsic::LTimeToString => "ltime_to_string",
+            Intrinsic::ULTimeToString => "ultime_to_string",
+            Intrinsic::TodToString => "tod_to_string",
+            Intrinsic::DateToString => "date_to_string",
+            Intrinsic::DtToString => "dt_to_string",
         }
     }
 }

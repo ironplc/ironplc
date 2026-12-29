@@ -8,6 +8,7 @@ extern crate ironplc_dsl as dsl;
 #[macro_use]
 mod test_rule_macros;
 
+pub mod attribute;
 pub mod declarations;
 mod lexer;
 pub mod options;
@@ -15,8 +16,16 @@ mod parser;
 mod preprocessor;
 mod rule_no_empty_var_blocks;
 mod rule_token_no_c_style_comment;
+mod rule_token_no_conditional_return;
+mod rule_token_no_omitted_call_argument;
 mod rule_token_no_paren_string_length;
 mod rule_token_no_partial_access_syntax;
+mod rule_token_no_pou_header_semicolon;
+mod rule_token_no_sub_millisecond_unit;
+mod rule_token_no_this_pointer;
+mod rule_token_no_time_of_day_without_seconds;
+mod rule_token_no_trailing_call_comma;
+mod rule_token_radix_subrange_bound;
 mod rule_token_string_escape;
 mod vars;
 mod xform_assign_file_id;
@@ -53,6 +62,8 @@ mod spec_conformance;
 mod spec_conformance_adr;
 #[cfg(test)]
 mod spec_conformance_behavior_policies;
+#[cfg(test)]
+mod spec_conformance_global_references;
 #[cfg(test)]
 mod spec_conformance_pointer_to;
 #[cfg(test)]
@@ -96,9 +107,17 @@ pub fn tokenize_program(
 fn check_tokens(tokens: &[Token], options: &CompilerOptions) -> Result<(), Vec<Diagnostic>> {
     let rules: Vec<fn(&[Token], &CompilerOptions) -> Result<(), Vec<Diagnostic>>> = vec![
         rule_token_no_c_style_comment::apply,
+        rule_token_no_conditional_return::apply,
+        rule_token_no_omitted_call_argument::apply,
         rule_no_empty_var_blocks::apply,
         rule_token_no_partial_access_syntax::apply,
         rule_token_no_paren_string_length::apply,
+        rule_token_no_pou_header_semicolon::apply,
+        rule_token_no_this_pointer::apply,
+        rule_token_no_time_of_day_without_seconds::apply,
+        rule_token_no_sub_millisecond_unit::apply,
+        rule_token_no_trailing_call_comma::apply,
+        rule_token_radix_subrange_bound::apply,
         rule_token_string_escape::apply,
     ];
 

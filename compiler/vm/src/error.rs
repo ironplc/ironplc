@@ -1,7 +1,7 @@
 use core::fmt;
 
-use ironplc_container::builtin::str_to_num;
-use ironplc_container::{ConstantIndex, FbTypeId, FunctionId, TaskId, VarIndex};
+use ironplc_container::builtin::{bcd, str_to_num};
+use ironplc_container::{ConstantIndex, FbTypeId, FunctionId, ObjectTableDefect, TaskId, VarIndex};
 
 /// Runtime traps that halt VM execution.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -15,6 +15,9 @@ pub enum Trap {
     InvalidFunctionId(FunctionId),
     WatchdogTimeout(TaskId),
     NegativeExponent,
+    /// `SHR` was given a negative integer, whose result the targets leave to
+    /// the processor (ADR-0082).
+    NegativeShiftRight,
     NullDereference,
     InvalidBuiltinFunction(FunctionId),
     DataRegionOutOfBounds(u32),
@@ -81,6 +84,12 @@ pub enum Trap {
         required: u16,
         available: u16,
     },
+    /// The container's object table, the record of the variables a
+    /// reference can name (ADR-0089), does not describe storage the
+    /// container has. `Vm::load` rejects the container before any code
+    /// runs. Codegen writes a table that fits, so the container was built
+    /// by hand or changed after it was compiled.
+    InvalidObjectTable(ObjectTableDefect),
     /// A `COPY_REGION` named a destination and a source whose array
     /// descriptors describe spans of different byte sizes.
     ///
@@ -107,6 +116,44 @@ pub enum Trap {
         target: str_to_num::Target,
         value: StringPreview,
     },
+    /// A `BCD_TO_INT` conversion compiled under the `trap` alternative of the
+    /// invalid-digit policy (ADR-0049) was given a bit string with a nibble
+    /// above 9, so the bit string is not BCD.
+    ///
+    /// `bits` is the bit string, at `width`.
+    BcdInvalidDigit {
+        width: bcd::Width,
+        bits: u64,
+    },
+    /// An `INT_TO_BCD` conversion compiled under the `trap` alternative of the
+    /// overflow policy (ADR-0049) was given a value with more decimal digits
+    /// than a bit string of `width` holds.
+    ///
+    /// `value` is the value read as unsigned, so a negative value appears as
+    /// its bits read at its own width (`-1` as a `SINT` is 255).
+    BcdOverflow {
+        width: bcd::Width,
+        value: u64,
+    },
+    /// A value stored into a `STRING` or `WSTRING` from outside the program
+    /// ([`VmRunning::write_string`](crate::VmRunning::write_string)) has
+    /// more code units than the string's `max_length`.
+    ///
+    /// An assignment in the program cuts an over-long value to fit; a value
+    /// from outside is refused instead, and its caller checks the length
+    /// before storing it. Reaching this trap means that check was missed,
+    /// so it is a defect in the caller.
+    StringCapacityExceeded {
+        capacity: u16,
+        length: usize,
+    },
+    /// The fuel the host set ran out: the program was about to take a jump
+    /// or make a call and no fuel was left, so the VM trapped instead (see
+    /// `specs/design/vm-instruction-budget.md`).
+    ///
+    /// This is the host's limit rather than a fault in the program; a host
+    /// that set a limit tells the two apart by this variant.
+    OutOfFuel,
 }
 
 /// The start of a `STRING` value, carried in a [`Trap`] so a message can
@@ -176,6 +223,16 @@ fn target_type_name(target: str_to_num::Target) -> &'static str {
     }
 }
 
+/// The IEC 61131-3 bit-string type a BCD conversion reads or writes.
+fn bit_string_type_name(width: bcd::Width) -> &'static str {
+    match width {
+        bcd::Width::B8 => "BYTE",
+        bcd::Width::B16 => "WORD",
+        bcd::Width::B32 => "DWORD",
+        bcd::Width::B64 => "LWORD",
+    }
+}
+
 // v_code() and exit_code() are generated from resources/problem-codes.csv
 include!(concat!(env!("OUT_DIR"), "/trap_codes.rs"));
 
@@ -191,6 +248,7 @@ impl fmt::Display for Trap {
             Trap::InvalidFunctionId(id) => write!(f, "invalid function ID: {id}"),
             Trap::WatchdogTimeout(id) => write!(f, "watchdog timeout on task {id}"),
             Trap::NegativeExponent => write!(f, "negative exponent"),
+            Trap::NegativeShiftRight => write!(f, "right shift of a negative integer"),
             Trap::NullDereference => write!(f, "null reference dereference"),
             Trap::InvalidBuiltinFunction(id) => {
                 write!(f, "invalid built-in function: 0x{:04X}", id.raw())
@@ -244,6 +302,9 @@ impl fmt::Display for Trap {
                     "variable table too small: container requires {required} slots but {available} are available"
                 )
             }
+            Trap::InvalidObjectTable(defect) => {
+                write!(f, "invalid object table: {defect}")
+            }
             Trap::RegionSizeMismatch {
                 dst_bytes,
                 src_bytes,
@@ -260,6 +321,32 @@ impl fmt::Display for Trap {
                     target_type_name(*target)
                 )
             }
+            Trap::StringCapacityExceeded { capacity, length } => {
+                write!(
+                    f,
+                    "string value of {length} code units exceeds its capacity of {capacity}"
+                )
+            }
+            Trap::OutOfFuel => {
+                write!(f, "out of fuel")
+            }
+            Trap::BcdInvalidDigit { width, bits } => {
+                // One hex digit per nibble, so every BCD digit shows.
+                let nibbles = width.digits() as usize;
+                write!(
+                    f,
+                    "{}#16#{bits:0nibbles$X} is not BCD: a digit is above 9",
+                    bit_string_type_name(*width)
+                )
+            }
+            Trap::BcdOverflow { width, value } => {
+                write!(
+                    f,
+                    "{value} does not fit in {} BCD digits ({})",
+                    width.digits(),
+                    bit_string_type_name(*width)
+                )
+            }
         }
     }
 }
@@ -268,6 +355,7 @@ impl fmt::Display for Trap {
 mod tests {
     use super::*;
     use rstest::rstest;
+    use spec_test_macro::spec_test;
 
     #[rstest]
     #[case(Trap::DivideByZero, "divide by zero")]
@@ -286,6 +374,7 @@ mod tests {
     #[case(Trap::InvalidFunctionId(FunctionId::new(3)), "invalid function ID: 3")]
     #[case(Trap::WatchdogTimeout(TaskId::new(3)), "watchdog timeout on task 3")]
     #[case(Trap::NegativeExponent, "negative exponent")]
+    #[case(Trap::NegativeShiftRight, "right shift of a negative integer")]
     #[case(Trap::NullDereference, "null reference dereference")]
     #[case(
         Trap::InvalidBuiltinFunction(FunctionId::new(0x0101)),
@@ -409,6 +498,34 @@ mod tests {
         Trap::VariableTableTooSmall { required: 2, available: 1 },
         "variable table too small: container requires 2 slots but 1 are available"
     )]
+    #[case(
+        Trap::InvalidObjectTable(ObjectTableDefect::RunOutOfRange { data_offset: 8 }),
+        "invalid object table: the run at byte 8 ends outside the data region"
+    )]
+    #[case(
+        Trap::StringCapacityExceeded { capacity: 4, length: 5 },
+        "string value of 5 code units exceeds its capacity of 4"
+    )]
+    #[case(
+        Trap::BcdInvalidDigit { width: bcd::Width::B8, bits: 0x1A },
+        "BYTE#16#1A is not BCD: a digit is above 9"
+    )]
+    #[case(
+        Trap::BcdInvalidDigit { width: bcd::Width::B16, bits: 0xA },
+        "WORD#16#000A is not BCD: a digit is above 9"
+    )]
+    #[case(
+        Trap::BcdInvalidDigit { width: bcd::Width::B64, bits: 0xF000_0000_0000_0000 },
+        "LWORD#16#F000000000000000 is not BCD: a digit is above 9"
+    )]
+    #[case(
+        Trap::BcdOverflow { width: bcd::Width::B8, value: 123 },
+        "123 does not fit in 2 BCD digits (BYTE)"
+    )]
+    #[case(
+        Trap::BcdOverflow { width: bcd::Width::B32, value: 100_000_000 },
+        "100000000 does not fit in 8 BCD digits (DWORD)"
+    )]
     fn trap_display_when_variant_then_expected(#[case] trap: Trap, #[case] expected: &str) {
         assert_eq!(format!("{trap}"), expected);
     }
@@ -434,6 +551,10 @@ mod tests {
         "V4006"
     )]
     #[case(Trap::SubscriptOutOfRange { value: -2147483649 }, "V4007")]
+    #[case(Trap::BcdInvalidDigit { width: bcd::Width::B8, bits: 0x1A }, "V4008")]
+    #[case(Trap::BcdOverflow { width: bcd::Width::B8, value: 100 }, "V4009")]
+    #[case(Trap::OutOfFuel, "V4010")]
+    #[case(Trap::NegativeShiftRight, "V4011")]
     #[case(Trap::StackOverflow, "V9001")]
     #[case(Trap::StackUnderflow, "V9002")]
     #[case(Trap::InvalidInstruction(0xFF), "V9003")]
@@ -453,6 +574,11 @@ mod tests {
     #[case(Trap::ZeroCallDepth, "V9017")]
     #[case(Trap::VariableTableTooSmall { required: 2, available: 1 }, "V9019")]
     #[case(Trap::CallStackUnderflow, "V9020")]
+    #[case(Trap::StringCapacityExceeded { capacity: 4, length: 5 }, "V9021")]
+    #[case(
+        Trap::InvalidObjectTable(ObjectTableDefect::RunOutOfRange { data_offset: 8 }),
+        "V9022"
+    )]
     fn v_code_when_variant_then_expected(#[case] trap: Trap, #[case] expected: &str) {
         assert_eq!(trap.v_code(), expected);
     }
@@ -461,6 +587,7 @@ mod tests {
     fn exit_code_when_user_error_then_1() {
         assert_eq!(Trap::DivideByZero.exit_code(), 1);
         assert_eq!(Trap::NegativeExponent.exit_code(), 1);
+        assert_eq!(Trap::NegativeShiftRight.exit_code(), 1);
         assert_eq!(Trap::NullDereference.exit_code(), 1);
         assert_eq!(Trap::WatchdogTimeout(TaskId::new(0)).exit_code(), 1);
         assert_eq!(
@@ -473,6 +600,30 @@ mod tests {
             1
         );
         assert_eq!(Trap::SubscriptOutOfRange { value: 0 }.exit_code(), 1);
+        assert_eq!(
+            Trap::BcdInvalidDigit {
+                width: bcd::Width::B8,
+                bits: 0x1A
+            }
+            .exit_code(),
+            1
+        );
+        assert_eq!(
+            Trap::BcdOverflow {
+                width: bcd::Width::B8,
+                value: 100
+            }
+            .exit_code(),
+            1
+        );
+    }
+
+    #[spec_test(REQ_FU_vm_023)]
+    fn out_of_fuel_when_coded_then_v4010_exit_1() {
+        let trap = Trap::OutOfFuel;
+        assert_eq!(trap.v_code(), "V4010");
+        assert_eq!(trap.exit_code(), 1);
+        assert_eq!(format!("{trap}"), "out of fuel");
     }
 
     #[test]
@@ -520,5 +671,18 @@ mod tests {
             3
         );
         assert_eq!(Trap::CallStackUnderflow.exit_code(), 3);
+        assert_eq!(
+            Trap::StringCapacityExceeded {
+                capacity: 4,
+                length: 5,
+            }
+            .exit_code(),
+            3
+        );
+        assert_eq!(
+            Trap::InvalidObjectTable(ObjectTableDefect::RunOutOfRange { data_offset: 8 })
+                .exit_code(),
+            3
+        );
     }
 }

@@ -1,6 +1,7 @@
 //! Integration tests for the DUP and SWAP opcodes.
 
 use ironplc_container::VarIndex;
+use std::time::Duration;
 
 #[test]
 fn execute_when_dup_then_duplicates_top_value() {
@@ -30,7 +31,7 @@ fn execute_when_dup_then_both_copies_independent() {
     let c = crate::common::single_function_container(&bytecode, 2, &[10]);
     let mut b = ironplc_vm::VmBuffers::from_container(&c);
     let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
-    vm.run_round(0).unwrap();
+    vm.run_round(Duration::ZERO).unwrap();
     assert_eq!(vm.read_variable(VarIndex::new(0)).unwrap(), 10);
     assert_eq!(vm.read_variable(VarIndex::new(1)).unwrap(), 10);
 }

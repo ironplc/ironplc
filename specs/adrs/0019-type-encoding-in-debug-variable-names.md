@@ -3,6 +3,9 @@
 status: accepted
 date: 2026-03-08
 amended: 2026-09-11 (tag table did not match the assignments that shipped)
+amended: 2026-12-14 (tag 28, BIT, added by ADR-0072)
+amended: 2026-12-26 (tag 18 counts nanoseconds and tag 29, LTIME_UNSIGNED, added by ADR-0087)
+amended: 2026-12-26 (tag 30, TIME_UNSIGNED, added by ADR-0088)
 
 ## Context and Problem Statement
 
@@ -91,7 +94,7 @@ The `iec_type_tag` drives bit interpretation (how to read the raw `u64` slot val
 | 15 | STRING | data region | deferred |
 | 16 | WSTRING | data region | deferred |
 | 17 | TIME | `raw as i32` (milliseconds) | `T#...` |
-| 18 | LTIME | `raw as i64` (milliseconds) | `T#...` |
+| 18 | LTIME | `raw as i64` (nanoseconds, [ADR-0087](0087-ltime-counts-nanoseconds-and-its-sign-is-a-behavior-policy.md)) | `LTIME#...` |
 | 19 | DATE | `raw as u32` (seconds since 1970-01-01, ADR-0025) | `D#...` |
 | 20 | LDATE | `raw as u64` (seconds since 1970-01-01) | `LDATE#...` |
 | 21 | TIME_OF_DAY | `raw as u32` (ms since midnight) | `TOD#...` |
@@ -101,7 +104,10 @@ The `iec_type_tag` drives bit interpretation (how to read the raw `u64` slot val
 | 25 | STRUCT | data region (slot holds the offset, not the value) | render the fields |
 | 26 | ARRAY | data region (slot holds the offset, not the value) | render the elements |
 | 27 | FB_INSTANCE | data region (slot holds the offset, not the value) | render the members |
-| 28–254 | — | reserved | — |
+| 28 | BIT | `raw as i32` != 0, as BOOL ([ADR-0072](0072-bit-is-an-elementary-type-with-debug-tag-28.md)) | `TRUE` / `FALSE` |
+| 29 | LTIME_UNSIGNED | `raw as u64` (nanoseconds, ADR-0087) | `LTIME#...` |
+| 30 | TIME_UNSIGNED | `raw as u32` (milliseconds, [ADR-0088](0088-time-sign-is-a-behavior-policy.md)) | `T#...` |
+| 31–254 | — | reserved | — |
 | 255 | OTHER | fallback | display type_name + raw decimal |
 
 The tags above are the assignments that shipped, which are not the ones this ADR

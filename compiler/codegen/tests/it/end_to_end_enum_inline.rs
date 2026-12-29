@@ -6,7 +6,7 @@
 //! anonymous type, and codegen looks a value's ordinal up by that type. See
 //! `specs/design/enumeration-codegen.md`, section 10.
 
-use crate::common::parse_and_compile;
+use crate::common::{member, parse_and_compile, Value};
 use ironplc_container::debug_section::iec_type_tag;
 use ironplc_parser::options::{CompilerOptions, Dialect};
 
@@ -16,43 +16,43 @@ fn edition_3() -> CompilerOptions {
 
 // --- Initialization ---
 
-// The program from issue #1873: B is ordinal 1, so the IF takes the THEN arm.
-e2e_i32!(
+// The program from issue #1873: `e` starts at B, so the IF takes the THEN arm.
+e2e!(
     end_to_end_when_inline_enum_compared_with_its_value_then_matches,
     "PROGRAM main VAR e : (A, B) := B; d : DINT; END_VAR IF e = B THEN d := 1; ELSE d := 2; END_IF; END_PROGRAM",
-    &[("e", 1), ("d", 1)],
+    &[("e", Value::from(member("B"))), ("d", Value::from(1))],
 );
 
-// No initial value: the first member, A = 0.
-e2e_i32!(
+// No initial value: the first member.
+e2e!(
     end_to_end_when_inline_enum_without_initial_value_then_starts_at_first_value,
     "PROGRAM main VAR e : (A, B, C); END_VAR END_PROGRAM",
-    &[("e", 0)],
+    &[("e", member("A"))],
 );
 
 // The initial value resolves against the declaration's own list: GREEN is 0
-// in `(GREEN, RED)` although it is 1 in COLOR.
-e2e_i32!(
+// in `(GREEN, RED)` although it is 1 in COLOR, and 1 would read as RED.
+e2e!(
     end_to_end_when_inline_value_also_in_named_enum_then_initial_value_uses_own_list,
     "TYPE COLOR : (RED, GREEN); END_TYPE PROGRAM main VAR e : (GREEN, RED) := GREEN; f : (GREEN, RED) := RED; END_VAR END_PROGRAM",
-    &[("e", 0), ("f", 1)],
+    &[("e", member("GREEN")), ("f", member("RED"))],
 );
 
 // A named enumeration's initial value is looked up in that enumeration, so
 // a value name an inline enumeration shares at another position does not
-// disturb it: GREEN is 1 in COLOR.
-e2e_i32!(
+// disturb it: GREEN is 1 in COLOR, and 0 would read as RED.
+e2e!(
     end_to_end_when_named_enum_value_also_in_inline_enum_then_initial_value_uses_named_type,
     "TYPE COLOR : (RED, GREEN); END_TYPE PROGRAM main VAR e : (GREEN, RED); c : COLOR := GREEN; END_VAR END_PROGRAM",
-    &[("e", 0), ("c", 1)],
+    &[("e", member("GREEN")), ("c", member("GREEN"))],
 );
 
 // --- Body ---
 
-e2e_i32!(
-    end_to_end_when_inline_enum_assigned_in_body_then_stores_ordinal,
+e2e!(
+    end_to_end_when_inline_enum_assigned_in_body_then_holds_member,
     "PROGRAM main VAR e : (A, B, C); END_VAR e := C; END_PROGRAM",
-    &[("e", 2)],
+    &[("e", member("C"))],
 );
 
 e2e_i32!(
@@ -68,11 +68,11 @@ e2e_i32!(
 );
 
 // Y is 1 in `a`'s list and 0 in `b`'s. Each assignment takes Y from its
-// target's type.
-e2e_i32!(
+// target's type; the other's ordinal would read as X.
+e2e!(
     end_to_end_when_unqualified_value_in_two_inline_enums_at_different_ordinals_then_uses_target_type,
     "PROGRAM main VAR a : (X, Y); b : (Y, X); END_VAR a := Y; b := Y; END_PROGRAM",
-    &[("a", 1), ("b", 0)],
+    &[("a", member("Y")), ("b", member("Y"))],
 );
 
 // Compared with `b`, Y has `b`'s type, so it is 0 and the test is true.
@@ -83,18 +83,18 @@ e2e_i32!(
 );
 
 // The same value name at the same ordinal in two lists is not ambiguous.
-e2e_i32!(
+e2e!(
     end_to_end_when_unqualified_value_in_two_inline_enums_at_same_ordinal_then_stores_it,
     "PROGRAM main VAR a : (IDLE, BUSY); b : (IDLE, BUSY); END_VAR a := BUSY; b := BUSY; END_PROGRAM",
-    &[("a", 1), ("b", 1)],
+    &[("a", member("BUSY")), ("b", member("BUSY"))],
 );
 
 // --- Variable sections ---
 
-e2e_i32!(
+e2e!(
     end_to_end_when_inline_enum_in_program_input_and_output_then_initialized,
     "PROGRAM main VAR_INPUT i : (A, B) := B; END_VAR VAR_OUTPUT o : (X, Y, Z); END_VAR IF i = B THEN o := Z; END_IF; END_PROGRAM",
-    &[("i", 1), ("o", 2)],
+    &[("i", member("B")), ("o", member("Z"))],
 );
 
 // A function block field declared inline: R is ordinal 2.
@@ -124,26 +124,27 @@ e2e_i32!(
 
 // --- Explicit member values ---
 
-e2e_i32_with!(
+e2e_with!(
     end_to_end_when_inline_enum_explicit_values_then_uses_them,
     edition_3(),
     "PROGRAM main VAR e : (X := 1, Y := 5) := Y; d : DINT; END_VAR IF e = Y THEN d := 1; END_IF; END_PROGRAM",
-    &[("e", 5), ("d", 1)],
+    &[("e", Value::from(member("Y"))), ("d", Value::from(1))],
 );
 
-// The first member is 1, so an uninitialized variable starts at 1, not 0.
-e2e_i32_with!(
+// The first member is 1, so an uninitialized variable starts at 1, not 0,
+// which no member holds.
+e2e_with!(
     end_to_end_when_inline_enum_explicit_values_without_initial_value_then_first_value,
     edition_3(),
     "PROGRAM main VAR e : (X := 1, Y := 5); END_VAR END_PROGRAM",
-    &[("e", 1)],
+    &[("e", member("X"))],
 );
 
-e2e_i32_with!(
+e2e_with!(
     end_to_end_when_named_enum_explicit_values_without_default_then_first_value,
     edition_3(),
     "TYPE E : (X := 1, Y := 5); END_TYPE PROGRAM main VAR e : E; END_VAR END_PROGRAM",
-    &[("e", 1)],
+    &[("e", member("X"))],
 );
 
 // --- Debug section ---
@@ -209,18 +210,23 @@ fn end_to_end_when_compiled_then_debug_entries_name_types_program_uses() {
 // The sources below declare `A : (X, Y)` and `B : (W, X, Z)`.
 
 // X is 0 in A and 1 in B: the initial value, the assignment and the
-// comparison each use B's.
-e2e_i32!(
+// comparison each use B's. A's would read as W.
+e2e!(
     end_to_end_when_named_enums_share_value_then_each_use_resolves_by_type,
     "TYPE A : (X, Y); B : (W, X, Z); END_TYPE PROGRAM main VAR b : B := X; c : B; d : DINT; END_VAR c := X; IF b = X THEN d := 1; END_IF; END_PROGRAM",
-    &[("b", 1), ("c", 1), ("d", 1)],
+    &[
+        ("b", Value::from(member("X"))),
+        ("c", Value::from(member("X"))),
+        ("d", Value::from(1))
+    ],
 );
 
-// An alias has the values of its base: X is 1 in B, so in BB too.
-e2e_i32!(
+// An alias has the values of its base: X is 1 in B, so in BB too. A's 0
+// would read as W.
+e2e!(
     end_to_end_when_alias_typed_initial_value_shared_then_uses_alias_base_ordinal,
     "TYPE A : (X, Y); B : (W, X, Z); END_TYPE TYPE BB : B; END_TYPE PROGRAM main VAR b : BB := X; END_VAR END_PROGRAM",
-    &[("b", 1)],
+    &[("b", member("X"))],
 );
 
 // A CASE label takes the selector's type: X is 1 in B.
@@ -234,8 +240,8 @@ e2e_i32!(
 
 // A structure field of an enumeration type without an initializer starts at
 // the enumeration's default.
-e2e_i32!(
+e2e!(
     end_to_end_when_struct_field_enum_without_initializer_then_enum_default,
     "TYPE L : (LOW, HIGH) := HIGH; S : STRUCT f : L; END_STRUCT; END_TYPE PROGRAM main VAR s : S; e : L; END_VAR e := s.f; END_PROGRAM",
-    &[("e", 1)],
+    &[("e", member("HIGH"))],
 );

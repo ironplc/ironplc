@@ -34,29 +34,32 @@ use ironplc_dsl::diagnostic::{Diagnostic, Label};
 use ironplc_dsl::fold::Fold;
 use ironplc_dsl::scope::ScopeNode;
 use ironplc_dsl::textual::{FbCall, Function, MethodCall, ParamAssignmentKind};
+use ironplc_parser::options::CompilerOptions;
 use ironplc_problems::Problem;
 use std::convert::Infallible;
 
 use crate::call_binding::{bind, normal_form, BindProblem};
-use crate::callee_resolution::{instance_type, receiver_block, CallParameters, MethodParameters};
+use crate::callee_resolution::{receiver_block, CallParameters, MethodParameters};
 use crate::function_environment::FunctionEnvironment;
 use crate::symbol_environment::{ScopeTracker, SymbolEnvironment};
 use crate::type_environment::TypeEnvironment;
 
 /// Writes every function, function block and method call of `lib` whose
-/// arguments bind in normal form, and returns the problems of the function
-/// calls whose arguments do not.
+/// arguments bind, with the call forms `options` accepts, in normal form, and
+/// returns the problems of the function calls whose arguments do not.
 pub fn apply(
     lib: Library,
     symbols: &SymbolEnvironment,
     types: &TypeEnvironment,
     functions: &FunctionEnvironment,
+    options: &CompilerOptions,
 ) -> (Library, Vec<Diagnostic>) {
     let mut binder = CallArgumentBinder {
         parameters: MethodParameters::of_library(&lib, types),
         symbols,
         types,
         functions,
+        options,
         scope: ScopeTracker::default(),
         diagnostics: vec![],
     };
@@ -70,6 +73,8 @@ struct CallArgumentBinder<'a> {
     symbols: &'a SymbolEnvironment,
     types: &'a TypeEnvironment,
     functions: &'a FunctionEnvironment,
+    /// Which call forms bind.
+    options: &'a CompilerOptions,
     /// Where the fold is, to find the instance a call names.
     scope: ScopeTracker,
     diagnostics: Vec<Diagnostic>,
@@ -95,12 +100,26 @@ impl Fold<Infallible> for CallArgumentBinder<'_> {
             .iter()
             .filter(|arg| arg.input_expr().is_some())
             .count();
+        // A call of a base set's overload takes its input by position
+        // (REQ-BSD-analyzer-034): which input names TwinCAT accepts is not
+        // established.
+        if self.functions.overload(&node.name).is_some() {
+            self.diagnostics
+                .extend(node.param_assignment.iter().filter_map(|arg| match arg {
+                    ParamAssignmentKind::NamedInput(input) => Some(Diagnostic::problem(
+                        Problem::FunctionCallNamedArgUndeclared,
+                        Label::span(input.name.span.clone(), "Overloaded function input"),
+                    )),
+                    _ => None,
+                }));
+        }
         let parameters = CallParameters::of_function(signature, inputs);
-        if let Err(problems) = bind(&parameters, &node.param_assignment) {
+        if let Err(problems) = bind(&parameters, &node.param_assignment, self.options) {
             self.diagnostics
                 .extend(problems.iter().filter_map(function_call_problem));
         }
-        node.param_assignment = match normal_form(&parameters, node.param_assignment) {
+        node.param_assignment = match normal_form(&parameters, node.param_assignment, self.options)
+        {
             Ok(mut normal) => {
                 read_outputs(&mut normal);
                 normal
@@ -112,15 +131,15 @@ impl Fold<Infallible> for CallArgumentBinder<'_> {
 
     fn fold_fb_call(&mut self, node: FbCall) -> Result<FbCall, Infallible> {
         let mut node = FbCall::recurse_fold(node, self)?;
-        let parameters = instance_type(
-            &node.var_name,
+        let parameters = receiver_block(
+            &node.instance,
             &self.scope.current(),
             self.symbols,
             self.types,
         )
         .and_then(|block| CallParameters::of_block(&block, self.types));
         if let Some(parameters) = parameters {
-            node.params = match normal_form(&parameters, node.params) {
+            node.params = match normal_form(&parameters, node.params, self.options) {
                 Ok(mut normal) => {
                     read_outputs(&mut normal);
                     normal
@@ -141,7 +160,7 @@ impl Fold<Infallible> for CallArgumentBinder<'_> {
         );
         let parameters = block.and_then(|block| self.parameters.method(&block, &node.method));
         if let Some(parameters) = parameters {
-            node.params = match normal_form(parameters, node.params) {
+            node.params = match normal_form(parameters, node.params, self.options) {
                 Ok(mut normal) => {
                     read_outputs(&mut normal);
                     normal
@@ -184,7 +203,9 @@ fn function_call_problem(problem: &BindProblem) -> Option<Diagnostic> {
             )
             .with_context_id("source", &output.src),
         ),
-        BindProblem::Mixed | BindProblem::PositionalCount { .. } => None,
+        BindProblem::Mixed
+        | BindProblem::PositionalAfterNamed
+        | BindProblem::PositionalCount { .. } => None,
     }
 }
 
@@ -196,6 +217,7 @@ mod tests {
     };
     use ironplc_dsl::visitor::Visitor;
     use ironplc_parser::{options::CompilerOptions, parse_program};
+    use rstest::rstest;
     use spec_test_macro::spec_test;
 
     use crate::stages::resolve_types;
@@ -205,6 +227,7 @@ mod tests {
     fn calls(program: &str) -> Vec<String> {
         let options = CompilerOptions {
             allow_fb_inheritance: true,
+            allow_this_pointer: true,
             ..CompilerOptions::default()
         };
         let lib = parse_program(program, &FileId::default(), &options).unwrap();
@@ -230,6 +253,7 @@ mod tests {
     fn method_calls(program: &str) -> Vec<String> {
         let options = CompilerOptions {
             allow_fb_inheritance: true,
+            allow_this_pointer: true,
             ..CompilerOptions::default()
         };
         let lib = parse_program(program, &FileId::default(), &options).unwrap();
@@ -466,6 +490,7 @@ END_PROGRAM"
     fn output_values(program: &str) -> Vec<String> {
         let options = CompilerOptions {
             allow_fb_inheritance: true,
+            allow_this_pointer: true,
             ..CompilerOptions::default()
         };
         let lib = parse_program(program, &FileId::default(), &options).unwrap();
@@ -637,9 +662,13 @@ END_PROGRAM";
     /// Every function call in `program`, after type resolution, one string
     /// per call: the function's name, then its arguments.
     fn function_calls(program: &str) -> Vec<String> {
-        let options = function_options();
-        let lib = parse_program(program, &FileId::default(), &options).unwrap();
-        let (lib, _) = resolve_types(&[&lib], &options).unwrap();
+        function_calls_with(program, &function_options())
+    }
+
+    /// As [`function_calls`], with `options`.
+    fn function_calls_with(program: &str, options: &CompilerOptions) -> Vec<String> {
+        let lib = parse_program(program, &FileId::default(), options).unwrap();
+        let (lib, _) = resolve_types(&[&lib], options).unwrap();
         struct Calls(Vec<String>);
         impl Visitor<()> for Calls {
             type Value = ();
@@ -660,9 +689,13 @@ END_PROGRAM";
 
     /// The problem codes type resolution reports for `program`.
     fn binding_problems(program: &str) -> Vec<String> {
-        let options = function_options();
-        let lib = parse_program(program, &FileId::default(), &options).unwrap();
-        let diagnostics = match resolve_types(&[&lib], &options) {
+        binding_problems_with(program, &function_options())
+    }
+
+    /// As [`binding_problems`], with `options`.
+    fn binding_problems_with(program: &str, options: &CompilerOptions) -> Vec<String> {
+        let lib = parse_program(program, &FileId::default(), options).unwrap();
+        let diagnostics = match resolve_types(&[&lib], options) {
             Ok((_, context)) => context.diagnostics().to_vec(),
             Err(diagnostics) => diagnostics,
         };
@@ -695,6 +728,14 @@ END_PROGRAM"
         );
     }
 
+    #[spec_test(REQ_CB_analyzer_057)]
+    fn apply_when_function_formal_call_omits_input_then_absent() {
+        assert_eq!(
+            vec!["f: io := t, b := 2", "f: "],
+            function_calls(&function_program("r := f(b := 2, io := t);\nr := f();"))
+        );
+    }
+
     #[spec_test(REQ_CB_analyzer_032)]
     fn apply_when_function_positional_then_named_after_inputs_and_in_outs() {
         assert_eq!(
@@ -709,6 +750,50 @@ END_PROGRAM"
             vec!["ADD: IN1 := 1, IN2 := 2, IN3 := 3"],
             function_calls(&function_program("r := ADD(1, 2, 3);"))
         );
+    }
+
+    /// A standard function's inputs are read by position, so its normal form
+    /// lists every input it declares, each one the call omits at its
+    /// position, and the inputs after it keep theirs.
+    #[spec_test(REQ_CB_analyzer_060)]
+    #[rstest]
+    #[case::one_omitted(
+        "r := LIMIT(MX := 5, IN := t);",
+        "LIMIT: MN := <omitted>, IN := t, MX := 5"
+    )]
+    #[case::selector_omitted(
+        "r := SEL(IN1 := t);",
+        "SEL: G := <omitted>, IN0 := <omitted>, IN1 := t"
+    )]
+    #[case::all_omitted(
+        "r := LIMIT();",
+        "LIMIT: MN := <omitted>, IN := <omitted>, MX := <omitted>"
+    )]
+    #[case::extensible_declared_omitted("r := ADD(IN1 := t);", "ADD: IN1 := t, IN2 := <omitted>")]
+    fn apply_when_standard_function_formal_call_omits_input_then_omitted_input_at_its_position(
+        #[case] call: &str,
+        #[case] expected: &str,
+    ) {
+        assert_eq!(vec![expected], function_calls(&function_program(call)));
+    }
+
+    /// An omitted input the binding pass wrote is bound again as the input
+    /// it stands for: binding a call in normal form changes nothing.
+    #[spec_test(REQ_CB_analyzer_060)]
+    fn apply_when_standard_function_call_bound_twice_then_same_normal_form() {
+        let options = function_options();
+        let program = function_program("r := LIMIT(MX := 5, IN := t);");
+        let lib = parse_program(&program, &FileId::default(), &options).unwrap();
+        let (once, context) = resolve_types(&[&lib], &options).unwrap();
+        let (twice, diagnostics) = super::apply(
+            once.clone(),
+            context.symbols(),
+            context.types(),
+            context.functions(),
+            &options,
+        );
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert_eq!(once, twice);
     }
 
     #[spec_test(REQ_CB_analyzer_033)]
@@ -799,6 +884,38 @@ END_PROGRAM"
         assert_eq!(
             vec!["missing: b := 2, a := 1"],
             function_calls(&function_program("r := missing(b := 2, a := 1);"))
+        );
+    }
+
+    /// The options that bind positional inputs before named ones.
+    fn positional_prefix() -> CompilerOptions {
+        CompilerOptions {
+            allow_positional_prefix_call: true,
+            ..CompilerOptions::default()
+        }
+    }
+
+    /// A function's positional inputs bind to its inputs and in-outs in
+    /// declaration order, so the prefix can supply the in-out.
+    #[spec_test(REQ_CB_analyzer_063)]
+    #[rstest]
+    #[case::input_then_named("r := f(1, b := 2, io := t);")]
+    #[case::input_and_in_out_then_named("r := f(1, t, b := 2);")]
+    fn apply_when_function_positional_prefix_allowed_then_declaration_order(#[case] call: &str) {
+        assert_eq!(
+            vec!["f: a := 1, io := t, b := 2"],
+            function_calls_with(&function_program(call), &positional_prefix())
+        );
+    }
+
+    #[spec_test(REQ_CB_analyzer_065)]
+    fn apply_when_function_named_input_bound_by_position_then_duplicate() {
+        assert_eq!(
+            vec!["P4024"],
+            binding_problems_with(
+                &function_program("r := f(1, a := 2, io := t, b := 3);"),
+                &positional_prefix()
+            )
         );
     }
 }

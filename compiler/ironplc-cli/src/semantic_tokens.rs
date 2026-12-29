@@ -102,6 +102,8 @@ impl From<LspTokenType> for Vec<SemanticToken> {
             TokenType::Array => Some(KEYWORD_INDEX),
             TokenType::Struct => Some(KEYWORD_INDEX),
             TokenType::EndStruct => Some(KEYWORD_INDEX),
+            TokenType::Union => Some(KEYWORD_INDEX),
+            TokenType::EndUnion => Some(KEYWORD_INDEX),
             TokenType::WString => Some(KEYWORD_INDEX),
             TokenType::Var => Some(KEYWORD_INDEX),
             TokenType::VarInput => Some(KEYWORD_INDEX),
@@ -207,6 +209,8 @@ impl From<LspTokenType> for Vec<SemanticToken> {
             TokenType::EndTransition => Some(KEYWORD_INDEX),
             TokenType::True => Some(KEYWORD_INDEX),
             TokenType::VarTemp => Some(KEYWORD_INDEX),
+            TokenType::VarInst => Some(KEYWORD_INDEX),
+            TokenType::VarStat => Some(KEYWORD_INDEX),
             TokenType::VarAccess => Some(KEYWORD_INDEX),
             TokenType::VarConfig => Some(KEYWORD_INDEX),
             TokenType::Bool => Some(KEYWORD_INDEX),
@@ -233,6 +237,7 @@ impl From<LspTokenType> for Vec<SemanticToken> {
             TokenType::Word => Some(KEYWORD_INDEX),
             TokenType::Dword => Some(KEYWORD_INDEX),
             TokenType::Lword => Some(KEYWORD_INDEX),
+            TokenType::Bit => Some(KEYWORD_INDEX),
             TokenType::Range => None,
             TokenType::SingleByteString => Some(STRING_INDEX),
             TokenType::DoubleByteString => Some(STRING_INDEX),
@@ -345,7 +350,7 @@ FUNCTION_BLOCK ABSTRACT Counter IMPLEMENTS ICounter
     Tick : TIME_OF_DAY; Tock : TOD; LTick : LTIME_OF_DAY; LTock : LTOD;
     Stamp : DATE_AND_TIME; Stamp2 : DT; LStamp : LDATE_AND_TIME; LStamp2 : LDT;
     Ptr : REF_TO INT := NULL; Alias : REFERENCE TO INT; Raw : POINTER TO INT;
-    Io AT %IX0.0 : BOOL; Partial AT %Q* : BOOL;
+    Io AT %IX12.7 : BOOL; Partial AT %Q* : BOOL;
   END_VAR
   METHOD Reset
     THIS^.Count := 0;
@@ -451,7 +456,7 @@ END_CONFIGURATION"#;
     ("NULL", KEYWORD), ("Alias", VARIABLE), ("REFERENCE", KEYWORD), ("TO", KEYWORD),
     ("INT", KEYWORD), ("Raw", VARIABLE), ("POINTER", KEYWORD), ("TO", KEYWORD),
     ("INT", KEYWORD),
-    ("Io", VARIABLE), ("AT", KEYWORD), ("%IX0.0", OPERATOR), ("BOOL", KEYWORD),
+    ("Io", VARIABLE), ("AT", KEYWORD), ("%IX12.7", OPERATOR), ("BOOL", KEYWORD),
     ("Partial", VARIABLE), ("AT", KEYWORD), ("%Q*", OPERATOR), ("BOOL", KEYWORD),
     ("END_VAR", KEYWORD),
     ("METHOD", KEYWORD), ("Reset", VARIABLE),
@@ -504,8 +509,8 @@ END_CONFIGURATION"#;
     ("REPEAT", KEYWORD), ("Value", VARIABLE), (":=", OPERATOR), ("Value", VARIABLE),
     ("+", OPERATOR), ("UNTIL", KEYWORD), ("Value", VARIABLE), (">", OPERATOR),
     ("END_REPEAT", KEYWORD),
-    ("Clamp", VARIABLE), (":=", OPERATOR), ("MAX", VARIABLE), ("EN", KEYWORD), (":=", OPERATOR),
-    ("TRUE", KEYWORD), ("ENO", KEYWORD), ("=>", OPERATOR), ("BitValue", VARIABLE),
+    ("Clamp", VARIABLE), (":=", OPERATOR), ("MAX", VARIABLE), ("EN", VARIABLE), (":=", OPERATOR),
+    ("TRUE", KEYWORD), ("ENO", VARIABLE), ("=>", OPERATOR), ("BitValue", VARIABLE),
     ("IN1", VARIABLE), (":=", OPERATOR), ("IN2", VARIABLE), (":=", OPERATOR),
     ("Clamp", VARIABLE), (":=", OPERATOR), ("SEL", VARIABLE), ("G", VARIABLE), (":=", OPERATOR),
     ("FALSE", KEYWORD), ("IN0", VARIABLE), (":=", OPERATOR), ("IN1", VARIABLE),
@@ -572,9 +577,12 @@ END_CONFIGURATION"#;
             allow_c_style_comments: true,
             allow_continue: true,
             allow_fb_inheritance: true,
+            allow_this_pointer: true,
             allow_long_time_types: true,
             allow_partial_access_syntax: true,
             allow_persistent_var: true,
+            allow_var_inst: true,
+            allow_var_stat: true,
             allow_pointer_to: true,
             allow_pragmas: true,
             allow_ref_to: true,

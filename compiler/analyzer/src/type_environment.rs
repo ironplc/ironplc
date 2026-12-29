@@ -5,28 +5,26 @@ use std::collections::HashMap;
 
 use ironplc_container::CharWidth;
 use ironplc_dsl::{
-    common::{
-        ArrayElementType, ArraySubranges, ElementaryTypeName, ReferenceTarget, SpecificationKind,
-        TypeName,
-    },
+    common::{ElementaryTypeName, ReferenceTarget, SpecificationKind, TypeName},
     core::{Id, Located},
     diagnostic::{Diagnostic, Label},
     textual::{Expr, ExprType},
 };
 use ironplc_problems::Problem;
 
-use crate::intermediates::{array, string, TypeResolution};
+use crate::intermediates::{array, TypeResolution};
 use crate::semantic_type::{ByteSized, SemanticType};
 use crate::symbol_environment::duplicate_declaration;
 use crate::type_id;
 use ironplc_dsl::type_id::TypeId;
 
+mod arrays;
 mod fields;
 mod interfaces;
 mod methods;
 mod properties;
 mod same_type;
-pub use fields::BlockField;
+pub use fields::{method_field_name, BlockField, MethodField};
 pub(crate) use methods::{MethodParameter, MethodResult, MethodSignature};
 pub(crate) use properties::PropertySignature;
 
@@ -388,6 +386,18 @@ impl TypeEnvironment {
         ));
     }
 
+    /// Adds the standard function block `block` under the name `name`, with
+    /// the identity and the fields it records.
+    pub(crate) fn insert_standard_block(
+        &mut self,
+        name: &str,
+        block: crate::intermediates::stdlib_function_block::StandardBlock,
+    ) {
+        let name = TypeName::from(name);
+        self.insert_type(&name, block.attributes);
+        self.record_standard_block(&name, &block.fields);
+    }
+
     /// Adds a type that has no name -- one spelled out where it is used,
     /// such as `a : ARRAY[1..2] OF DINT` -- and returns its id. Every call
     /// adds a new type: two declarations that spell the same shape declare
@@ -527,7 +537,22 @@ impl TypeEnvironment {
             .with_secondary(Label::span(base_type_name.span(), "Base type"))
         })?;
 
-        self.insert_type(type_name, base_semantic_type.clone());
+        self.insert_alias_with(type_name, base_type_name, base_semantic_type.clone());
+        Ok(())
+    }
+
+    /// Adds `type_name`, declared as an alias of `base_type_name`, with the
+    /// attributes `attributes`: the base's, but for what the alias declares
+    /// of its own, such as the default an enumeration alias
+    /// (`PAINT : COLOR := BLUE`) gives. A repeated name is recorded as for
+    /// [`Self::insert_type`].
+    pub fn insert_alias_with(
+        &mut self,
+        type_name: &TypeName,
+        base_type_name: &TypeName,
+        attributes: crate::type_attributes::TypeAttributes,
+    ) {
+        self.insert_type(type_name, attributes);
         let element = self
             .id_of(base_type_name)
             .and_then(|base| self.array_elements.get(&base).copied());
@@ -539,7 +564,6 @@ impl TypeEnvironment {
                 self.alias_bases.entry(alias).or_insert(base);
             }
         }
-        Ok(())
     }
 
     /// The type the alias `alias` names (`BYTE` for `TYPE MyByte : BYTE`),
@@ -551,67 +575,6 @@ impl TypeEnvironment {
     /// Gets the type from the environment.
     pub fn get(&self, type_name: &TypeName) -> Option<&crate::type_attributes::TypeAttributes> {
         self.get_by_id(self.id_of(type_name)?)
-    }
-
-    /// Records that the array type `array` has the element type
-    /// `elements` spells: the element's own type, a type of its own for a
-    /// sized string, which records its capacity as a sized string
-    /// variable's does (REQ-LOW-analyzer-053), or the reference type to the
-    /// element for `ARRAY[..] OF REF_TO T`. Nothing is recorded when the
-    /// element type is not known.
-    pub(crate) fn record_array_element(&mut self, array: TypeId, elements: &ArraySubranges) {
-        let Some(element) = self.id_of(&elements.type_name.to_type_name()) else {
-            return;
-        };
-        let element = if elements.ref_to.is_some() {
-            match self.reference_to(element) {
-                Some(reference) => reference,
-                None => return,
-            }
-        } else {
-            let sized = match &elements.type_name {
-                ArrayElementType::String(spec) | ArrayElementType::WString(spec) => {
-                    spec.length.as_ref().map(|_| string::from_spec(spec))
-                }
-                ArrayElementType::Named(_) => None,
-            };
-            match sized {
-                Some(attributes) => self.insert_sized_string(element, attributes),
-                None => element,
-            }
-        };
-        self.array_elements.insert(array, element);
-    }
-
-    /// Records the element type of the array type named `array`, declared
-    /// with `spec`. An array declared as an alias of another
-    /// (`TYPE A : B; END_TYPE`) takes its element through
-    /// [`Self::insert_alias`] instead.
-    pub(crate) fn record_declared_array_element(
-        &mut self,
-        array: &TypeName,
-        spec: &SpecificationKind<ArraySubranges>,
-    ) {
-        if let (Some(id), SpecificationKind::Inline(elements)) = (self.id_of(array), spec) {
-            self.record_array_element(id, elements);
-        }
-    }
-
-    /// The id of the element type of the array type `array`, or `None` when
-    /// `array` is not an array type or its element type is not known.
-    ///
-    /// An element of elementary type is found from the array's
-    /// representation; any other is the one recorded where the array type
-    /// was declared.
-    pub fn element_type(&self, array: TypeId) -> Option<TypeId> {
-        if let Some(element) = self.array_elements.get(&array) {
-            return Some(*element);
-        }
-        let SemanticType::Array { element_type, .. } = &self.get_by_id(array)?.representation
-        else {
-            return None;
-        };
-        self.id_of(&self.elementary_type_name_for(element_type)?)
     }
 
     /// The id of the type `type_name` names.
@@ -667,20 +630,53 @@ impl TypeEnvironment {
                         .clone()),
                 }
             }
+            // A reference spelled in place: REF_TO REF_TO INT
+            ReferenceTarget::Reference(spec) => Ok(SemanticType::Reference {
+                target_type: Box::new(self.resolve_reference_target(declaring, &spec.target)?),
+            }),
+        }
+    }
+
+    /// The id of the type the reference target `target` names, entering a
+    /// reference spelled in place (`REF_TO REF_TO INT`) as the one
+    /// reference type to its target (see [`Self::reference_to`]). `None`
+    /// for a named type this environment does not have, and for an inline
+    /// array, which has no id until the declaration that spells it enters
+    /// it.
+    pub fn reference_target_id(&mut self, target: &ReferenceTarget) -> Option<TypeId> {
+        match target {
+            ReferenceTarget::Named(type_name) => self.id_of(type_name),
+            ReferenceTarget::Array(_) => None,
+            ReferenceTarget::Reference(spec) => {
+                let referenced = self.reference_target_id(&spec.target)?;
+                self.reference_to(referenced)
+            }
+        }
+    }
+
+    /// Records that the named reference type `reference` refers to the type
+    /// `target`, so that [`Self::referenced_type`] answers for it by id, as
+    /// it does for a reference type from [`Self::reference_to`]. A named
+    /// reference type's representation holds its target's structure but not
+    /// its id, which a target that is itself a reference, or an array, needs.
+    pub fn record_declared_reference_target(&mut self, reference: &TypeName, target: TypeId) {
+        if let Some(reference) = self.id_of(reference) {
+            self.referenced.insert(reference, target);
         }
     }
 
     /// The representation of the type of an expression's value, when the
     /// analyzer gave it a concrete one.
     ///
-    /// An untyped literal is of a generic category (`ANY_INT`) and `NULL` of
-    /// no one type, so both answer `None` rather than a representation.
+    /// An untyped literal is of a generic category (`ANY_INT`), `NULL` of
+    /// no one type and the error type of none, so each answers `None`
+    /// rather than a representation.
     pub fn representation_of_expr(&self, expr: &Expr) -> Option<&SemanticType> {
         match expr.expr_type.as_ref()? {
             ExprType::Concrete(id) | ExprType::Inferred(id) => {
                 Some(&self.get_by_id(*id)?.representation)
             }
-            ExprType::Literal(_) | ExprType::Null => None,
+            ExprType::Literal(_) | ExprType::Null | ExprType::Error => None,
         }
     }
 
@@ -697,6 +693,10 @@ impl TypeEnvironment {
     /// a matching `SemanticType`. For aliases like `MyByte → BYTE`, returns
     /// `Some(TypeName::from("BYTE"))`. For complex types, returns `None`.
     pub fn resolve_elementary_type_name(&self, type_name: &TypeName) -> Option<TypeName> {
+        // `BIT` is stored as a `BOOL` but is a type of its own.
+        if self.id_of(type_name) == Some(type_id::elementary(&ElementaryTypeName::BIT)) {
+            return Some(TypeName::from("bit"));
+        }
         let repr = &self.get(type_name)?.representation;
         ELEMENTARY_TYPES_LOWER_CASE
             .iter()
@@ -771,6 +771,7 @@ impl Default for TypeEnvironment {
 
 pub struct TypeEnvironmentBuilder {
     has_elementary_types: bool,
+    has_bit_type: bool,
     has_stdlib_function_blocks: bool,
 }
 
@@ -779,6 +780,7 @@ impl TypeEnvironmentBuilder {
     pub fn new() -> Self {
         Self {
             has_elementary_types: false,
+            has_bit_type: false,
             has_stdlib_function_blocks: false,
         }
     }
@@ -787,6 +789,16 @@ impl TypeEnvironmentBuilder {
     /// The elementary types are the types that are built into the language.
     pub fn with_elementary_types(mut self) -> Self {
         self.has_elementary_types = true;
+        self
+    }
+
+    /// Adds the CODESYS/TwinCAT `BIT` type when `enabled` (`allow_bit_type`).
+    ///
+    /// `BIT` is not among the elementary types [`Self::with_elementary_types`]
+    /// adds because IEC 61131-3 does not reserve the word: without the flag a
+    /// program may declare a type of its own named `BIT`.
+    pub fn with_bit_type(mut self, enabled: bool) -> Self {
+        self.has_bit_type = enabled;
         self
     }
 
@@ -814,13 +826,20 @@ impl TypeEnvironmentBuilder {
                 );
             }
         }
+        if self.has_bit_type {
+            // A `BIT` is stored as a `BOOL`; it is a type of its own, with an
+            // id of its own, so it neither assigns to nor compares with one.
+            env.insert_elementary(
+                &TypeName::from("bit"),
+                &ElementaryTypeName::BIT,
+                crate::type_attributes::TypeAttributes::new(SemanticType::Bool),
+            );
+        }
         if self.has_stdlib_function_blocks {
             for (name, block) in
                 crate::intermediates::stdlib_function_block::get_all_stdlib_function_blocks()
             {
-                let name = TypeName::from(name);
-                env.insert_type(&name, block.attributes);
-                env.record_standard_block(&name, &block.fields);
+                env.insert_standard_block(name, block);
             }
         }
         Ok(env)
@@ -837,6 +856,9 @@ impl Default for TypeEnvironmentBuilder {
 pub use crate::type_attributes::TypeAttributes;
 
 #[cfg(test)]
+mod bit_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::{
@@ -844,8 +866,10 @@ mod tests {
         standard_function_block::StandardFunctionBlock,
         type_attributes::TypeAttributes,
     };
+    use ironplc_dsl::common::MemberLayout;
     use ironplc_dsl::common::{
-        ArrayElementType, ArraySubranges, Integer, SignedInteger, SignedIntegerRef, Subrange,
+        ArrayBounds, ArrayElementType, ArraySubranges, Integer, SignedInteger, SignedIntegerRef,
+        Subrange,
     };
     use ironplc_dsl::core::SourceSpan;
 
@@ -963,7 +987,11 @@ mod tests {
             underlying_type: None,
         }
         .is_primitive());
-        assert!(!SemanticType::Structure { fields: vec![] }.is_primitive());
+        assert!(!SemanticType::Structure {
+            fields: vec![],
+            layout: MemberLayout::Sequential,
+        }
+        .is_primitive());
         assert!(!SemanticType::Array {
             element_type: Box::new(SemanticType::Int {
                 size: ByteSized::B16
@@ -1092,7 +1120,12 @@ mod tests {
         // Check that a stdlib FB has the correct type
         let ton = env.get(&TypeName::from("ton")).unwrap();
         assert!(ton.representation.is_function_block());
-        assert_eq!(ton.standard_block, Some(StandardFunctionBlock::Ton));
+        assert_eq!(
+            ton.standard_block,
+            Some(StandardFunctionBlock::Ton(
+                crate::standard_function_block::TimerCount::Signed
+            ))
+        );
     }
 
     #[test]
@@ -1116,7 +1149,10 @@ mod tests {
     #[test]
     fn resolve_struct_type_when_structure_then_returns_type() {
         let mut env = TypeEnvironment::new();
-        let struct_type = SemanticType::Structure { fields: vec![] };
+        let struct_type = SemanticType::Structure {
+            fields: vec![],
+            layout: MemberLayout::Sequential,
+        };
         env.insert_type(
             &TypeName::from("MY_STRUCT"),
             TypeAttributes::new(struct_type.clone()),
@@ -1150,7 +1186,7 @@ mod tests {
 
     fn subranges(element: &str) -> ArraySubranges {
         ArraySubranges {
-            ranges: vec![Subrange {
+            bounds: ArrayBounds::Fixed(vec![Subrange {
                 start: SignedIntegerRef::Literal(SignedInteger {
                     value: Integer {
                         span: SourceSpan::default(),
@@ -1165,7 +1201,7 @@ mod tests {
                     },
                     is_neg: false,
                 }),
-            }],
+            }]),
             type_name: ArrayElementType::Named(TypeName::from(element)),
             ref_to: None,
         }

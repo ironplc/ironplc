@@ -2,7 +2,8 @@
 Member Qualifiers
 =================
 
-A member qualifier is a word between ``FUNCTION_BLOCK`` or ``METHOD`` and
+A member qualifier is a word between ``FUNCTION_BLOCK``, ``METHOD`` or
+``PROPERTY`` and
 the name that says who may use the declaration (``PUBLIC``, ``PRIVATE``,
 ``PROTECTED``, ``INTERNAL``) or how a derived type may treat it
 (``FINAL``, ``OVERRIDE``, :doc:`ABSTRACT <abstract>`). Qualifiers are part

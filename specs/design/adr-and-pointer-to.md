@@ -126,7 +126,10 @@ tag, which flows into the shared `ReferenceDeclaration`,
 `ReferenceInitializer`, and `ArraySubranges.ref_to` nodes. No new AST node
 shapes are introduced, so every declaration position that accepts `REF_TO`
 (variable declarations, `TYPE` declarations, array element types) accepts
-`POINTER TO` under the flag.
+`POINTER TO` under the flag. That includes a global variable, declared in a
+`VAR_GLOBAL` block (of a configuration, a resource or a TwinCAT global
+variable list) and named in a `VAR_EXTERNAL` block, as TcUnit's
+`GVL_TcUnit` declares `CurrentTestSuiteBeingCalled : POINTER TO FB_TestSuite`.
 
 ```rust
 pub enum RefSyntax {
@@ -140,6 +143,19 @@ pub enum RefSyntax {
 - **REQ-PTR-parser-201** `TYPE T : POINTER TO INT; END_TYPE` yields a reference declaration tagged `RefSyntax::PointerTo`.
 - **REQ-PTR-parser-210** `ARRAY [..] OF POINTER TO T` tags the element type `Some(RefSyntax::PointerTo)`.
 - **REQ-PTR-parser-211** With `allow_pointer_to` off, `p : POINTER TO INT;` is a syntax error.
+- **REQ-PTR-parser-220** `p : POINTER TO INT;` in a `VAR_GLOBAL` block yields a global variable whose reference initializer is tagged `RefSyntax::PointerTo`.
+- **REQ-PTR-parser-221** A global `POINTER TO` declaration keeps its initial value and its block's qualifier (`p : POINTER TO INT := NULL;` in `VAR_GLOBAL CONSTANT`).
+- **REQ-PTR-parser-222** `p : POINTER TO INT;` in a `VAR_EXTERNAL` block yields an external variable whose reference initializer is tagged `RefSyntax::PointerTo`.
+- **REQ-PTR-parser-223** With `allow_pointer_to` off, `p : POINTER TO INT;` in a `VAR_GLOBAL` block is a syntax error.
+
+A function, method, interface method or property may also spell its return
+type as `POINTER TO T` in place (`FUNCTION F : POINTER TO INT`). It is the
+same return-type form as `REFERENCE TO T`, described in
+[reference-to-twincat.md](reference-to-twincat.md#reference-to-as-a-return-type):
+the result is the one reference type to `T`, read and written through `^`.
+
+- **REQ-PTR-parser-230** A function whose return type is `POINTER TO T` spelled in place has a `FunctionReturnType::Reference` return type tagged `RefSyntax::PointerTo`.
+- **REQ-PTR-parser-231** With `allow_pointer_to` off, a `POINTER TO T` return type is a syntax error.
 
 ## Analyzer semantics
 
@@ -152,15 +168,15 @@ not treat `PointerTo` as auto-dereferencing.
 
 - **REQ-PTR-analyzer-300** Reading through an explicit dereference of a `POINTER TO` variable (`value := p^;`) is accepted.
 - **REQ-PTR-analyzer-301** A bare use of a `POINTER TO` variable is not implicitly dereferenced, even when `allow_reference_to` is also enabled.
-- **REQ-PTR-analyzer-302** Binding a `POINTER TO T` variable to a reference of a different base type is rejected (P2032) unless `allow_ref_type_punning` is set.
+- **REQ-PTR-analyzer-302** Binding a `POINTER TO T` variable to a reference of a different base type is rejected (P2032) unless `allow_ref_type_punning` is set and the two types are held the same way (REQ-IC-analyzer-153).
 - **REQ-PTR-analyzer-303** Arithmetic on a `POINTER TO` value is rejected (P2033) unless `allow_ref_arithmetic` is set.
 - **REQ-PTR-analyzer-304** `NULL` may be assigned to a `POINTER TO` variable (when the `NULL` keyword is available via `allow_ref_to`).
 
 ## The `ADR()` operator (Phase 2)
 
 `ADR` needs no parser change: `ADR(x)` parses as an ordinary function call,
-exactly like `SIZEOF` (which is not a token), and plc2plc round-trips it for
-free. `ADR`'s return type depends on its argument (`POINTER TO typeof(x)`),
+exactly like `SIZEOF` of a variable (neither is a token), and plc2plc
+round-trips it for free. `ADR`'s return type depends on its argument (`POINTER TO typeof(x)`),
 which a stdlib `FunctionSignature` cannot express, so instead of registering
 a signature the analyzer rewrites the call early: when `allow_adr` is on, a
 transform rewrites `Function("ADR", [expr])` → `ExprKind::Ref(variable)`.
@@ -192,8 +208,9 @@ behavior.
 - **REQ-PTR-analyzer-412** An `ADR` call with a number of arguments other than one is rejected (P2028).
 - **REQ-PTR-analyzer-413** An `ADR` operand that is not a variable (a literal or a call result) is rejected (P2028).
 - **REQ-PTR-analyzer-414** `ADR` of an array element is rejected (P2030); `ADR` of a structure field is rejected (P2028) — slot indices cannot name a sub-object.
-- **REQ-PTR-analyzer-415** Binding `ADR(x)` to a pointer whose target type differs from `typeof(x)` is rejected (P2032) unless `allow_ref_type_punning` is set.
+- **REQ-PTR-analyzer-415** Binding `ADR(x)` to a pointer whose target type differs from `typeof(x)` is rejected (P2032) unless `allow_ref_type_punning` is set and the two types are held the same way (REQ-IC-analyzer-153).
 - **REQ-PTR-analyzer-416** `ADR` of a stack-allocated variable (`VAR_TEMP`) is rejected (P2029) unless `allow_ref_stack_variables` is set.
+- **REQ-PTR-analyzer-417** A pointer to a pointer is declared and bound as CODESYS declares and binds it: `pp : POINTER TO POINTER TO INT` is accepted, `pp := ADR(p)` on a `POINTER TO INT` binds it, and `pp^^ := 3` and `i := pp^^` reach the `INT` through both.
 
 ### Execution (codegen)
 
@@ -205,6 +222,109 @@ behavior.
 - **REQ-PTR-codegen-501** Storing through an `ADR`-bound pointer (`p^ := v`) updates the addressed variable.
 - **REQ-PTR-codegen-502** An `ADR`-bound pointer compares non-equal to `NULL`, and an unbound pointer defaults to `NULL` (dereferencing it traps).
 - **REQ-PTR-codegen-510** The `twincat` and `codesys` dialect presets compile and run the Goal example with no explicit flags.
+- **REQ-PTR-codegen-520** A global `POINTER TO` variable bound with `ADR` by a program reads and writes the addressed global through `^`.
+- **REQ-PTR-codegen-530** A method returning `POINTER TO INT` that returns `ADR` of its instance's field gives the caller a pointer that reads the field through `^`.
+- **REQ-PTR-codegen-531** A function returning `POINTER TO INT` that returns `ADR` of its `VAR_IN_OUT` gives the caller a pointer that reads and writes the caller's variable through `^`.
+
+## `SIZEOF` of a type's name
+
+TwinCAT and CODESYS take a type's name as the operand of `SIZEOF`, as well as
+a variable: `SIZEOF(ST_Rec)`, `SIZEOF(BOOL)`. The size is a constant, which
+TcUnit relies on to size a buffer from a record.
+
+One pass decides what a name means and what the size is. The name of a type the
+program declares parses as a variable's does, and a variable hides a type of
+its name ([Variable Binding](variable-binding.md), section 2.1).
+
+- Where a constant is needed, in an array's bound or an initializer, the pass
+  replaces `SIZEOF` by the size, an integer literal. It runs before the passes
+  that need a constant's value, so none of them knows that a type has a size.
+- Anywhere else `SIZEOF` stays a call, and its argument becomes
+  `ExprKind::TypeName`. A literal would be looser than the call: a `BOOL` and
+  an enumeration accept one, and not the result of `SIZEOF`. Lowering asks the
+  analyzer for the size, so a statement and a constant cannot disagree about
+  it.
+
+The size is the one TwinCAT gives the type, so that a buffer sized from it
+holds what TwinCAT's does. It is computed from the declarations, because a
+bound is resolved before the types are. A structure has a size only when its
+members need no padding, since then its size is the same under every
+`pack_mode`, which IronPLC does not read. Any other type whose size TwinCAT and
+IronPLC might not agree on is reported rather than sized.
+
+`SIZEOF` of a variable is a constant only to lowering, which computes its size
+from the variable's type (REQ-LOW-lowering-103 in
+[lowered-program.md](lowered-program.md)).
+
+- **REQ-PTR-analyzer-423** With `allow_sizeof` on, `SIZEOF` of the name of a type is the type's size in bytes, in an array's bound, in an initializer and in a statement.
+- **REQ-PTR-analyzer-424** The name means a variable where a variable of that name is in scope, one of the enclosing block or an inherited one included, and `SIZEOF` is then of the variable.
+- **REQ-PTR-analyzer-425** `SIZEOF` of a type whose size IronPLC does not compute is not supported (P9997), reported once: a structure that needs padding, and a type that holds a `BIT`, a union, a reference or a function block.
+- **REQ-PTR-analyzer-426** In a statement, `SIZEOF` of the name of a type is accepted where `SIZEOF` of a variable is, and nowhere else: stored in a `BOOL` or an enumeration it is P4027.
+
+### An elementary type's name
+
+An elementary type's name is a keyword that also
+starts a typed literal (`BOOL#TRUE`), so unlike `SIZEOF(x)` it does not parse
+as an ordinary argument.
+
+The parser matches `SIZEOF`, `(`, an elementary type's keyword and `)` as a
+call whose one positional argument is `ExprKind::TypeName`. The node is
+general, a type's name where a value is written, but the grammar produces it
+nowhere else: no target takes a type's name as a value (ADR-0036), so
+`x := BOOL` stays a syntax error.
+
+`STRING`, `WSTRING` and `BIT` are left out. A `STRING` written without a
+length holds 80 characters in TwinCAT and 254 in IronPLC, so its size would
+not be TwinCAT's, and no documentation of a `BIT`'s size was found.
+
+- **REQ-PTR-parser-420** `SIZEOF(T)`, where `T` is the keyword of an elementary type other than `STRING`, `WSTRING` and `BIT`, is a call of `SIZEOF` with one positional argument, an `ExprKind::TypeName` naming `T`.
+- **REQ-PTR-parser-421** `SIZEOF` of a typed literal (`SIZEOF(INT#5)`) is a call whose argument is the literal.
+- **REQ-PTR-parser-422** An elementary type's name is a syntax error (P0002) as the argument of any other function and as a value.
+- **REQ-PTR-parser-423** `SIZEOF(STRING)`, `SIZEOF(WSTRING)` and `SIZEOF(BIT)` are syntax errors (P0002).
+- **REQ-PTR-analyzer-420** With `allow_sizeof` on, `SIZEOF` of an elementary type's name has no problem.
+- **REQ-PTR-analyzer-421** With `allow_sizeof` off, `SIZEOF` of a type's name is an undeclared function (P4017), as `SIZEOF` of a variable is.
+- **REQ-PTR-analyzer-422** A type's name passed to a function a program declares as `SIZEOF` is an argument of the wrong type (P4026).
+- **REQ-PTR-plc2plc-610** `SIZEOF(BOOL)` round-trips as `SIZEOF` of the type's name.
+
+## `THIS` as a value
+
+In TwinCAT, CODESYS and RuSTy, `THIS` is a pointer to the function block instance
+that is running, and `THIS^` that instance. `THIS` written without the caret
+is the pointer itself, a value of type `POINTER TO` the enclosing block, so a
+block can hand out its own address. TcUnit registers each test suite this way
+from its `FB_init`:
+
+```
+GVL_TcUnit.TestSuiteAddresses[GVL_TcUnit.NumberOfInitializedTestSuites] := THIS;
+```
+
+TwinCAT gives an argument written `THIS` the type `POINTER TO` the enclosing
+block and checks it against the parameter's type (issue 2578). In a method a
+derived block inherits, the type names the block that declares the method.
+
+`THIS` is an expression (`ExprKind::This`), not a variable, so it cannot be
+assigned to and has no member of its own: `THIS.count` stays a syntax error.
+`THIS^` stays the variable it is in
+[beckhoff-twincat-dialect.md](beckhoff-twincat-dialect.md#16-this-and-super).
+The existing reference rules check the value; none is added. `SUPER` as a
+value is out of scope: RuSTy documents it (`p := SUPER;`), and Beckhoff's
+documentation of `SUPER` shows only `SUPER^`.
+
+`THIS` as a value needs no flag of its own: it is accepted wherever `THIS^`
+is, with `allow_fb_inheritance`. RuSTy's documentation gives it the type
+`POINTER TO` the enclosing function block, as TwinCAT does, and passes it as
+an argument.
+
+- **REQ-PTR-parser-430** `THIS` not followed by `^` is a value wherever an expression is, an `ExprKind::This` spanning the keyword.
+- **REQ-PTR-parser-431** `THIS` with a member, a subscript or an argument list and no `^`, and `SUPER` without `^`, are syntax errors.
+- **REQ-PTR-analyzer-430** `THIS` in the body, a method or a property accessor of a function block has the type `POINTER TO` that block: it is assigned to, compared with and passed as such a pointer.
+- **REQ-PTR-analyzer-434** `THIS` as a value is accepted in the `rusty` dialect, where it is assigned to a `REF_TO` the enclosing block.
+- **REQ-PTR-analyzer-431** `THIS` assigned to a pointer to another type, or to a variable that is not a pointer, is rejected (P2032), with `allow_ref_type_punning` set too: a function block is viewed as itself only (REQ-IC-analyzer-156).
+- **REQ-PTR-analyzer-432** `THIS` outside a function block is rejected (P4074).
+- **REQ-PTR-analyzer-433** Arithmetic on `THIS` is rejected (P2033) unless `allow_ref_arithmetic` is set, and `ADR(THIS)` is rejected (P2028).
+- **REQ-PTR-plc2plc-620** `THIS` as a value round-trips.
+
+Its lowering is REQ-LOW-lowering-233 in [lowered-program.md](lowered-program.md).
 
 ## Rendering (plc2plc)
 
@@ -224,7 +344,8 @@ source using `POINTER TO` round-trips without being normalized to `REF_TO`.
 - **Sub-object addresses**: `ADR(arr[i])`, `ADR(struct.field)`,
   `ADR(string[3])` — slot indices cannot express data-region byte offsets;
   rejected via P2028/P2030. Lifting this needs a fat-pointer representation
-  (slot index + byte offset) and is its own future design.
+  (slot index + byte offset), which
+  [Pointers and the Bytes of a Value](pointer-memory-model.md) designs.
 - **`BITADR`, `INDEXOF`, `__ADRINST`, address-to-integer conversions**
   (`LWORD_TO_PVOID` etc.).
 - **`MEMCPY`/`MEMSET`-style Tc2_System functions** that consume `ADR`

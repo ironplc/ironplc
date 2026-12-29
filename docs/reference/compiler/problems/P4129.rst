@@ -1,0 +1,52 @@
+=====
+P4129
+=====
+
+.. problem-summary:: P4129
+
+This error occurs when a variable-length array, such as ``ARRAY[*] OF INT``, is
+declared anywhere but as the type of a ``VAR_IN_OUT`` parameter of a function,
+function block or method.
+
+A :ref:`variable-length array <variable-length-arrays>` has no bounds of its
+own: it takes those of the array a caller passes for it. A variable that no
+caller passes has none to take, and IronPLC does not accept one in
+``VAR_INPUT`` or as the target of a reference.
+
+Example
+-------
+
+The following code will generate error P4129:
+
+.. code-block::
+
+   FUNCTION First : INT
+   VAR_INPUT
+       values : ARRAY[*] OF INT;
+   END_VAR
+       First := values[1];
+   END_FUNCTION
+
+To fix this error, declare the parameter in ``VAR_IN_OUT``:
+
+.. code-block::
+
+   FUNCTION First : INT
+   VAR_IN_OUT
+       values : ARRAY[*] OF INT;
+   END_VAR
+       First := values[1];
+   END_FUNCTION
+
+For a variable that is not a parameter, state its bounds:
+
+.. code-block::
+
+   VAR
+       values : ARRAY[1..10] OF INT;
+   END_VAR
+
+See Also
+--------
+
+- :doc:`P4128` — a variable-length array without the flag that allows it

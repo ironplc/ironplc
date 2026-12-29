@@ -23,18 +23,30 @@ use ironplc_problems::Problem;
 /// Populates the type environment (this also transforms late bound
 /// declarations).
 ///
-/// A repeated type or function block name is returned as a diagnostic
-/// alongside the library rather than failing the pass: the environment keeps
-/// the first declaration and every other declaration still resolves. `Err`
-/// is reserved for a declaration that cannot be resolved at all.
+/// Problems are returned as diagnostics alongside the library rather than
+/// failing the pass, so that every other declaration still resolves. A
+/// declaration that cannot be resolved is left as written and its type is not
+/// registered. For a repeated type or function block name the environment
+/// keeps the first declaration.
 pub fn apply(
     lib: Library,
     type_environment: &mut TypeEnvironment,
 ) -> Result<(Library, Vec<Diagnostic>), Vec<Diagnostic>> {
-    let lib = type_environment
-        .fold_library(lib)
-        .map_err(|err| vec![err])?;
-    Ok((lib, type_environment.take_duplicates()))
+    let mut diagnostics = vec![];
+    let elements = lib
+        .elements
+        .into_iter()
+        .map(|element| {
+            type_environment
+                .fold_library_element_kind(element.clone())
+                .unwrap_or_else(|diagnostic| {
+                    diagnostics.push(diagnostic);
+                    element
+                })
+        })
+        .collect();
+    diagnostics.extend(type_environment.take_duplicates());
+    Ok((Library { elements }, diagnostics))
 }
 
 impl TypeEnvironment {
@@ -72,15 +84,22 @@ impl TypeEnvironment {
                         },
                     },
                 )),
-                SemanticType::Structure { fields: _ } => {
-                    Ok(DataTypeDeclarationKind::StructureInitialization(
-                        StructureInitializationDeclaration {
+                // A name for a structure or a union is a structure
+                // initialization with no element values either way; the
+                // layout comes with the base type.
+                SemanticType::Structure {
+                    fields: _,
+                    layout: _,
+                } => Ok(DataTypeDeclarationKind::StructureInitialization(
+                    StructureInitializationTypeDeclaration {
+                        type_name: node.data_type_name,
+                        init: StructureInitializationDeclaration {
                             type_name: node.base_type_name,
                             elements_init: vec![],
                         },
-                    ))
-                }
-                SemanticType::Array { .. } => {
+                    },
+                )),
+                SemanticType::Array { .. } | SemanticType::VariableLengthArray { .. } => {
                     Ok(DataTypeDeclarationKind::Array(ArrayDeclaration {
                         type_name: node.data_type_name,
                         spec: SpecificationKind::Named(node.base_type_name),
@@ -297,7 +316,7 @@ impl Fold<Diagnostic> for TypeEnvironment {
                 };
                 let default = node.spec_init.default.as_ref().map(|value| &value.value);
                 let attributes = enumeration::alias_of(base, default);
-                self.insert_type(&node.type_name, attributes);
+                self.insert_alias_with(&node.type_name, base_type_name, attributes);
             }
             SpecificationKind::Inline(spec_values) => {
                 let attributes = enumeration::try_from_values(
@@ -327,6 +346,16 @@ impl Fold<Diagnostic> for TypeEnvironment {
         // Use the structure processing module to create the structure type
         let attrs = crate::intermediates::structure::try_from(&node, self)?;
         self.insert_type(&node.type_name, attrs);
+        Ok(node)
+    }
+
+    fn fold_structure_initialization_type_declaration(
+        &mut self,
+        node: StructureInitializationTypeDeclaration,
+    ) -> Result<StructureInitializationTypeDeclaration, Diagnostic> {
+        // The declared type has the fields of its base; the element values
+        // it gives are defaults, which the initial value resolver applies.
+        insert_alias_of_known(self, &node.type_name, &node.init.type_name)?;
         Ok(node)
     }
 
@@ -378,6 +407,12 @@ impl Fold<Diagnostic> for TypeEnvironment {
             target_type: Box::new(target_type),
         });
         self.insert_type(&node.type_name, attrs);
+        // The target by id, for a target the representation does not
+        // identify: a reference type (`TYPE RR : REF_TO IntRef`) or one
+        // spelled in place (`TYPE RR : REF_TO REF_TO INT`).
+        if let Some(target) = self.reference_target_id(&node.target) {
+            self.record_declared_reference_target(&node.type_name, target);
+        }
         Ok(node)
     }
 
@@ -425,27 +460,9 @@ impl Fold<Diagnostic> for TypeEnvironment {
         // we need to handle folding of late bound at declaration kind level
         // because this will change the type of the declaration.
         match node {
-            DataTypeDeclarationKind::LateBound(ref lb) => {
-                // For structure aliases, we need to insert the alias directly here
-                // because StructureInitializationDeclaration doesn't have a field
-                // for the new type name being declared.
-                let existing = self.get(&lb.base_type_name);
-                if let Some(existing) = existing {
-                    if matches!(existing.representation, SemanticType::Structure { .. }) {
-                        // Insert the alias directly and return the transformed declaration
-                        self.insert_alias(&lb.data_type_name, &lb.base_type_name)?;
-                        return Ok(DataTypeDeclarationKind::StructureInitialization(
-                            StructureInitializationDeclaration {
-                                type_name: lb.base_type_name.clone(),
-                                elements_init: vec![],
-                            },
-                        ));
-                    }
-                }
-                // For non-structure types, use the existing transform mechanism
-                let result = self.transform_late_bound_declaration(lb.clone())?;
-                let result = result.recurse_fold(self)?;
-                Ok(result)
+            DataTypeDeclarationKind::LateBound(lb) => {
+                let result = self.transform_late_bound_declaration(lb)?;
+                result.recurse_fold(self)
             }
             _ => node.recurse_fold(self),
         }

@@ -29,6 +29,7 @@
 use ironplc_dsl::{common::*, core::Id, textual::*, type_id::TypeId};
 
 use crate::{
+    intermediates::subrange,
     semantic_context::SemanticContext,
     semantic_type::{ArrayDimension, SemanticType},
     symbol_environment::{ScopeKind, ScopePath, SymbolEnvironment, SymbolInfo},
@@ -57,13 +58,25 @@ pub(crate) fn resolve_initializer(
         InitialValueAssignmentKind::Array(ai) => match &ai.spec {
             SpecificationKind::Named(tn) => Some(type_env.get(tn)?.representation.clone()),
             SpecificationKind::Inline(subranges) => {
-                let element_type = type_env
-                    .get(&subranges.type_name.to_type_name())?
-                    .representation
-                    .clone();
-                Some(SemanticType::Array {
-                    element_type: Box::new(element_type),
-                    dimensions: vec![],
+                let element_type = match &subranges.type_name {
+                    // The name labels only a diagnostic, which is discarded.
+                    ArrayElementType::Subrange(spec) => {
+                        subrange::from_inline(&TypeName::from(""), spec, type_env)
+                            .ok()?
+                            .representation
+                    }
+                    element => type_env.get(&element.named_type()?)?.representation.clone(),
+                };
+                let element_type = Box::new(element_type);
+                Some(match &subranges.bounds {
+                    ArrayBounds::Fixed(_) => SemanticType::Array {
+                        element_type,
+                        dimensions: vec![],
+                    },
+                    ArrayBounds::Variable(stars) => SemanticType::VariableLengthArray {
+                        element_type,
+                        dimensions: stars.len(),
+                    },
                 })
             }
         },
@@ -85,6 +98,7 @@ pub(crate) fn type_id(
 ) -> Option<TypeId> {
     match kind {
         SymbolicVariableKind::Named(named) => declared_type_id(&named.name, symbols, scope),
+        SymbolicVariableKind::InList(in_list) => list_member(in_list, symbols)?.type_id,
         SymbolicVariableKind::Structured(structured) => {
             // A member of `THIS^` or `SUPER^` is found from the function
             // block's own scope, with its declared type.
@@ -99,8 +113,8 @@ pub(crate) fn type_id(
             // A subscript list subscripts one array, with one subscript for
             // each of its dimensions: `m[1]` on a two-dimensional array and
             // `rows[1, 2]` on an array of arrays select no element.
-            if array_dimensions(subscripted, types)
-                .is_some_and(|dimensions| dimensions.len() != array.subscripts.len())
+            if dimension_count(subscripted, types)
+                .is_some_and(|dimensions| dimensions != array.subscripts.len())
             {
                 return None;
             }
@@ -142,9 +156,18 @@ pub(crate) fn subscripted_type_id(
     Some(types.referenced_type(subscripted).unwrap_or(subscripted))
 }
 
-/// The dimensions of the array type `id`, or `None` when `id` is not an
-/// array type or records no dimensions, so that its subscripts cannot be
-/// counted.
+/// How many dimensions the array type `id` has, of stated bounds or not, or
+/// `None` when `id` is not an array type or records no dimensions, so that
+/// its subscripts cannot be counted.
+pub(crate) fn dimension_count(id: TypeId, types: &TypeEnvironment) -> Option<usize> {
+    match &types.get_by_id(id)?.representation {
+        SemanticType::VariableLengthArray { dimensions, .. } => Some(*dimensions),
+        _ => array_dimensions(id, types).map(<[ArrayDimension]>::len),
+    }
+}
+
+/// The bounds of each dimension of the array type `id`, or `None` when `id` is not an
+/// array type of stated bounds, so that its subscripts cannot be bounded.
 pub(crate) fn array_dimensions(id: TypeId, types: &TypeEnvironment) -> Option<&[ArrayDimension]> {
     match &types.get_by_id(id)?.representation {
         SemanticType::Array { dimensions, .. } if !dimensions.is_empty() => Some(dimensions),
@@ -212,6 +235,18 @@ pub(crate) fn member_of_block<'a>(
     let block_scope = ScopeKind::Named(ScopePath::from(block.id.clone()));
     let member = symbols.find(field, &block_scope)?;
     (member.scope != ScopeKind::Global && !member.is_external).then_some(member)
+}
+
+/// The declaration of the variable a named global variable list declares,
+/// reached through the list's name (`GVL.nCount`). `None` when the list
+/// declares no such variable.
+pub(crate) fn list_member<'a>(
+    in_list: &ListVariable,
+    symbols: &'a SymbolEnvironment,
+) -> Option<&'a SymbolInfo> {
+    symbols
+        .resolve_list_variable(&in_list.list, &in_list.name)
+        .declared()
 }
 
 /// The declared type of the variable `name` names from `scope`: a variable,

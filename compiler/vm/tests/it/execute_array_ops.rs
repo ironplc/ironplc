@@ -4,6 +4,7 @@ use ironplc_container::ContainerBuilder;
 use ironplc_container::VarIndex;
 use ironplc_vm::error::Trap;
 use rstest::rstest;
+use std::time::Duration;
 
 /// Helper: builds a container with one array variable at var[0].
 ///
@@ -87,7 +88,7 @@ fn execute_when_store_array_then_load_array_roundtrips_i32(
     let c = array_container(&bytecode, total_elements, &[value, index]);
     let mut b = VmBuffers::from_container(&c);
     let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
-    vm.run_round(0).unwrap();
+    vm.run_round(Duration::ZERO).unwrap();
 
     assert_eq!(vm.read_variable(VarIndex::new(1)).unwrap(), value);
 }
@@ -108,7 +109,7 @@ fn execute_when_load_array_out_of_bounds_then_trap(#[case] index: i32) {
     let c = array_container(&bytecode, 5, &[index]);
     let mut b = VmBuffers::from_container(&c);
     let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
-    let err = vm.run_round(0).unwrap_err();
+    let err = vm.run_round(Duration::ZERO).unwrap_err();
 
     assert_eq!(
         err.trap,
@@ -133,7 +134,7 @@ fn execute_when_store_array_negative_index_then_trap() {
     let c = array_container(&bytecode, 5, &[42, -1]);
     let mut b = VmBuffers::from_container(&c);
     let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
-    let err = vm.run_round(0).unwrap_err();
+    let err = vm.run_round(Duration::ZERO).unwrap_err();
 
     assert_eq!(
         err.trap,
@@ -159,7 +160,7 @@ fn execute_when_load_array_uninitialized_then_returns_zero() {
     let c = array_container(&bytecode, 3, &[0]);
     let mut b = VmBuffers::from_container(&c);
     let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
-    vm.run_round(0).unwrap();
+    vm.run_round(Duration::ZERO).unwrap();
 
     assert_eq!(vm.read_variable(VarIndex::new(1)).unwrap(), 0);
 }

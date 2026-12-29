@@ -32,7 +32,10 @@
 
 mod bits;
 mod call;
+mod compare_chain;
 mod control;
+mod edge;
+mod enable;
 mod execution_model;
 mod expr;
 mod fb_call;
@@ -42,6 +45,8 @@ pub mod initial_value;
 mod interface;
 mod place;
 mod program;
+mod selection;
+mod sizeof;
 mod statement;
 mod string;
 mod string_result;
@@ -53,6 +58,8 @@ mod variables;
 mod whole;
 
 #[cfg(test)]
+mod bit_shift_tests;
+#[cfg(test)]
 mod call_tests;
 #[cfg(test)]
 mod control_tests;
@@ -61,13 +68,25 @@ mod copy_tests;
 #[cfg(test)]
 mod declaration_tests;
 #[cfg(test)]
+mod edge_tests;
+#[cfg(test)]
+mod enable_tests;
+#[cfg(test)]
+mod fb_call_element_tests;
+#[cfg(test)]
 mod fb_call_tests;
 #[cfg(test)]
+mod function_statement_tests;
+#[cfg(test)]
 mod function_tests;
+#[cfg(test)]
+mod function_without_result_tests;
 #[cfg(test)]
 mod in_place_tests;
 #[cfg(test)]
 mod init_tests;
+#[cfg(test)]
+mod list_variable_tests;
 #[cfg(test)]
 mod method_tests;
 #[cfg(test)]
@@ -76,6 +95,8 @@ mod place_tests;
 mod program_tests;
 #[cfg(test)]
 mod prologue_tests;
+#[cfg(test)]
+mod selection_tests;
 #[cfg(test)]
 mod string_result_tests;
 #[cfg(test)]
@@ -90,6 +111,12 @@ mod tests;
 mod time_tests;
 #[cfg(test)]
 mod types_tests;
+#[cfg(test)]
+mod union_tests;
+#[cfg(test)]
+mod var_stat_tests;
+#[cfg(test)]
+mod variable_length_array_tests;
 
 // Spec conformance testing infrastructure (test-only)
 #[cfg(test)]
@@ -100,6 +127,7 @@ mod spec_requirements {
 mod spec_conformance;
 
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use ironplc_analyzer::symbol_environment::DeclRef;
 use ironplc_analyzer::{CleanAnalysis, MethodOwners};
@@ -112,7 +140,7 @@ use ironplc_dsl::oop::MethodDeclaration;
 pub use program::PartialProgram;
 pub use whole::{lower, parse_policy};
 
-use ironplc_ir::lowered::{ParsePolicy, PouId, ProgramBuilder, VarId};
+use ironplc_ir::lowered::{ParsePolicy, PouId, ProgramBuilder, Stmt, VarId};
 
 /// The body a statement belongs to.
 #[derive(Clone, Copy, Debug)]
@@ -181,6 +209,10 @@ pub struct Lowering<'a> {
     /// The analyzer types being lowered, each with the lowered type declared
     /// for it if a reference reached it again (`types::reference_target`).
     types_in_progress: HashMap<ironplc_dsl::type_id::TypeId, Option<ironplc_ir::lowered::TypeId>>,
+    /// The function blocks a reference reached while a block they extend
+    /// was being lowered, each with the lowered type declared for it, to be
+    /// defined once that block is (`types::reference_target_type`).
+    deferred_types: Vec<(ironplc_dsl::type_id::TypeId, ironplc_ir::lowered::TypeId)>,
     /// The variable of each declaration that is not a field.
     declared: HashMap<DeclRef, VarId>,
     pou_ids: HashMap<String, PouId>,
@@ -193,6 +225,19 @@ pub struct Lowering<'a> {
     /// The variable of the body of each method whose result is an array or
     /// a structure, which holds the result (REQ-LOW-lowering-187).
     aggregate_results: HashMap<PouId, VarId>,
+    /// What reading a completed initializer needs: for `init`, the
+    /// prologues, and an input a function call omits (REQ-LOW-lowering-210).
+    values: Rc<init::Values>,
+    /// While the statements of a body are lowered, the stores of the value
+    /// of each input of an array, a structure or a function block type a
+    /// call in them omits, which the body's prologue runs
+    /// (REQ-LOW-lowering-211); `None` anywhere else.
+    omitted_inputs: Option<Vec<Stmt>>,
+    /// While the statements of a body are lowered, each temporary a `Store`
+    /// in them keeps a value in, which the body declares after its own
+    /// declarations, as a `VAR_TEMP` (REQ-LOW-lowering-219); `None`
+    /// anywhere else.
+    kept: Option<Vec<VarId>>,
 }
 
 impl<'a> Lowering<'a> {
@@ -205,16 +250,46 @@ impl<'a> Lowering<'a> {
             program: ProgramBuilder::new(),
             type_ids: HashMap::new(),
             types_in_progress: HashMap::new(),
+            deferred_types: Vec::new(),
             declared: HashMap::new(),
             pou_ids: HashMap::new(),
             bodies: HashMap::new(),
             method_owners: MethodOwners::of_library(analysis.library(), analysis.context().types()),
             aggregate_results: HashMap::new(),
+            values: Rc::new(init::Values::of(
+                analysis.context().types(),
+                analysis
+                    .context()
+                    .compiler_options()
+                    .policy_default_string_length,
+                analysis.context().compiler_options().temporal_policies(),
+            )),
+            omitted_inputs: None,
+            kept: None,
         }
     }
 
+    /// The behavior policies that decide a time or date's storage, as the
+    /// compiler's options select (ADR-0087).
+    pub(crate) fn temporal_policies(&self) -> ironplc_dsl::temporal_storage::TemporalPolicies {
+        self.analysis
+            .context()
+            .compiler_options()
+            .temporal_policies()
+    }
+
+    /// The most characters a string declared without a length holds, as
+    /// the compiler's options select.
+    pub(crate) fn default_string_length(&self) -> u16 {
+        self.analysis
+            .context()
+            .compiler_options()
+            .policy_default_string_length
+    }
+
     /// Lowers `stmt`, a top-level statement of `body`, with every statement
-    /// and expression inside it, to the statements it runs.
+    /// and expression inside it, to the statements it runs, keeping the
+    /// temporaries it declares as `lower_body` does.
     #[cfg(test)]
     pub(crate) fn lower_statement(
         &mut self,
@@ -222,6 +297,7 @@ impl<'a> Lowering<'a> {
         stmt: &ironplc_dsl::textual::StmtKind,
     ) -> Lowered<Vec<ironplc_ir::lowered::Stmt>> {
         let frame = self.frame(body)?;
+        self.kept.get_or_insert_with(Vec::new);
         self.statement(&frame, stmt)
     }
 
@@ -247,6 +323,7 @@ impl<'a> Lowering<'a> {
                 | LibraryElementKind::ProgramDeclaration(_)
                 | LibraryElementKind::ConfigurationDeclaration(_)
                 | LibraryElementKind::GlobalVarDeclarations(_)
+                | LibraryElementKind::GlobalVariableList(_)
                 | LibraryElementKind::InterfaceDeclaration(_) => None,
             })
     }

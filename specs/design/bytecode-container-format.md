@@ -73,9 +73,9 @@ Per-file source integrity lives in the debug section's `SOURCE_FILE_TABLE` (tag 
 | Requirement | Offset | Field | Type | Description |
 |-------------|--------|-------|------|-------------|
 | **REQ-CF-container-002** | 0 | magic | u32 | `0x49504C43` ("IPLC" in ASCII) |
-| **REQ-CF-container-003** | 4 | format_version | u16 | Container format version (currently 4; bumped to 2 from 1 by ADR-0033 opcode-encoding migration, then to 3 by ADR-0035 WSTRING string-header/constant-pool encoding tags, then to 4 by ADR-0054 explicit array element stride) |
+| **REQ-CF-container-003** | 4 | format_version | u16 | Container format version (currently 7; bumped to 2 from 1 by ADR-0033 opcode-encoding migration, then to 3 by ADR-0035 WSTRING string-header/constant-pool encoding tags, then to 4 by ADR-0054 explicit array element stride, then to 5 by retiring the BCD and `STRING_TO_*` builtin func_ids from before [behavior policies](behavior-policies.md), then to 6 by ADR-0087, under which the `LTIME` debug type tag counts nanoseconds, then to 7 by ADR-0089, for the object table that ends the type section) |
 | | 6 | profile | u8 | Reserved for future VM profile definitions; must be zero |
-| **REQ-CF-container-007** | 7 | flags | u8 | Bit 0: has system uptime variables (`FLAG_HAS_SYSTEM_UPTIME`), which occupy variable slots 0 and 1, so a container setting it must declare at least two variables (rejected at load with trap `V9019` otherwise); Bit 1: has debug section (`FLAG_HAS_DEBUG_SECTION`); Bit 2: has type section (`FLAG_HAS_TYPE_SECTION`); bits 3–7 reserved. No bit indicates a signature section (see below) |
+| **REQ-CF-container-007** | 7 | flags | u8 | Bit 0: has system uptime variables (`FLAG_HAS_SYSTEM_UPTIME`), which occupy variable slots 0 and 1, so a container setting it must declare at least two variables (rejected at load with trap `V9019` otherwise); Bit 1: has debug section (`FLAG_HAS_DEBUG_SECTION`); Bit 2: has type section (`FLAG_HAS_TYPE_SECTION`); Bit 3: has the time of day variable (`FLAG_HAS_SYSTEM_TIME_OF_DAY`), in slot 2 when bit 0 is set and in slot 0 otherwise, which must be declared likewise; bits 4–7 reserved. No bit indicates a signature section (see below) |
 | | 8 | content_hash | [u8; 32] | BLAKE3 over the masked header, task table, type section, constant pool and code section (see Content Hash Scope). All zeros means no hash was computed |
 | | 40 | reserved_hash_slot | [u8; 32] | Reserved (formerly `source_hash`); must be zero. Per-file source integrity is now in the debug section's `SOURCE_FILE_TABLE` (tag 6). |
 | | 72 | debug_hash | [u8; 32] | BLAKE3 over debug section (all zeros if no debug section, or if no hash was computed) |
@@ -119,7 +119,7 @@ Per-file source integrity lives in the debug section's `SOURCE_FILE_TABLE` (tag 
 
 **REQ-CF-codegen-026** Every container the compiler writes carries a nonzero `content_hash` and, when it has a debug section, a nonzero `debug_hash`, each reproducible from the section bytes the compiler wrote (see [Content Hash Scope](#content-hash-scope)).
 
-**REQ-CF-codegen-035** `num_variables` counts every variable-table slot the program takes, a scratch slot and a function block's copy slots included, so the table holds at most 65,535 slots, numbered `0` to `65,534` (`0xFFFF` names no variable); the compiler reports a program that needs more as P9997 rather than writing a container.
+**REQ-CF-codegen-035** `num_variables` counts every variable-table slot the program takes, a scratch slot, a function block's copy slots and the slots of its `VAR_TEMP` included, so the table holds at most 65,535 slots, numbered `0` to `65,534` (`0xFFFF` names no variable); the compiler reports a program that needs more as P9997 rather than writing a container.
 
 ### Resource Budget Calculation
 
@@ -166,9 +166,9 @@ Present when `debug_sig_offset` is nonzero, which requires a debug section (`fla
 
 Present when `flags` bit 2 is set. Required for on-device verification (ADR-0006). May be stripped for constrained targets using the signature fallback.
 
-The type section describes the aggregate types a program uses. The interpreter reads the array descriptors (element stride and bounds) and the user FB descriptors (body dispatch) at runtime; the FB type descriptors are for the verifier.
+The type section describes the aggregate types a program uses. The interpreter reads the array descriptors (element stride and bounds) and the user FB descriptors (body dispatch) at runtime; the FB type descriptors are for the verifier. The [object table](#object-table) is the record that [ADR-0089](../adrs/0089-every-access-through-a-reference-is-checked-when-it-runs.md) requires for checking an access through a reference.
 
-**REQ-CF-container-018** The type section is three sub-tables in this order, each prefixed by a u16 count: FB type descriptors, array descriptors, user FB descriptors.
+**REQ-CF-container-018** The type section starts with three sub-tables in this order, each prefixed by a u16 count: FB type descriptors, array descriptors, user FB descriptors.
 
 | Offset | Field | Type | Description |
 |--------|-------|------|-------------|
@@ -178,6 +178,7 @@ The type section describes the aggregate types a program uses. The interpreter r
 | varies | arrays | [ArrayDescriptor; num_arrays] | 12 bytes each |
 | varies | num_user_fb_types | u16 | Number of user FB descriptors |
 | varies | user_fb_types | [UserFbDescriptor; num_user_fb_types] | 8 bytes each |
+| varies | object_table | ObjectTable | Variable size (see [Object Table](#object-table)) |
 
 ### FB Type Descriptors
 
@@ -218,7 +219,7 @@ Each array descriptor defines the element type, total element count and element 
 | 6 | element_extra | u16 | For STRING/WSTRING elements: max length. For FB elements: fb_type_id. |
 | 8 | element_stride | u32 | Byte distance between the starts of consecutive elements (ADR-0054) |
 
-`element_stride` is the element's own size, except for a STRING/WSTRING field of each element of an array of structures, where it is the size of one structure. The reader rejects a STRING/WSTRING stride smaller than one element (elements would overlap) and, for every other element type, any stride other than one 8-byte slot, because `LOAD_ARRAY`/`STORE_ARRAY` always step by one slot.
+`element_stride` is the element's own size, except for a STRING/WSTRING that each element of an array of structures holds in the same place, such as a STRING field of the element, where it is the size of one structure. The reader rejects a STRING/WSTRING stride smaller than one element (elements would overlap) and, for every other element type, any stride other than one 8-byte slot, because `LOAD_ARRAY`/`STORE_ARRAY` always step by one slot.
 
 The VM reads these descriptors at runtime to size array elements and bound array accesses. The verifier (planned) checks that every LOAD_ARRAY/STORE_ARRAY descriptor index references a valid array descriptor and that the descriptor's `element_type` is valid.
 
@@ -237,6 +238,69 @@ Each user FB descriptor maps a user-defined `FUNCTION_BLOCK` type to the compile
 | 4 | var_offset | u16 | Variable-table offset where the instance's fields are mapped |
 | 6 | num_fields | u8 | Number of data-region fields in an instance |
 | 7 | reserved | u8 | Reserved; must be zero |
+
+### Object Table
+
+The object table records variables a reference can name: where each is stored, and how it is held, down to each element and field ([Pointers and the Bytes of a Value](pointer-memory-model.md#what-the-check-needs)). A whole array or structure is one object.
+
+**REQ-CF-container-046** The object table follows the user FB descriptors, and is three lists in this order: held types prefixed by a u16 count, slot objects prefixed by a u16 count, and run objects prefixed by a u32 count.
+
+| Offset | Field | Type | Description |
+|--------|-------|------|-------------|
+| 0 | num_held_types | u16 | Number of held types |
+| 2 | held_types | [HeldType; num_held_types] | Variable size each (see below) |
+| varies | num_slot_objects | u16 | Number of slot objects |
+| varies | slot_objects | [SlotObject; num_slot_objects] | 4 bytes each |
+| varies | num_run_objects | u32 | Number of run objects |
+| varies | run_objects | [RunObject; num_run_objects] | 8 bytes each |
+
+A type section always ends with an object table. One with nothing to record is the three counts, each zero.
+
+#### Held types
+
+A held type says how one value is held in storage. Objects, arrays and structures name a held type by its index in the list.
+
+**REQ-CF-container-047** A held type starts with a `kind` byte: 0 = scalar, 1 = reference, 2 = string, 3 = array, 4 = structure. A type section with any other kind is rejected with `ContainerError::InvalidHeldType`.
+
+| Kind | Layout after the kind byte | Bytes on disk | Size of a value |
+|------|----------------------------|---------------|-----------------|
+| 0 scalar | `form` (u8) | 2 | 8: one slot |
+| 1 reference | reserved (u8) | 2 | 8: one slot |
+| 2 string | `char_width` (u8), `max_length` (u16) | 4 | The 6-byte string header, then `max_length` code units of `char_width` bytes |
+| 3 array | reserved (u8), `element` (u16), `count` (u32), `stride` (u32) | 12 | `count` × `stride` |
+| 4 structure | reserved (u8), `num_fields` (u16), `size` (u32), then `num_fields` fields of `offset` (u32), `held_type` (u16) | 8 + 6 × `num_fields` | `size` |
+
+An array has `count` elements of the held type `element`, each `stride` bytes after the one before. A structure's field starts `offset` bytes from the start of the structure.
+
+**REQ-CF-container-048** The `form` of a scalar is: 0 = BOOL, 1 = S8, 2 = U8, 3 = S16, 4 = U16, 5 = B32, 6 = B64. A type section with any other form is rejected with `ContainerError::InvalidHeldType`.
+
+A form says how the value fills its slot. A value narrower than 32 bits is extended by its own type's sign, so S8 and U8 differ, and S16 and U16. A 32-bit value of any type is B32, and a 64-bit value of any type is B64.
+
+#### Objects
+
+**REQ-CF-container-049** A slot object is 4 bytes: `var_index` (u16), then `held_type` (u16). A run object is 8 bytes: `data_offset` (u32), `held_type` (u16), then 2 reserved bytes.
+
+A slot object is a slot of the variable table. When its held type is a scalar or a reference, the slot holds the value. When it is a string, an array or a structure, the slot holds the offset of the variable's run of the data region.
+
+A run object is a run of the data region. It starts at `data_offset`, and its size is the size of a value of its held type.
+
+#### Checking the table
+
+A check made against the table is only as good as the table, so a table is checked against the container that carries it. `ObjectTable::validate` makes the check, given the header's `num_variables` and `data_region_bytes`, and reports the first defect it finds.
+
+**REQ-CF-container-050** A held type that names an element or a field type whose index is not lower than its own is a defect, so held types cannot form a cycle.
+
+**REQ-CF-container-051** An array with no elements, with a `stride` smaller than the size of its element, or with a size that does not fit in 32 bits, is a defect.
+
+**REQ-CF-container-052** A structure with a field that starts before the end of the field ahead of it, or that ends past the structure's `size`, is a defect.
+
+**REQ-CF-container-053** A slot object or a run object that names a held type the table does not have is a defect.
+
+**REQ-CF-container-054** A slot object whose `var_index` is not higher than that of the slot object ahead of it, or is not lower than `num_variables`, is a defect. So no slot has two objects.
+
+**REQ-CF-container-055** A run object that starts before the end of the run object ahead of it, or that ends past `data_region_bytes`, is a defect. So no two runs overlap.
+
+**REQ-CF-vm-001** The VM rejects a container whose object table has a defect when it loads the container, before any code runs, with `Trap::InvalidObjectTable` (V9022).
 
 ### Variable Table (planned, not emitted)
 
@@ -316,6 +380,8 @@ The code section contains the bytecode for all functions and FB bodies.
 
 **REQ-CF-container-023** `bytecode_bodies` begins immediately after the directory, so a function's body starts at `code_section_offset + 16 × num_functions + code_offset` in the file.
 
+**REQ-CF-codegen-036** The compiler lists each function in `function_directory` at the index equal to its `function_id`, so a reader finds function `n`, the one a `CALL`, `METHOD_CALL` or `FB_CALL` naming `n` runs, at entry `n`.
+
 The per-function `max_stack_depth` allows the verifier to check stack bounds per-function. The header's `max_stack_depth` is the maximum across all functions.
 
 ## Debug Section
@@ -369,7 +435,10 @@ payload_offset = 2 + (8 × sub_table_count) + sum(directory[0..i].size)
 | 8 | FBD_NETWORK_MAP | reserved | Function Block Diagram network/element mappings |
 | 9 | ENUM_DEF | implemented | Enumeration type → ordinal-ordered value names (`compiler/container/src/debug_section.rs`). Format version 4 sorts entries by type name so they can be indexed |
 | 10 | ARRAY_TYPE | in development (format version 4) | Array type layouts: element type reference, element stride and declared bounds per dimension. See [Variable Inspection Model](variable-inspection-model.md) §1.4 |
-| 11–65535 | — | reserved | Future use |
+| 11 | READ_ONLY_VAR | implemented | Variables nothing outside the program may write, each with the reason (`compiler/container/src/debug_section.rs`). A section without it records nothing of which variables are read-only, which is not an empty table. See [Value-Level Variable Access](vm-variable-access.md) §3.1 |
+| 12 | ENUM_VALUE | implemented | The value each member of an enumeration holds, for a type whose members do not all hold their positions (`compiler/container/src/debug_section.rs`). See [Enumeration Code Generation](enumeration-codegen.md) §7 |
+| 13 | TASK_NAME | implemented | Task-table index → the task's name as the source declares it (`compiler/container/src/debug_section.rs`). See Tag 13 below |
+| 14–65535 | — | reserved | Future use |
 
 **Rules:**
 - Each tag may appear **at most once** in the directory. A reader that encounters a duplicate tag discards the debug section.
@@ -380,6 +449,14 @@ payload_offset = 2 + (8 × sub_table_count) + sum(directory[0..i].size)
 ### Sub-table Payload Formats
 
 Each sub-table payload starts with its own item count, followed by the items. This is self-contained — the payload is parseable without the directory (the directory provides the size for skip-ability, but the count provides the item count for parsing).
+
+Each name in the payloads below is written as a one-byte length followed by the name's UTF-8 bytes, so a name holds at most 255 bytes. These are a variable's name and type name (Tag 2), a function's name (Tag 3), an enumeration's type name and member names (Tags 9 and 12) and a task's name (Tag 13). A source file's path (Tag 6) has a two-byte length.
+
+**REQ-CF-container-045** `DebugSection::long_names` yields each name of a variable, a type, a function, an enumeration, an enumeration member or a task that the section holds and that is longer than 255 bytes of UTF-8, in the order the section writes them.
+
+**REQ-CF-codegen-046** The compiler refuses with P9997 a program for which it would write a name longer than 255 bytes into the debug section, so that it never writes a debug section that does not read back.
+
+Garret decided on 2026-12-24 that such a program is refused rather than the length growing, and that the length grows only if TcUnit needs longer names. None of TcUnit 1.3.1's names comes close: the longest is 73 bytes, a function block's name in TcUnit's own tests, and the longest in the library is 54. Growing the length changes the format version.
 
 **Tag 0 — SOURCE_TEXT:**
 
@@ -457,8 +534,8 @@ iec_type_tag encoding:
 | 14 | LWORD | Unsigned 64-bit, display as hex |
 | 15 | STRING | Latin-1 string |
 | 16 | WSTRING | UTF-16 string |
-| 17 | TIME | Duration |
-| 18 | LTIME | Long duration |
+| 17 | TIME | Duration: a signed count of milliseconds |
+| 18 | LTIME | Long duration: a signed count of nanoseconds ([ADR-0087](../adrs/0087-ltime-counts-nanoseconds-and-its-sign-is-a-behavior-policy.md)) |
 | 19 | DATE | Calendar date |
 | 20 | LDATE | Long calendar date |
 | 21 | TIME_OF_DAY | Time of day |
@@ -468,6 +545,9 @@ iec_type_tag encoding:
 | 25 | STRUCT | Slot holds the data-region offset of the contents, not a value |
 | 26 | ARRAY | As STRUCT; includes an array of structures |
 | 27 | FB_INSTANCE | As STRUCT |
+| 28 | BIT | As BOOL ([ADR-0072](../adrs/0072-bit-is-an-elementary-type-with-debug-tag-28.md)) |
+| 29 | LTIME_UNSIGNED | Long duration: an unsigned count of nanoseconds (ADR-0087) |
+| 30 | TIME_UNSIGNED | Duration: an unsigned count of milliseconds ([ADR-0088](../adrs/0088-time-sign-is-a-behavior-policy.md)) |
 | 255 | OTHER | Fallback; use type_name for display |
 
 Tags 25-27 mark a variable whose slot holds a data-region offset rather than
@@ -533,6 +613,8 @@ Each FieldNameEntry (variable size):
 
 **Tag 10 — ARRAY_TYPE (in development):** defined in [Variable Inspection Model](variable-inspection-model.md) §1.4.
 
+**Tag 11 — READ_ONLY_VAR:** defined in [Value-Level Variable Access](vm-variable-access.md) §3.1.
+
 **Tag 6 — SOURCE_FILE:**
 
 | Offset | Field | Type | Description |
@@ -564,9 +646,25 @@ Each EnumDefEntry (variable size):
 | 0 | type_name_length | u8 | Length of the enum type name in bytes |
 | 1 | type_name | [u8; type_name_length] | UTF-8 enum type name (e.g., "Color") |
 | 1+N | value_count | u16 | Number of value names |
-| 3+N | values | [EnumValueName; value_count] | Value names in ordinal order |
+| 3+N | values | [EnumValueName; value_count] | Member names in declaration order. A member holds its position unless Tag 12 records another value for it |
 
 Each EnumValueName (variable size): `name_length: u8` followed by `name: [u8; name_length]` (e.g., "RED", "GREEN", "BLUE").
+
+**Tag 12 — ENUM_VALUE:** defined in [Enumeration Code Generation](enumeration-codegen.md) §7.
+
+**Tag 13 — TASK_NAME:**
+
+A task-table entry has no name field ([Task Table Format](61131-task-support.md#task-table-format)), so a host that reads only a container (`ironplcvm`, the debugger, MCP) cannot otherwise name a task. Names are for display, so they live with the other names, in the debug section. A reader that does not know Tag 13 skips it, so adding it changes neither the format version nor `content_hash`; stripping the debug section removes the names.
+
+**REQ-CF-container-040** The TASK_NAME payload is a `count: u16` followed by `count` TaskNameEntry items.
+
+**REQ-CF-container-041** Each TaskNameEntry is `task_index: u16`, the task's position in the task table counting from 0, followed by `name_length: u8` and `name: [u8; name_length]`, the UTF-8 name.
+
+**REQ-CF-container-042** A debug section that records no task names has no Tag 13 sub-table, and reading a debug section without one yields no task names.
+
+**REQ-CF-codegen-043** The compiler writes one TaskNameEntry for each task in the task table that the source names, with the task's task-table index and its name as written in the `TASK` declaration.
+
+**REQ-CF-codegen-044** The implicit task of a program declared without a `CONFIGURATION` has no name, so the compiler writes no TaskNameEntry for it.
 
 ### Malformed Debug Section Handling
 
@@ -612,7 +710,7 @@ The VM loads a bytecode container in this order:
 14. Begin execution
 ```
 
-Steps 6–9 are the minimum for constrained targets (signature fallback). Step 10 adds on-device verification for capable targets. Step 13 is optional — invalid debug info is discarded, not fatal.
+Steps 6–9 are the minimum for constrained targets (signature fallback). Step 10 adds on-device verification for capable targets. The [object table](#checking-the-table) is checked on every target, before any code runs, whether or not step 10 is taken. Step 13 is optional — invalid debug info is discarded, not fatal.
 
 ## Content Hash Scope
 
@@ -730,7 +828,7 @@ Per-variable migration (adding a variable while preserving others) is an advance
 
 ## Versioning
 
-The `format_version` field allows future changes to the container format. The VM must reject versions it does not support. The current version is 3 (`FORMAT_VERSION`; see the header table for the history), and the reader rejects any other value.
+The `format_version` field allows future changes to the container format. The VM must reject versions it does not support. The current version is 7 (`FORMAT_VERSION`; see the header table for the history), and the reader rejects any other value.
 
 Rules for version increments:
 - Adding new optional sections → minor version (backward compatible)

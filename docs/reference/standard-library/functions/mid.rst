@@ -78,6 +78,8 @@ Example
    result := MID('Hello World', 5, 1);   (* result = 'Hello' *)
    result := MID('Hello World', 5, 7);   (* result = 'World' *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

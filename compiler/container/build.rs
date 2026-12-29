@@ -10,5 +10,10 @@ fn main() {
         // Behavior policies (`REQ-BP-container-*`): the policy enums and the
         // STRING_TO_<numeric> func_id block.
         "behavior-policies.md",
+        // Value-level variable access (`REQ-VA-container-*`): the read-only
+        // variables sub-table.
+        "vm-variable-access.md",
+        // The BIT data type (`REQ-BIT-container-*`): debug tag 28.
+        "bit-data-type.md",
     ]);
 }

@@ -50,7 +50,7 @@ The agent is the sole owner of project state. It holds the files (in its own con
 
 **REQ-STL-mcp-001** Every analysis, context, and execution tool accepts a required `sources` parameter: an array of `{ name: string, content: string }` objects. The tool operates on exactly the supplied sources for that single call. Subsequent calls that want the same inputs must re-send them.
 
-**REQ-STL-mcp-002** Every analysis, context, and execution tool accepts a required `options` object that specifies the compiler dialect and any feature-flag overrides. The tool uses those options for exactly that single call. The server does not carry options across calls and does not apply implicit defaults; callers that want the standard IEC 61131-3 Edition 2 dialect must pass `{ "dialect": "iec61131-3-ed2" }` explicitly. The set of valid keys is the set returned by `list_options`; any other key is rejected with a diagnostic and the tool does not run.
+**REQ-STL-mcp-002** Every analysis, context, and execution tool accepts a required `options` object that specifies the compiler dialect and any feature-flag overrides. The tool uses those options for exactly that single call. The server does not carry options across calls and does not apply implicit defaults; callers that want the standard IEC 61131-3 Edition 2 profile must pass `{ "profile": "iec61131-3-ed2" }` explicitly. The set of valid keys is the set returned by `list_options`; any other key is rejected with a diagnostic and the tool does not run.
 
 **REQ-STL-mcp-003** The server holds no per-client state across tool calls other than the process-level container cache (see Container Cache under Architecture). Two successive calls from the same MCP client that supply identical `sources` and `options` produce identical responses up to non-determinism in wall-clock fields such as log timestamps.
 
@@ -112,8 +112,10 @@ This is the highest-value tool. AI assistants use it to validate code they gener
 **Inputs:**
 - `sources`: required array of `{ name: string, content: string }`
 - `options`: required object with:
-  - `dialect: string` — one of `"iec61131-3-ed2"`, `"iec61131-3-ed3"`, or any other dialect id returned by `list_options`. Selects a preset that enables the appropriate flags in one shot.
-  - individual feature flags (e.g. `allow_c_style_comments: bool`) — override specific flags on top of the dialect preset. The full list of flags and their descriptions is returned by `list_options`.
+  - `profile: string` — one of the profile ids returned by `list_options`, such as `"iec61131-3-ed2"` or `"twincat"`. Selects a target's dialect, behavior policies and base set in one shot.
+  - `dialect: string` — one of the dialect ids returned by `list_options`. Selects a preset that enables the appropriate flags in one shot, replacing the flags of the dialect `profile` selected; the profile's behavior policies and base set stay. With no `profile`, the default profile's apply. At least one of `profile` and `dialect` is required.
+  - `base_set: string` — one of the base set ids returned by `list_options`. Replaces the base set the profile selected ([base-sets-and-library-definitions.md](base-sets-and-library-definitions.md)).
+  - individual feature flags (e.g. `allow_c_style_comments: bool`) — override specific flags on top of the profile or dialect. The full list of flags and their descriptions is returned by `list_options`.
 
 **REQ-TOL-mcp-020** The `check` tool runs the parse stage and the full semantic analysis stage on the provided sources.
 
@@ -125,9 +127,9 @@ This is the highest-value tool. AI assistants use it to validate code they gener
 
 **REQ-TOL-mcp-024** The `check` tool never returns an MCP-level error for a compiler failure; parse and semantic errors are returned as diagnostics.
 
-**REQ-TOL-mcp-025** The `check` tool rejects an `options` object that is missing `dialect`, that contains a `dialect` value not returned by `list_options`, or that contains any key not returned by `list_options`. Rejection is surfaced as a diagnostic with `severity: "error"` and `ok: false`; the tool does not run.
+**REQ-TOL-mcp-025** The `check` tool rejects an `options` object that has neither `profile` nor `dialect`, that contains a `profile`, `dialect` or `base_set` value not returned by `list_options`, or that contains any other key not returned by `list_options`. Rejection is surfaced as a diagnostic with `severity: "error"` and `ok: false`; the tool does not run.
 
-**REQ-TOL-mcp-026** The `check` tool accepts individual feature flag overrides in `options` that are applied on top of the dialect preset.
+**REQ-TOL-mcp-026** The `check` tool accepts individual feature flag overrides in `options` that are applied on top of the profile or dialect.
 
 **Output:**
 ```json
@@ -184,7 +186,7 @@ This is the full-project answer to "what is declared here?" For questions about 
 
 **REQ-TOL-mcp-050** The `symbols` tool returns the top-level declarations for programs, functions, function blocks, and types found in the sources under analysis.
 
-**REQ-TOL-mcp-051** Each program entry in the `symbols` response includes the program name and its variable declarations. Each variable entry contains `name`, `type`, `direction` (one of `"Local"`, `"In"`, `"Out"`, `"InOut"`, `"Global"`, `"External"`), `address` (the direct-variable string such as `"%IX0.0"` when the variable is mapped to a hardware address, otherwise `null`), and `external` (`true` when the variable can be driven from outside the program — i.e. `direction` is `"In"`, `"InOut"`, `"External"`, or `"Global"`, or `address` is a `%I*` hardware input).
+**REQ-TOL-mcp-051** Each program entry in the `symbols` response includes the program name and its variable declarations. Each variable entry contains `name`, `type`, `direction` (one of `"Local"`, `"In"`, `"Out"`, `"InOut"`, `"Global"`, `"External"`), `address` (the direct-variable string as IEC 61131-3 writes it, such as `"%IX0.0"`, or `"%I*"` for an incomplete address, when the variable is mapped to a hardware address, otherwise `null`), and `external` (`true` when the variable can be driven from outside the program — i.e. `direction` is `"In"`, `"InOut"`, `"External"`, or `"Global"`, or the variable is at an `%I` address).
 
 **REQ-TOL-mcp-052** Each function entry in the `symbols` response includes the function name, return type, and parameter list.
 
@@ -205,7 +207,7 @@ This is the full-project answer to "what is declared here?" For questions about 
 
 ### `list_options`
 
-Returns the set of compiler options the agent may pass in an `options` object to `parse`, `check`, or `compile`. This includes the list of dialect presets and the individual feature flags that can override them.
+Returns the set of compiler options the agent may pass in an `options` object to `parse`, `check`, or `compile`. This includes the profiles, the dialect presets, the base sets, and the individual feature flags that can override them.
 
 This tool lets an agent discover what flags exist without memorizing them and without risk of silent failure from a misspelled flag name.
 
@@ -213,20 +215,28 @@ This tool lets an agent discover what flags exist without memorizing them and wi
 
 **REQ-TOL-mcp-060** The `list_options` tool takes no inputs.
 
-**REQ-TOL-mcp-061** The `list_options` tool returns a `dialects` array whose entries each contain `id`, `display_name`, and `description`.
+**REQ-TOL-mcp-061** The `list_options` tool returns `profiles` and `dialects` arrays whose entries each contain `id`, `display_name`, and `description`.
 
-**REQ-TOL-mcp-062** The `list_options` tool returns a `flags` array whose entries each contain `id`, `type` (`"bool"`, `"string"`, `"enum"`), `default`, `description`, and — for enum flags — an `allowed_values` array.
+**REQ-TOL-mcp-062** The `list_options` tool returns a `flags` array whose entries each contain `id`, `type` (`"bool"`, `"string"`, `"enum"`, `"integer"`), `default`, `description`, and — for enum flags — an `allowed_values` array.
 
 **REQ-TOL-mcp-063** The option `id` values returned by `list_options` are the exact keys accepted in the `options` object of `parse`, `check`, and `compile`.
 
 **Output:**
 ```json
 {
+  "profiles": [
+    { "id": "iec61131-3-ed2", "display_name": "IEC 61131-3 Ed. 2", "description": "..." },
+    { "id": "twincat",        "display_name": "TwinCAT-compatible", "description": "..." }
+  ],
   "dialects": [
     { "id": "iec61131-3-ed2", "display_name": "IEC 61131-3 Ed. 2", "description": "..." },
     { "id": "iec61131-3-ed3", "display_name": "IEC 61131-3 Ed. 3", "description": "..." },
     { "id": "rusty",          "display_name": "RuSTy-compatible",   "description": "..." },
     { "id": "codesys",        "display_name": "CODESYS-compatible", "description": "..." }
+  ],
+  "base_sets": [
+    { "id": "iec61131-3-ed2", "default": true },
+    { "id": "twincat",        "default": false }
   ],
   "flags": [
     { "id": "allow_c_style_comments", "type": "bool", "default": false, "description": "..." }
@@ -311,9 +321,9 @@ Returns every variable the caller can drive (`inputs`) and every variable the ca
 
 **REQ-TOL-mcp-211** The `project_io` tool returns every variable that represents an output visible outside the program: `VAR_OUTPUT` parameters of Programs, `VAR_IN_OUT` parameters of Programs, global variables without a direct-variable address, and variables mapped to a hardware output address (`%Q*`). A `VAR_IN_OUT` variable and a non-addressed global appear in both `inputs` and `outputs`; this reflects the IEC 61131-3 semantics that they can be both driven and observed. Variables mapped to marker memory (`%M*`) are neither inputs nor outputs and do not appear in either list.
 
-**REQ-TOL-mcp-212** Each entry in the `inputs` and `outputs` arrays contains `name` (fully qualified; see Variable Naming in Architecture), `type`, and `address` (the direct-variable string such as `"%IX0.0"` when present, otherwise `null`).
+**REQ-TOL-mcp-212** Each entry in the `inputs` and `outputs` arrays contains `name` (fully qualified; see Variable Naming in Architecture), `type`, and `address` (the direct-variable string as IEC 61131-3 writes it, such as `"%IX0.0"`, or `"%I*"` for an incomplete address, when present, otherwise `null`).
 
-**REQ-TOL-mcp-213** A variable the caller cannot write is not in `inputs`, whatever its declaration otherwise qualifies it for: a `CONSTANT` global, a Program's `VAR_EXTERNAL CONSTANT` reference, and a global the compiler provides rather than the sources declare (such as `__SYSTEM_UP_TIME`, which the VM updates every scan). A `CONSTANT` or compiler-provided global without a direct-variable address is still observable, so it appears in `outputs` only. A global declared without `CONSTANT` is an input even when the compiler infers it constant because no code writes it.
+**REQ-TOL-mcp-213** A variable the caller cannot write is not in `inputs`, whatever its declaration otherwise qualifies it for: a `CONSTANT` global, a global the compiler infers to be constant because no code writes it (see [Constant Variable Inference](constant-variable-inference.md)), a Program's `VAR_EXTERNAL` reference to either, and a global the compiler provides rather than the sources declare (such as `__SYSTEM_UP_TIME`, which the VM updates every scan). Such a global without a direct-variable address is still observable, so it appears in `outputs` only.
 
 **Output:**
 ```json
@@ -334,7 +344,7 @@ Returns all variables visible to the named POU, derived from the symbol table bu
 - `options`: required object; same schema as `check`
 - `pou`: required string — the POU name to scope the query to
 
-**REQ-TOL-mcp-220** The `pou_scope` tool returns a `variables` array for the named POU. Each entry contains: `name`, `type`, `direction` (one of `"Local"`, `"In"`, `"Out"`, `"InOut"`, `"Global"`, `"External"`), and `initial_value` (opaque string rendering, or `null` when no initial value is declared). The rendering is for display only and is not guaranteed to be a parseable expression.
+**REQ-TOL-mcp-220** The `pou_scope` tool returns a `variables` array for the named POU. Each entry contains: `name`, `type`, `direction` (one of `"Local"`, `"In"`, `"Out"`, `"InOut"`, `"Global"`, `"External"`), and `initial_value` (opaque string rendering, or `null` when no initial value is declared). The rendering is for display only and is not guaranteed to be a parseable expression; for a constant it is the literal's IEC 61131-3 spelling (`TIME_OF_DAY#10:00:00.25`, `TIME#1000ms`), never internal debug text.
 
 **REQ-TOL-mcp-221** The `pou_scope` tool resolves `pou` against Programs, Functions, and Function Blocks in that order. When no POU with the given name exists, the tool returns `ok: false`, `found: false`, an empty `variables` array, and a diagnostic.
 
@@ -394,7 +404,7 @@ Returns every user-defined type (UDT, enumeration, type alias, array, subrange, 
 - `sources`: required array of `{ name: string, content: string }`
 - `options`: required object; same schema as `check`
 
-**REQ-TOL-mcp-240** The `types_all` tool returns a `types` array. Each entry contains `name`, `kind` (`"enum"`, `"struct"`, `"array"`, `"subrange"`, `"alias"`, `"string"`, `"reference"`), and kind-specific detail fields: `values` for enumerations, `fields` for structures, `element_type` + `bounds` for arrays, `base_type` + `low` + `high` for subranges, `target_type` for aliases, `length` for strings, `target_type` for references.
+**REQ-TOL-mcp-240** The `types_all` tool returns a `types` array. Each entry contains `name`, `kind` (`"enum"`, `"struct"`, `"union"`, `"array"`, `"subrange"`, `"alias"`, `"string"`, `"reference"`), and kind-specific detail fields: `values` for enumerations, `fields` for structures and unions, `element_type` + `bounds` for arrays, `base_type` + `low` + `high` for subranges, `target_type` for aliases, `length` for strings, `target_type` for references.
 
 **Output:**
 ```json
@@ -509,8 +519,9 @@ A `TraceOptions` object has these fields (all optional):
   - `LINT`/`ULINT` ↔ JSON string in decimal (to preserve 64-bit precision). Stimuli may also supply a JSON number for these types when the value fits in a signed 53-bit integer; larger magnitudes must use the string form.
   - `REAL`/`LREAL` ↔ JSON number. The special IEEE-754 values are encoded as the JSON strings `"NaN"`, `"Infinity"`, and `"-Infinity"`.
   - `STRING`/`WSTRING` ↔ JSON string.
-  - `TIME`/`DATE`/`DT`/`TOD` ↔ JSON string in IEC 61131-3 literal syntax (e.g. `"T#500ms"`, `"D#2025-01-01"`).
-  - Enumeration values ↔ JSON string of the form `"<EnumTypeName>.<ValueName>"` (e.g. `"MotorState.Running"`). The bare value name (`"Running"`) is also accepted on input when it is unambiguous across the container's type table; ambiguous bare names are rejected with a diagnostic.
+  - `BYTE`/`WORD`/`DWORD` ↔ JSON number; `LWORD` ↔ JSON string in decimal, as for `ULINT`.
+  - `TIME`/`DATE`/`DT`/`TOD` and their long forms ↔ JSON string in IEC 61131-3 literal syntax (e.g. `"T#500ms"`, `"D#2025-01-01"`, `"LTOD#12:30:15.500"`).
+  - Enumeration values ↔ JSON string of the form `"<EnumTypeName>.<ValueName>"`, both names in upper case as the container records them (e.g. `"MOTORSTATE.RUNNING"`). A value of an enumeration declared inline in a variable's declaration, which has no type name, is its bare value name (e.g. `"BUSY"`). The bare value name (`"Running"`) is also accepted on input when it is unambiguous across the container's type table; ambiguous bare names are rejected with a diagnostic.
   - `ARRAY[L..U] OF T` ↔ JSON array of length `U - L + 1`, lowest index first, each element encoded per this same rule. On `stimuli.set`, the entire array must be supplied; partial updates by index are out of scope for this milestone (see Future Work).
   - `STRUCT` / function-block instances ↔ JSON object whose keys are field names and whose values are encoded per this same rule. On `stimuli.set`, every field must be supplied; partial updates by field are out of scope for this milestone (see Future Work).
   - Nested aggregates apply the rules recursively.
@@ -580,6 +591,8 @@ The server uses [`rmcp`](https://crates.io/crates/rmcp) (the official Rust SDK f
 
 **REQ-ARC-mcp-011** Each `{ name, content }` pair is mapped to a `FileId::from_string(name)` and loaded via `change_text_document` against the per-call `Project` instance. File names are validated against REQ-STL-mcp-004 before any compiler code runs.
 
+**REQ-ARC-mcp-013** A `sources` entry may carry `project`, the name of the project the file belongs to. The server records it against the file, so a library prefix on a type name (`BROTLib.E_Blink`) may name the project whose files declare the type (REQ-CL-analyzer-008 in [Compatibility Libraries](compatibility-libraries.md)). A `project` is validated like a `name` (REQ-STL-mcp-004) except that several files may share one. An entry without `project` belongs to no project.
+
 **REQ-ARC-mcp-012** The server does not accept raw filesystem paths as arguments in any tool, does not read files from the on-disk project directory, and does not write compilation or analysis artifacts to disk. This is the same requirement as REQ-STL-mcp-006; it is repeated here so that an implementer browsing the Architecture section cannot miss it.
 
 ### Container Cache
@@ -619,22 +632,22 @@ The limits are configured at server startup and exposed as a `LimitOverrides` ob
 ```json
 {
   "max_duration_ms": 60000,
-  "max_fuel": 50000000,
+  "max_fuel": 5000000,
   "max_wall_clock_ms": 5000,
   "max_samples": 1000,
   "max_variables_per_run": 64
 }
 ```
 
-**REQ-ARC-mcp-030** The server imposes a `max_duration_ms` (simulated time), a `max_fuel` (VM instruction budget), a `max_wall_clock_ms` (real-world execution time), a `max_samples` (trace entry cap), and a `max_variables_per_run` (maximum length of the effective trace set in `run`) on every VM invocation. The defaults are configurable at server startup via command-line arguments (e.g. `--max-duration-ms`, `--max-fuel`, `--max-wall-clock-ms`, `--max-samples`, `--max-variables-per-run`) and have sane defaults for an interactive agent session: 60000 ms simulated, 50000000 fuel, 5000 ms wall-clock, 1000 samples, 64 variables per run.
+**REQ-ARC-mcp-030** The server imposes a `max_duration_ms` (simulated time), a `max_fuel` (the VM's fuel: one unit per taken jump or call, see [VM Fuel](vm-instruction-budget.md)), a `max_wall_clock_ms` (real-world execution time), a `max_samples` (trace entry cap), and a `max_variables_per_run` (maximum length of the effective trace set in `run`) on every VM invocation. The defaults are configurable at server startup via command-line arguments (e.g. `--max-duration-ms`, `--max-fuel`, `--max-wall-clock-ms`, `--max-samples`, `--max-variables-per-run`) and have sane defaults for an interactive agent session: 60000 ms simulated, 5000000 fuel, 5000 ms wall-clock, 1000 samples, 64 variables per run.
 
 **REQ-ARC-mcp-031** The server rejects any `limits` override in `run.limits` whose field exceeds the server-configured default for that field, returning a diagnostic that names the offending field and does not start the VM.
 
 **REQ-ARC-mcp-032** When a VM invocation would exceed a limit, the VM terminates cleanly at the end of the most recent completed task cycle. The `run` response includes a diagnostic identifying the exceeded limit and sets `terminated_reason` to `"duration"`, `"fuel"`, `"wall_clock"`, or `"sample_cap"` as appropriate.
 
-**REQ-ARC-mcp-033** The `max_fuel` budget is shared across all tasks for a single VM invocation; fuel consumed by any task counts against the same budget. Stimulus application is billed against fuel.
+**REQ-ARC-mcp-033** The `max_fuel` budget is shared across all tasks for a single VM invocation, the program's initialization included; fuel consumed by any task counts against the same budget. The VM checks fuel at each taken jump and call, so it ends a task cycle that never finishes; the run then reports the trace and final values of the most recent completed cycle (REQ-ARC-mcp-032).
 
-**REQ-ARC-mcp-034** When a VM invocation completes without exceeding any limit, `terminated_reason` is `"completed"`. When the VM traps (type error, division by zero, array bounds violation, etc.) it is `"error"`.
+**REQ-ARC-mcp-034** When a VM invocation completes without exceeding any limit, `terminated_reason` is `"completed"`. When the VM traps (type error, division by zero, array bounds violation, etc.) it is `"error"`, except that running out of fuel (V4010) is `"fuel"`.
 
 **REQ-ARC-mcp-035** The server is not required to enforce wall-clock limits with hard real-time precision. The implementation is permitted to check the wall-clock between task cycle ends, so the actual termination time may exceed `max_wall_clock_ms` by up to one task cycle's worth of VM work.
 

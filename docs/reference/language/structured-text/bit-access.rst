@@ -118,7 +118,7 @@ Using ``.%Xn`` without the flag raises
 :doc:`P4033 </reference/compiler/problems/P4033>`.
 
 .. playground::
-   :dialect: iec61131-3-ed3
+   :profile: iec61131-3-ed3
 
    PROGRAM main
        VAR
@@ -208,7 +208,7 @@ behind ``--allow-partial-access-syntax`` and raise
 ``.%Xn``, they have no Edition 2 short form.
 
 .. playground::
-   :dialect: iec61131-3-ed3
+   :profile: iec61131-3-ed3
 
    PROGRAM main
        VAR

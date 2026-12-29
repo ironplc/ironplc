@@ -104,7 +104,8 @@ The full op-class table (63 of 64 slots used; 0x3F free):
 | `STACK_OP` | 0x24 | tags 0=POP, 1=DUP, 2=SWAP | type tag selects op |
 | `BUILTIN` | 0x25 | only tag 0 | u16 builtin func_id operand |
 | `FB_LOAD_INSTANCE`, `FB_STORE_PARAM`, `FB_LOAD_PARAM`, `FB_CALL` | 0x26–0x29 | only tag 0 | |
-| `LOAD_ARRAY`, `LOAD_ARRAY_DEREF`, `STORE_ARRAY_DEREF` | 0x2A, 0x2C–0x2D | only tag 0 | |
+| `LOAD_ARRAY` | 0x2A | tags 0=element's value, 1=`REF_ELEM` | type tag selects whether the element's value or a reference to it is pushed |
+| `LOAD_ARRAY_DEREF`, `STORE_ARRAY_DEREF` | 0x2C–0x2D | only tag 0 | |
 | `STORE_ARRAY` | 0x2B | tags 0=element, 1=`COPY_REGION`, 2=`COPY_REGION_DEREF` | type tag selects the granularity of the store, and how the whole region is reached |
 | `STR_INIT`, `STR_LOAD_VAR`, `STR_STORE_VAR`, `LEN_STR`, `FIND_STR`, `REPLACE_STR`, `INSERT_STR`, `DELETE_STR`, `LEFT_STR`, `RIGHT_STR`, `MID_STR`, `CONCAT_STR`, `STR_INIT_ARRAY` | 0x2E–0x3A | only tag 0 | one slot each |
 | `STR_LOAD_ARRAY_ELEM`, `STR_STORE_ARRAY_ELEM` | 0x3B–0x3C | tags 0=through a variable, 1=through a reference (`STR_LOAD_ARRAY_DEREF`, `STR_STORE_ARRAY_DEREF`) | type tag selects how the array is reached |
@@ -114,7 +115,7 @@ The full op-class table (63 of 64 slots used; 0x3F free):
 
 ### Migration status
 
-The encoding migration is complete: every opcode in `opcode.rs` is derived via `encode_opcode(OP_CLASS_*, type_tag)` and matches the byte values in this document. The container `FORMAT_VERSION` is **4**. Tests in `wire_format.rs` assert specific hex bytes to guard against accidental renumbering — any change to an opcode byte requires updating the corresponding test bytes and bumping `FORMAT_VERSION`.
+The encoding migration is complete: every opcode in `opcode.rs` is derived via `encode_opcode(OP_CLASS_*, type_tag)` and matches the byte values in this document. The container `FORMAT_VERSION` is **5**. Tests in `wire_format.rs` assert specific hex bytes to guard against accidental renumbering — any change to an opcode byte, and any change to what a builtin func_id does (retiring one included), requires updating the corresponding test bytes and bumping `FORMAT_VERSION`. A func_id keeps its meaning only within a format version: the VM keeps no handler for a func_id that codegen no longer emits, because the reader rejects every container of an older version.
 
 ## Type System
 
@@ -137,7 +138,7 @@ Additional IEC 61131-3 types are handled as follows:
 | BYTE, WORD, DWORD | I32 | Bit-string ops use `BIT_*_32`; `TRUNC_U8`/`TRUNC_U16` constrain the value range |
 | LWORD | I64 | `BIT_*_64` |
 | TIME | I32 milliseconds | 32 bits per [ADR-0021](../adrs/0021-time-32bit-ltime-64bit.md); loaded with `LOAD_CONST_I32` |
-| LTIME | I64 milliseconds | Loaded with `LOAD_CONST_I64` |
+| LTIME | I64 nanoseconds ([ADR-0087](../adrs/0087-ltime-counts-nanoseconds-and-its-sign-is-a-behavior-policy.md)) | Loaded with `LOAD_CONST_I64` |
 | DATE, TOD, DT, LDT | I32 / I64 | Unsigned representation per [ADR-0025](../adrs/0025-datetime-unsigned-representation.md) |
 | STRING, WSTRING | data-region `data_offset` (compile-time constant operand) or temp `buf_idx` (on the stack) | See [String Operations](#string-operations) |
 | ARRAY, STRUCT, FB instance | I32 `data_offset` in the variable slot | See [Array Access](#array-access) and [Function Block Operations](#function-block-operations) |
@@ -173,7 +174,7 @@ Stack effects show what the instruction pops from and pushes to the operand stac
 
 The constant pool tags each entry with a `ConstType` (0=I32, 1=U32, 2=I64, 3=U64, 4=F32, 5=F64, 6=Str, 7=WStr). `LOAD_CONST_STR` reads the entry's tag to decide the temp buffer's `char_width`, which is how one opcode serves both STRING and WSTRING (ADR-0034). An index outside the pool traps `V9004 InvalidConstantIndex`.
 
-TIME and LTIME literals are ordinary integer constants: `LOAD_CONST_I32` for TIME (i32 milliseconds), `LOAD_CONST_I64` for LTIME. There is no `LOAD_CONST_TIME` opcode.
+TIME and LTIME literals are ordinary integer constants: `LOAD_CONST_I32` for TIME (i32 milliseconds), `LOAD_CONST_I64` for LTIME (i64 nanoseconds). There is no `LOAD_CONST_TIME` opcode.
 
 #### Variables
 
@@ -196,10 +197,10 @@ Because a slot is 8 bytes and untyped, the I32/I64/F32/F64 variants differ only 
 
 | Byte | Opcode | Operands | Stack effect | Description |
 |---|--------|----------|-------------|-------------|
-| 0x14 | LOAD_INDIRECT | — | [ref] → [value] | Pop a reference (variable index), load that variable, push its value |
-| 0x18 | STORE_INDIRECT | — | [value, ref] → [] | Pop a reference and a value, store the value into the referenced variable |
+| 0x14 | LOAD_INDIRECT | — | [ref] → [value] | Pop a reference, load the value it names, push it |
+| 0x18 | STORE_INDIRECT | — | [value, ref] → [] | Pop a reference and a value, store the value in what the reference names |
 
-Both trap `V4004 NullDereference` when the reference is the NULL sentinel (`u64::MAX`), and `V9005 InvalidVariableIndex` when the target index is out of scope.
+The reference is a variable reference or a data-region reference to an 8-byte slot, an element or a field ([var-in-out-parameters.md](var-in-out-parameters.md#references)). Both trap `V4004 NullDereference` when the reference is the NULL sentinel (`u64::MAX`), `V9005 InvalidVariableIndex` when a variable reference's index is out of scope or the value is of neither form, and `V9008 DataRegionOutOfBounds` when a data-region reference's slot does not fit in the data region.
 
 #### Process image (I/O)
 
@@ -214,6 +215,7 @@ The array's variable-table slot holds the base `data_offset` into the unified da
 | Byte | Opcode | Operands | Stack effect | Description |
 |---|--------|----------|-------------|-------------|
 | 0xA8 | LOAD_ARRAY | var: u16, desc: u16 | [I32] → [value] | Load element; flat index on stack |
+| 0xA9 | REF_ELEM | var: u16, desc: u16 | [I32] → [ref] | Push a data-region reference to the element `LOAD_ARRAY` would load, checked the same way, at the descriptor's stride. A `VAR_IN_OUT` argument `arr[i]` or `s.x` is passed this way |
 | 0xAC | STORE_ARRAY | var: u16, desc: u16 | [value, I32] → [] | Store element; flat index on top |
 | 0xB0 | LOAD_ARRAY_DEREF | ref_var: u16, desc: u16 | [I32] → [value] | As `LOAD_ARRAY`, but `ref_var` holds a reference to the target array's variable index (double indirection) |
 | 0xB4 | STORE_ARRAY_DEREF | ref_var: u16, desc: u16 | [value, I32] → [] | As `STORE_ARRAY`, through a reference |
@@ -360,7 +362,7 @@ There are no `WIDEN_*`, `NARROW_*`, `REINTERPRET_*`, or `*_TO_*` opcodes. All wi
 
 #### TIME arithmetic
 
-There are no `TIME_ADD` / `TIME_SUB` opcodes. TIME is I32 milliseconds and LTIME is I64 milliseconds (ADR-0021), so duration arithmetic uses the ordinary `ADD_I32` / `SUB_I32` / `ADD_I64` / `SUB_I64` opcodes. Type discipline between TIME and unrelated integers is enforced by the analyzer at compile time, not by dedicated opcodes.
+There are no `TIME_ADD` / `TIME_SUB` opcodes. TIME is I32 milliseconds (ADR-0021) and LTIME is I64 nanoseconds ([ADR-0087](../adrs/0087-ltime-counts-nanoseconds-and-its-sign-is-a-behavior-policy.md)), so duration arithmetic uses the ordinary `ADD_I32` / `SUB_I32` / `ADD_I64` / `SUB_I64` opcodes. Type discipline between TIME and unrelated integers is enforced by the analyzer at compile time, not by dedicated opcodes.
 
 ---
 
@@ -378,7 +380,7 @@ There is no `JMP_IF` (branch-if-true) opcode: the compiler inverts the predicate
 
 #### Calling convention
 
-`CALL` carries both the callee's `function_id` and its `var_offset` — the base of the callee's window in the flat variable table (ADR-0046 — flat variable table). The VM pops `num_params` arguments (declared in the callee's function descriptor) into `var_offset .. var_offset + num_params` in reverse order, so the leftmost argument lands in the lowest slot, then pushes a call frame. The frame stack is bounded by the container's declared worst-case call depth, computed by codegen from the static call graph; exceeding it traps `V9012 CallStackOverflow`, and a container declaring zero depth is rejected at start with `ZeroCallDepth`.
+`CALL` carries both the callee's `function_id` and its `var_offset` — the base of the callee's window in the flat variable table (ADR-0046 — flat variable table). The VM pops `num_params` arguments (declared in the callee's function descriptor) into `var_offset .. var_offset + num_params` in reverse order, so the leftmost argument lands in the lowest slot, then pushes a call frame. A function with a return type leaves its value on the operand stack (`RET`); a function without one leaves nothing (`RET_VOID`). As for `METHOD_CALL`, the instruction carries no flag saying which: the verifier reads it from the callee's own returns. The frame stack is bounded by the container's declared worst-case call depth, computed by codegen from the static call graph; exceeding it traps `V9012 CallStackOverflow`, and a container declaring zero depth is rejected at start with `ZeroCallDepth`.
 
 Falling off the end of a function body behaves as `RET_VOID` ([ADR-0044](../adrs/0044-implicit-ret-void-at-end-of-function-body.md), superseding ADR-0011). `verify_stack_balance` checks that point as a return site, and codegen runs it over every container it emits, so an emitted body cannot fall off the end with a non-empty operand stack.
 
@@ -421,17 +423,36 @@ Function block invocation follows the pattern: load the FB instance reference, s
 
 `fb_ref` is a byte offset into the unified data region (ADR-0017), not a handle. Fields are 8-byte slots, so field `n` lives at `fb_ref + n * 8`. An offset past the end of the data region traps `V9008 DataRegionOutOfBounds`.
 
-`FB_CALL` dispatches on `type_id` (ADR-0003): the well-known ids below run a native intrinsic in place; anything else is looked up in the container's user-FB table, which supplies the FB's bytecode `function_id`, variable-table `var_offset`, and field count. For a user FB the VM copies the instance's fields from the data region into the variable window, runs the body, then copies them back. An unknown `type_id` traps `V9010 InvalidFbTypeId`.
+`FB_CALL` dispatches on `type_id` (ADR-0003): the well-known ids below run a native intrinsic in place; anything else is looked up in the container's user-FB table, which supplies the FB's bytecode `function_id`, variable-table `var_offset`, and field count. For a user FB the VM copies the instance's fields from the data region into the variable window, runs the body, then copies them back. A container with an `FB_CALL` whose `type_id` is neither a well-known id nor in the user-FB table is rejected with `V9010 InvalidFbTypeId` when it is loaded, before it runs.
 
 | type_id | FB | type_id | FB |
 |---|---|---|---|
-| 0x0010 | TON | 0x0022 | CTUD |
-| 0x0011 | TOF | 0x0030 | SR |
-| 0x0012 | TP | 0x0031 | RS |
-| 0x0020 | CTU | 0x0040 | R_TRIG |
-| 0x0021 | CTD | 0x0041 | F_TRIG |
+| 0x0010 | TON | 0x0031 | RS |
+| 0x0011 | TOF | 0x0040 | R_TRIG |
+| 0x0012 | TP | 0x0041 | F_TRIG, no edge on the first call |
+| 0x0013 | TON, unsigned `PT` | | |
+| 0x0014 | TOF, unsigned `PT` | | |
+| 0x0015 | TP, unsigned `PT` | | |
+| 0x002C | CTU | 0x0042 | F_TRIG, edge on the first call |
+| 0x002D | CTD | | |
+| 0x002E | CTUD | 0x0050 | CTU_WORD |
+| 0x0030 | SR | 0x0051 | CTD_WORD |
+| | | 0x0052 | CTUD_WORD |
 
-Each counter has a type id for each width it counts in: `0x0020`–`0x0022` count in a signed 32-bit integer (`CTU`, `CTU_INT`, `CTU_DINT` and the same for `CTD` and `CTUD`), `0x0023`–`0x0025` in an unsigned 32-bit one (`_UDINT`), `0x0026`–`0x0028` in a signed 64-bit one (`_LINT`) and `0x0029`–`0x002B` in an unsigned 64-bit one (`_ULINT`), each run in `CTU`, `CTD`, `CTUD` order. See `counter-widths.md`.
+Each counter has a type id for each width it counts in: `0x002C`–`0x002E` count in a signed 16-bit integer (`CTU` and `CTU_INT`, and the same for `CTD` and `CTUD`), `0x0020`–`0x0022` in a signed 32-bit one (`_DINT`), `0x0023`–`0x0025` in an unsigned 32-bit one (`_UDINT`), `0x0026`–`0x0028` in a signed 64-bit one (`_LINT`), `0x0029`–`0x002B` in an unsigned 64-bit one (`_ULINT`) and `0x0050`–`0x0052` in an unsigned 16-bit one (`WORD`, which a library definition's counters count in), each run in `CTU`, `CTD`, `CTUD` order. See `counter-widths.md`.
+
+`F_TRIG` has a type id for each alternative of `--policy-f-trig-first-call`
+(see [behavior-policies.md](behavior-policies.md#second-application-f_trigs-first-call)):
+`0x0042` is IEC 61131-3 table 45's block, whose first execution with `CLK`
+`FALSE` is a falling edge, and `0x0041`, the id `F_TRIG` had before the
+policy, keeps its meaning, no edge until `CLK` has been `TRUE`.
+
+Each timer has a type id for each alternative of `--policy-time-storage`
+([ADR-0088](../adrs/0088-time-sign-is-a-behavior-policy.md); see
+[behavior-policies.md](behavior-policies.md#ninth-application-the-storage-of-time)):
+`0x0010`–`0x0012` read `PT` and `ET` as signed 32-bit counts of
+milliseconds, and `0x0013`–`0x0015` as unsigned ones, each run in `TON`,
+`TOF`, `TP` order.
 
 Timer instances (TON, TOF, TP) use a shared 6-field layout: `IN`, `PT`, `Q`, `ET`, plus two hidden fields for the start timestamp and the running flag.
 
@@ -465,7 +486,7 @@ POP                           -- discard fb_ref
 
 Arguments are popped into the method's own parameter slots at `param_var_off` before `fb_ref` is read, matching `CALL`'s convention. The instance's fields are then copied from the data region into the owning type's field scratch region at `field_var_off`, the body runs as its own frame, and the fields are copied back on return. A method with a return type leaves its value above `fb_ref`; a void method leaves nothing. Either way the caller `POP`s what the method left, then the fb_ref.
 
-Methods reached only through a type's `EXTENDS` chain are not yet compiled: a derived type reserves no storage for its base type's fields, so there is nothing correct to copy in or out.
+A derived type's fields begin with its base type's, in the order the base type's are, so `num_fields` of the base's fields copied from a derived instance are the base's. A call of a method a derived type inherits copies the fields of the type that declares the method, from the start of the derived instance (REQ-LOW-codegen-178).
 
 ---
 
@@ -519,16 +540,21 @@ Builtins are monomorphized by the compiler: a generic IEC 61131-3 signature (`AN
 | Range | Category |
 |-------|----------|
 | 0x0000–0x033F | Unassigned |
-| 0x0340–0x03A8 | Numeric, bitwise shift/rotate, selection, conversion, BCD, and string-conversion builtins |
+| 0x0340–0x03A8 | Numeric, bitwise shift/rotate, selection, conversion, and string-conversion builtins |
 | 0x03A9–0x03AB | Array subscript checks |
-| 0x03AC–0x03FF | Unassigned |
+| 0x03AC–0x03AD | Real rounding, half to even |
+| 0x03AE–0x03B0 | 64-bit numeric to string conversions |
+| 0x03B1–0x03B7 | Time and date to string conversions |
+| 0x03B8–0x03FF | Unassigned |
 | 0x0402–0x0410 | `MUX` on I32 (base 0x0400 + arity) |
 | 0x0422–0x0430 | `MUX` on I64 (base 0x0420 + arity) |
 | 0x0442–0x0450 | `MUX` on F32 (base 0x0440 + arity) |
 | 0x0462–0x0470 | `MUX` on F64 (base 0x0460 + arity) |
 | 0x0471–0x047F | Unassigned |
 | 0x0480–0x04FF | `STRING_TO_<numeric>` under behavior policies (base 0x0480 + target × 8 + policies); see [String-to-number under behavior policies](#string-to-number-under-behavior-policies) |
-| 0x0500–0xFFFF | Unassigned |
+| 0x0500–0x051F | BCD conversions under behavior policies (base 0x0500 + conversion × 16 + width × 4 + alternative); see [BCD conversion under behavior policies](#bcd-conversion-under-behavior-policies) |
+| 0x0520–0x0527 | `SHR` of a signed integer under a behavior policy (base 0x0520 + width × 4 + alternative); see [Bitwise shift and rotate](#bitwise-shift-and-rotate-builtins) |
+| 0x0528–0xFFFF | Unassigned |
 
 #### Numeric and selection builtins
 
@@ -572,6 +598,8 @@ Builtins are monomorphized by the compiler: a generic IEC 61131-3 signature (`AN
 | 0x03A6 | MOD_F32 | 2 | Floating modulo on F32 |
 | 0x03A7 | EXPT_U32 | 2 | Unsigned `a ** b`, wrapped to 32 bits; never traps |
 | 0x03A8 | EXPT_U64 | 2 | Unsigned `a ** b`, wrapped to 64 bits; never traps |
+| 0x03AC | ROUND_EVEN_F32 | 1 | `f32::round_ties_even` — result stays F32; a NaN or an infinity is unchanged |
+| 0x03AD | ROUND_EVEN_F64 | 1 | `f64::round_ties_even` — result stays F64 |
 
 #### Math builtins
 
@@ -609,6 +637,12 @@ All take 2 arguments: the shift/rotate count `n` on top of the value `a`. Counts
 | 0x0351 | ROL_U16 | Rotate left within 16 bits (WORD) |
 | 0x0352 | ROR_U8 | Rotate right within 8 bits (BYTE) |
 | 0x0353 | ROR_U16 | Rotate right within 16 bits (WORD) |
+| 0x0520 | SHR_SIGNED_I32_TRAP | Shift right, 32-bit signed integer; traps `V4011` on a negative value |
+| 0x0521 | SHR_SIGNED_I32_SIGN_FILL | Shift right (arithmetic), 32-bit signed integer |
+| 0x0524 | SHR_SIGNED_I64_TRAP | Shift right, 64-bit signed integer; traps `V4011` on a negative value |
+| 0x0525 | SHR_SIGNED_I64_SIGN_FILL | Shift right (arithmetic), 64-bit signed integer |
+
+The `SHR_SIGNED_*` func_ids name the alternative of `--policy-shr-negative`; see [behavior-policies.md](behavior-policies.md#sixth-application-shr-of-a-negative-integer).
 
 #### Conversion builtins
 
@@ -628,16 +662,9 @@ All take one argument.
 | 0x0390 | CONV_U32_TO_I64 | 0x0399 | CONV_I32_TO_BOOL |
 | | | 0x039A | CONV_I64_TO_BOOL |
 
-Float-to-integer conversions truncate toward zero and follow Rust's `as` saturating-cast semantics (see [Float-to-integer overflow](#float-to-integer-overflow)). `CONV_*_TO_BOOL` maps zero to 0 and any non-zero value to 1.
+Float-to-integer conversions truncate toward zero and follow Rust's `as` saturating-cast semantics (see [Float-to-integer overflow](#float-to-integer-overflow)). An explicit conversion such as `REAL_TO_INT`, which IEC 61131-3 rounds half to even, is `ROUND_EVEN_F32` or `ROUND_EVEN_F64` followed by the conversion builtin; `TRUNC` is the conversion builtin alone. `CONV_*_TO_BOOL` maps zero to 0 and any non-zero value to 1.
 
-BCD conversion:
-
-| func_id | Name | func_id | Name |
-|---------|------|---------|------|
-| 0x0391 | BCD_TO_INT_8 (BYTE → USINT) | 0x0395 | INT_TO_BCD_8 (USINT → BYTE) |
-| 0x0392 | BCD_TO_INT_16 (WORD → UINT) | 0x0396 | INT_TO_BCD_16 (UINT → WORD) |
-| 0x0393 | BCD_TO_INT_32 (DWORD → UDINT) | 0x0397 | INT_TO_BCD_32 (UDINT → DWORD) |
-| 0x0394 | BCD_TO_INT_64 (LWORD → ULINT) | 0x0398 | INT_TO_BCD_64 (ULINT → LWORD) |
+Format version 5 retired the BCD conversions from before behavior policies, `0x0391`–`0x0398`, which counted a nibble above 9 as 0 and kept the low digits of a value that did not fit. Every BCD conversion is now on the [policy block](#bcd-conversion-under-behavior-policies); the retired IDs are unassigned and are not reused.
 
 #### Array subscript check builtins
 
@@ -657,16 +684,24 @@ These are dispatched inline in the VM main loop rather than through the shared b
 |---------|------|------|--------------|-------------|
 | 0x039D | CONV_I32_TO_STR | 1 | [I32] → [buf_idx] | Signed decimal to string |
 | 0x039E | CONV_U32_TO_STR | 1 | [I32] → [buf_idx] | Unsigned decimal to string |
-| 0x039F | CONV_STR_TO_I32 | 1 | [data_offset] → [I32] | Parse decimal; 0 on failure |
 | 0x03A0 | CONV_F32_TO_STR | 1 | [F32] → [buf_idx] | Float to decimal string |
-| 0x03A1 | CONV_STR_TO_F32 | 1 | [data_offset] → [F32] | Parse decimal; 0.0 on failure |
+| 0x03AE | CONV_I64_TO_STR | 1 | [I64] → [buf_idx] | Signed decimal to string |
+| 0x03AF | CONV_U64_TO_STR | 1 | [I64] → [buf_idx] | Unsigned decimal to string |
+| 0x03B0 | CONV_F64_TO_STR | 1 | [F64] → [buf_idx] | Float to decimal string |
+| 0x03B1 | CONV_TIME_TO_STR | 1 | [I32] → [buf_idx] | Signed `TIME` to its literal |
+| 0x03B2 | CONV_UTIME_TO_STR | 1 | [I32] → [buf_idx] | Unsigned `TIME` to its literal |
+| 0x03B3 | CONV_LTIME_TO_STR | 1 | [I64] → [buf_idx] | Signed `LTIME` to its literal |
+| 0x03B4 | CONV_ULTIME_TO_STR | 1 | [I64] → [buf_idx] | Unsigned `LTIME` to its literal |
+| 0x03B5 | CONV_TOD_TO_STR | 1 | [I32] → [buf_idx] | `TOD` to its literal |
+| 0x03B6 | CONV_DATE_TO_STR | 1 | [I32] → [buf_idx] | `DATE` to its literal |
+| 0x03B7 | CONV_DT_TO_STR | 1 | [I32] → [buf_idx] | `DT` to its literal |
 | 0x03A2 | CMP_STR | 2 | [data_offset, data_offset] → [I32] | Three-way compare by code unit; −1 / 0 / +1 |
 
 `CMP_STR` is how the compiler lowers `=`, `<>`, `<`, `<=`, `>`, `>=` on strings: emit `CMP_STR`, then compare its result to 0 with the ordinary integer comparison opcodes.
 
 The first code unit that differs decides the order, and a string that is a prefix of the other is less. A `WSTRING` code unit is compared as a number, not by its little-endian bytes, so `"$0100"` is greater than `"$00FF"`.
 
-`CONV_STR_TO_I32` and `CONV_STR_TO_F32` trim whitespace, accept Rust's decimal syntax, and yield 0 or 0.0 on failure. Codegen no longer emits either (every `STRING_TO_<numeric>` target is on the policy block below); the VM keeps their handlers because a func_id is a permanent wire-format commitment.
+Format version 5 retired `CONV_STR_TO_I32` (`0x039F`) and `CONV_STR_TO_F32` (`0x03A1`), which trimmed whitespace, accepted Rust's decimal syntax, and yielded 0 or 0.0 on failure. Every `STRING_TO_<numeric>` target is on the [policy block](#string-to-number-under-behavior-policies) below; the retired IDs are unassigned and are not reused.
 
 #### String-to-number under behavior policies
 
@@ -757,6 +792,25 @@ The targets, at the positions the block fixes (even positions unsigned, the odd 
 | 7 | I64 | `STRING_TO_LINT` | 0x04B8–0x04BD |
 | 8 | F32 | `STRING_TO_REAL` | 0x04C0–0x04C5 |
 | 9 | F64 | `STRING_TO_LREAL` | 0x04C8–0x04CD |
+
+#### BCD conversion under behavior policies
+
+A `BCD_TO_INT` or `INT_TO_BCD` conversion whose behavior on bad input is selected at compile time ([ADR-0049](../adrs/0049-behavior-policies-selected-at-compile-time.md)) is encoded as a func_id that names the conversion, the bit-string width and the selected alternative:
+
+```text
+func_id = 0x0500 + conversion * 16 + width * 4 + alternative
+```
+
+`conversion` is 0 `BCD_TO_INT`, 1 `INT_TO_BCD`; `width` is 0 `BYTE`, 1 `WORD`, 2 `DWORD`, 3 `LWORD`. For `BCD_TO_INT`, `alternative` is the `--policy-bcd-invalid-digit` value: 0 `trap` (`V4008`), 1 `zero`, 2 `digit-value`. For `INT_TO_BCD`, it is the `--policy-bcd-overflow` value: 0 `trap` (`V4009`), 1 `low-digits`. Each width owns a stride of four, so `BCD_TO_INT` leaves one slot spare per width and `INT_TO_BCD` two. The block runs to 0x051F; `builtin::bcd::decode` recovers the conversion, width and alternative from an ID, and an ID in the block that names no conversion traps `V9007` like any other unassigned func_id. The semantics of each alternative are specified in [behavior-policies.md](behavior-policies.md#third-application-bcd-conversions).
+
+| Width | `BCD_TO_INT` trap / zero / digit-value | Stack effect | `INT_TO_BCD` trap / low-digits | Stack effect |
+|-------|----------------------------------------|--------------|--------------------------------|--------------|
+| `BYTE` | 0x0500 / 0x0501 / 0x0502 | [I32] → [I32] | 0x0510 / 0x0511 | [I64] → [I32] |
+| `WORD` | 0x0504 / 0x0505 / 0x0506 | [I32] → [I32] | 0x0514 / 0x0515 | [I64] → [I32] |
+| `DWORD` | 0x0508 / 0x0509 / 0x050A | [I32] → [I32] | 0x0518 / 0x0519 | [I64] → [I32] |
+| `LWORD` | 0x050C / 0x050D / 0x050E | [I64] → [I64] | 0x051C / 0x051D | [I64] → [I64] |
+
+`BCD_TO_INT` reads only the low `width` bits of its operand. `INT_TO_BCD` reads its operand as an unsigned 64-bit value; codegen converts a signed operand to unsigned at its own width before widening, so `INT_TO_BCD` of a `SINT` −1 encodes 255.
 
 #### MUX
 
@@ -986,7 +1040,7 @@ The encoding allocates 63 of 64 op-class slots and 130 opcode bytes. Within each
 | `FB_STORE_PARAM` (0x27) | 0x9C | 1 | Store an FB parameter field |
 | `FB_LOAD_PARAM` (0x28) | 0xA0 | 1 | Load an FB parameter field |
 | `FB_CALL` (0x29) | 0xA4 | 1 | Invoke an FB (intrinsic or bytecode body) |
-| `LOAD_ARRAY` (0x2A) | 0xA8 | 1 | Load array element |
+| `LOAD_ARRAY` (0x2A) | 0xA8–0xA9 | 2 | Reach an array element (tag: 0=load its value, 1=`REF_ELEM`) |
 | `STORE_ARRAY` (0x2B) | 0xAC–0xAE | 3 | Store into array storage (tag: 0=one element, 1=`COPY_REGION`, 2=`COPY_REGION_DEREF`) |
 | `LOAD_ARRAY_DEREF` (0x2C) | 0xB0 | 1 | Load array element via reference |
 | `STORE_ARRAY_DEREF` (0x2D) | 0xB4 | 1 | Store array element via reference |
@@ -1019,7 +1073,7 @@ Every byte not listed above is unassigned; executing one traps `V9003 InvalidIns
 | 1 byte | All arithmetic, comparison, boolean, bitwise, `TRUNC_*`, `LOAD_TRUE`/`LOAD_FALSE`, `LOAD_INDIRECT`/`STORE_INDIRECT`, `POP`/`DUP`/`SWAP`, `RET`/`RET_VOID` |
 | 2 bytes | `FB_STORE_PARAM`, `FB_LOAD_PARAM` (u8 field index) |
 | 3 bytes | `LOAD_CONST_*`, `LOAD_CONST_STR`, `LOAD_VAR_*`, `STORE_VAR_*`, `FB_LOAD_INSTANCE`, `FB_CALL`, `JMP`, `JMP_IF_NOT`, `BUILTIN` (u16) |
-| 5 bytes | `CALL`, `LOAD_ARRAY`, `STORE_ARRAY`, `LOAD_ARRAY_DEREF`, `STORE_ARRAY_DEREF`, `STR_INIT_ARRAY`, `STR_LOAD_ARRAY_ELEM`, `STR_STORE_ARRAY_ELEM`, `STR_LOAD_ARRAY_DEREF`, `STR_STORE_ARRAY_DEREF` (u16 + u16); `STR_LOAD_VAR`, `STR_STORE_VAR`, `LEN_STR`, `DELETE_STR`, `LEFT_STR`, `RIGHT_STR`, `MID_STR` (u32) |
+| 5 bytes | `CALL`, `LOAD_ARRAY`, `REF_ELEM`, `STORE_ARRAY`, `LOAD_ARRAY_DEREF`, `STORE_ARRAY_DEREF`, `STR_INIT_ARRAY`, `STR_LOAD_ARRAY_ELEM`, `STR_STORE_ARRAY_ELEM`, `STR_LOAD_ARRAY_DEREF`, `STR_STORE_ARRAY_DEREF` (u16 + u16); `STR_LOAD_VAR`, `STR_STORE_VAR`, `LEN_STR`, `DELETE_STR`, `LEFT_STR`, `RIGHT_STR`, `MID_STR` (u32) |
 | 7 bytes | `COPY_REGION`, `COPY_REGION_DEREF` (u16 + u16 + u16) |
 | 8 bytes | `STR_INIT` (u32 + u16 + u8); `CMP_BR_I32`, `CMP_BR_I64` (u8 + u16 + u16 + i16); `METHOD_CALL` (u16 + u16 + u8 + u16) |
 | 9 bytes | `FIND_STR`, `REPLACE_STR`, `INSERT_STR`, `CONCAT_STR` (u32 + u32) |
@@ -1169,14 +1223,14 @@ The shift and rotate builtins mask the count to the operand's bit width:
 
 | Builtins | Mask | Effect |
 |---|---|---|
-| `SHL_I32`, `SHR_I32`, `ROL_I32`, `ROR_I32` | `count & 31` | Count 0–31 |
-| `SHL_I64`, `SHR_I64`, `ROL_I64`, `ROR_I64` | `count & 63` | Count 0–63 |
+| `SHL_I32`, `SHR_I32`, `SHR_SIGNED_I32_*`, `ROL_I32`, `ROR_I32` | `count & 31` | Count 0–31 |
+| `SHL_I64`, `SHR_I64`, `SHR_SIGNED_I64_*`, `ROL_I64`, `ROR_I64` | `count & 63` | Count 0–63 |
 | `ROL_U8`, `ROR_U8` | `count & 7` | Rotate within 8 bits |
 | `ROL_U16`, `ROR_U16` | `count & 15` | Rotate within 16 bits |
 
 A 32-bit shift by 32 therefore behaves as a shift by 0. This matches Rust's `wrapping_shl` / `wrapping_shr` and makes behavior deterministic across platforms (ARM and x86 differ in their native out-of-range shift behavior).
 
-`SHR_*` is a *logical* shift: the value is reinterpreted as unsigned before shifting, so the vacated high bits are zero-filled regardless of sign.
+`SHR_I32` and `SHR_I64` are *logical* shifts: the value is reinterpreted as unsigned before shifting, so the vacated high bits are zero-filled regardless of sign. `SHR_SIGNED_*` trap on a negative value or fill with its sign bit instead ([ADR-0082](../adrs/0082-integer-bit-shift-behind-its-own-flag.md)).
 
 ### Float-to-integer overflow
 
@@ -1221,6 +1275,7 @@ Verification runs on the bytecode that ships, independently of the emitter's own
 | V4004 | NullDereference | Indirect access through the NULL sentinel |
 | V4005 | ArrayIndexOutOfBounds | Flat index outside the descriptor's `total_elements` |
 | V4006 | StringNotConvertible | `CONV_STR_TO_*_TRAP` given a string that is not convertible to its target |
+| V4011 | NegativeShiftRight | `SHR_SIGNED_*_TRAP` with a negative value |
 | V9001 / V9002 | StackOverflow / StackUnderflow | Operand stack limits |
 | V9003 | InvalidInstruction | Unassigned opcode byte |
 | V9004 | InvalidConstantIndex | Constant pool index out of range or wrong type |

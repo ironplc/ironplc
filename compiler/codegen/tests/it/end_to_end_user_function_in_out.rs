@@ -353,23 +353,6 @@ END_PROGRAM",
 }
 
 #[test]
-fn compile_when_in_out_argument_is_array_element_then_not_implemented() {
-    assert_not_implemented(
-        "
-FUNCTION INC : BOOL
-VAR_IN_OUT v : DINT; END_VAR
-    v := v + 1;
-    INC := TRUE;
-END_FUNCTION
-PROGRAM main
-VAR arr : ARRAY[0..2] OF DINT; ok : BOOL; END_VAR
-    ok := INC(arr[1]);
-END_PROGRAM",
-        &CompilerOptions::default(),
-    );
-}
-
-#[test]
 fn compile_when_in_out_is_for_control_variable_then_not_implemented() {
     assert_not_implemented(
         "

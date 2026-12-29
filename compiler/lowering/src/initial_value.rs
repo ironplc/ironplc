@@ -13,11 +13,12 @@
 //! a string as its characters and length, an array nested as its type is.
 //! Codegen emits its `init` from it, and lowering lowers `init` from it.
 
+use ironplc_dsl::temporal_storage::TemporalPolicies;
 use std::collections::HashMap;
 
 use ironplc_analyzer::semantic_type::ByteSized;
 use ironplc_analyzer::{SemanticType, TypeEnvironment};
-use ironplc_container::{CharWidth, DEFAULT_STRING_MAX_LENGTH};
+use ironplc_container::CharWidth;
 use ironplc_dsl::common::*;
 use ironplc_dsl::core::{Id, Located, SourceSpan};
 use ironplc_dsl::diagnostic::{Diagnostic, Label};
@@ -117,8 +118,9 @@ impl Scalar {
 /// standard, by the block's name and then the field's, both lower case.
 ///
 /// A function block's type names the block and lists none of its fields:
-/// the type environment records them (`TypeEnvironment::block_fields`), and
-/// the value of an instance is read against those.
+/// the type environment records them, those it inherits through `EXTENDS`
+/// included (`TypeEnvironment::instance_fields`), and the value of an
+/// instance is read against those.
 pub type BlockMembers = HashMap<String, HashMap<String, SemanticType>>;
 
 /// The types of the fields of every function block in `types`.
@@ -130,8 +132,14 @@ pub fn block_members(types: &TypeEnvironment) -> BlockMembers {
                 return None;
             };
             let members = types
-                .block_fields(id)?
-                .iter()
+                .instance_fields(id)?
+                .into_iter()
+                .chain(
+                    types
+                        .inheritance_chain(id)
+                        .flat_map(|block| types.method_fields(block))
+                        .map(|held| &held.field),
+                )
                 .filter_map(|field| {
                     let field_type = &types.get_by_id(field.field_type?)?.representation;
                     Some((field.name.to_string().to_lowercase(), field_type.clone()))
@@ -142,11 +150,15 @@ pub fn block_members(types: &TypeEnvironment) -> BlockMembers {
         .collect()
 }
 
-/// The value `decl` starts with, read from its completed initializer.
+/// The value `decl` starts with, read from its completed initializer, where
+/// a string declared without a length holds `default_string_length`
+/// characters and a time or date is stored as `temporal_policies` decide.
 pub fn read(
     decl: &VarDecl,
     types: &HashMap<TypeId, SemanticType>,
     blocks: &BlockMembers,
+    default_string_length: u16,
+    temporal_policies: TemporalPolicies,
 ) -> Result<InitialValue, Diagnostic> {
     let span = decl.identifier.span();
     let representation = declared_type(decl, types)
@@ -154,6 +166,8 @@ pub fn read(
     Reader {
         span: &span,
         blocks,
+        default_string_length,
+        temporal_policies,
     }
     .declaration(&decl.initializer, &representation)
 }
@@ -207,6 +221,10 @@ fn missing(span: &SourceSpan, message: &str) -> Diagnostic {
 struct Reader<'a> {
     span: &'a SourceSpan,
     blocks: &'a BlockMembers,
+    /// The most characters a string declared without a length holds.
+    default_string_length: u16,
+    /// The behavior policies that decide a time or date's storage.
+    temporal_policies: TemporalPolicies,
 }
 
 impl Reader<'_> {
@@ -243,13 +261,7 @@ impl Reader<'_> {
                     ..
                 }),
                 _,
-            ) => self.constant(
-                &ConstantKind::IntegerLiteral(IntegerLiteral {
-                    value: value.clone(),
-                    data_type: None,
-                }),
-                representation,
-            ),
+            ) => self.constant(&ConstantKind::IntegerLiteral(value.clone()), representation),
             (
                 Kind::EnumeratedValues(EnumeratedValuesInitializer {
                     initial_value: Some(value),
@@ -323,6 +335,9 @@ impl Reader<'_> {
             ArrayInitialElementKind::Repeated(_) => {
                 Err(self.error("Array initializer has an unexpanded repetition"))
             }
+            ArrayInitialElementKind::Array(_) => {
+                Err(self.error("Array initializer has an element not listed flat"))
+            }
         }
     }
 
@@ -334,7 +349,16 @@ impl Reader<'_> {
         representation: &SemanticType,
     ) -> Result<InitialValue, Diagnostic> {
         match representation {
-            SemanticType::Structure { fields } if fields.len() != members.len() => {
+            // A union has no lowered type (see `types.rs`), so no place to
+            // store an initial value in.
+            SemanticType::Structure {
+                fields: _,
+                layout: MemberLayout::Overlapping,
+            } => return Err(self.error("Union initializer for a type that is not lowered")),
+            SemanticType::Structure {
+                fields,
+                layout: MemberLayout::Sequential,
+            } if fields.len() != members.len() => {
                 return Err(self.error("Structure initializer does not list every field"));
             }
             // An instance holds a value for each field that is not a
@@ -353,6 +377,7 @@ impl Reader<'_> {
             | SemanticType::String { .. }
             | SemanticType::Enumeration { .. }
             | SemanticType::Array { .. }
+            | SemanticType::VariableLengthArray { .. }
             | SemanticType::Subrange { .. }
             | SemanticType::Interface { .. }
             | SemanticType::Reference { .. } => {
@@ -383,7 +408,7 @@ impl Reader<'_> {
         name: &Id,
     ) -> Option<&'r SemanticType> {
         match representation {
-            SemanticType::Structure { fields } => fields
+            SemanticType::Structure { fields, layout: _ } => fields
                 .iter()
                 .find(|field| field.name == *name)
                 .map(|field| &field.field_type),
@@ -403,6 +428,7 @@ impl Reader<'_> {
             | SemanticType::String { .. }
             | SemanticType::Enumeration { .. }
             | SemanticType::Array { .. }
+            | SemanticType::VariableLengthArray { .. }
             | SemanticType::Subrange { .. }
             | SemanticType::Interface { .. }
             | SemanticType::Reference { .. } => None,
@@ -472,18 +498,17 @@ impl Reader<'_> {
                     Scalar::Real32(literal.value as f32)
                 }
             },
-            (ConstantKind::Duration(literal), SemanticType::Time { .. }) => {
-                Scalar::Integer(literal.interval.whole_milliseconds())
-            }
-            (ConstantKind::TimeOfDay(literal), SemanticType::TimeOfDay { .. }) => {
-                Scalar::Integer(i128::from(literal.whole_milliseconds()))
-            }
-            (ConstantKind::Date(literal), SemanticType::Date { .. }) => {
-                Scalar::Integer(i128::from(literal.seconds_since_epoch()))
-            }
-            (ConstantKind::DateAndTime(literal), SemanticType::DateAndTime { .. }) => {
-                Scalar::Integer(i128::from(literal.seconds_since_epoch()))
-            }
+            // A time or date is the count its storage gives the literal.
+            (
+                ConstantKind::Duration(_)
+                | ConstantKind::TimeOfDay(_)
+                | ConstantKind::Date(_)
+                | ConstantKind::DateAndTime(_),
+                _,
+            ) => match storage.temporal_count(constant, self.temporal_policies) {
+                Some(stored) => Scalar::Integer(stored.count),
+                None => return Err(self.error("Initial value is not a literal of its type")),
+            },
             _ => return Err(self.error("Initial value is not a literal of its type")),
         };
         Ok(InitialValue::Scalar(ScalarValue { storage, value }))
@@ -524,7 +549,7 @@ impl Reader<'_> {
             Some(length) => {
                 u16::try_from(*length).map_err(|_| self.error("String length out of range"))?
             }
-            None => DEFAULT_STRING_MAX_LENGTH,
+            None => self.default_string_length,
         };
         if literal.value.len() > usize::from(max_length) {
             return Err(self.error("String initial value longer than the string"));
@@ -573,6 +598,7 @@ fn storage(representation: &SemanticType) -> SemanticType {
         | SemanticType::String { .. }
         | SemanticType::Structure { .. }
         | SemanticType::Array { .. }
+        | SemanticType::VariableLengthArray { .. }
         | SemanticType::FunctionBlock { .. }
         | SemanticType::Interface { .. }
         | SemanticType::Reference { .. } => representation.clone(),

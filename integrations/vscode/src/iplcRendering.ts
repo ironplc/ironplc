@@ -11,6 +11,7 @@ export interface DisassemblyHeader {
   formatVersion: number;
   flags: {
     hasSystemUptime?: boolean;
+    hasSystemTimeOfDay?: boolean;
     hasContentSignature: boolean;
     hasDebugSection: boolean;
     hasTypeSection: boolean;
@@ -191,6 +192,9 @@ export function renderHeader(header: DisassemblyHeader): string {
   const flagsList = [];
   if (header.flags?.hasSystemUptime) {
     flagsList.push('System Uptime');
+  }
+  if (header.flags?.hasSystemTimeOfDay) {
+    flagsList.push('System Time of Day');
   }
   if (header.flags?.hasContentSignature) {
     flagsList.push('Content Signature');

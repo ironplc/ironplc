@@ -180,7 +180,7 @@ build a collection of variables to process in a loop, even when the variables
 themselves are not in an array.
 
 .. playground::
-   :dialect: iec61131-3-ed3
+   :profile: iec61131-3-ed3
 
    PROGRAM main
      VAR

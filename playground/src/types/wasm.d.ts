@@ -13,12 +13,16 @@ declare module "*/pkg/ironplc_playground.js" {
   /**
    * Returns a JSON-encoded compilation result (diagnostics + bytecode).
    *
-   * `libraries` is a JSON array of plain-text compatibility-library sources
-   * (the served `.st` files the browser fetched) to activate, or `""` for none.
+   * `selection` is a JSON object holding the profile, the base set and the
+   * activated libraries' names, or a bare dialect name; see `Selection`.
+   *
+   * `libraries` is a JSON array of `{name, path, source}` objects, one per
+   * served compatibility-library `.st` file the browser fetched: the library
+   * it belongs to, the path it is served at, and its text. `""` for none.
    */
   export function compile(
     source: string,
-    dialect: string,
+    selection: string,
     allows: string,
     libraries: string,
   ): string;
@@ -27,25 +31,25 @@ declare module "*/pkg/ironplc_playground.js" {
   export function run(bytecodeBase64: string, scans: number): string;
 
   /**
-   * Compiles and runs source in one step. Returns JSON. `libraries` is a JSON
-   * array of compatibility-library sources to activate, or `""` for none.
+   * Compiles and runs source in one step. Returns JSON. `libraries` is as for
+   * `compile`.
    */
   export function run_source(
     source: string,
     scans: number,
-    dialect: string,
+    selection: string,
     allows: string,
     libraries: string,
   ): string;
 
   /**
-   * Loads a program into the persistent session. Returns JSON. `libraries` is a
-   * JSON array of compatibility-library sources to activate, or `""` for none.
+   * Loads a program into the persistent session. Returns JSON. `libraries` is
+   * as for `compile`.
    */
   export function load_program(
     source: string,
     cycleTimeUs: number,
-    dialect: string,
+    selection: string,
     allows: string,
     libraries: string,
   ): string;
@@ -59,8 +63,11 @@ declare module "*/pkg/ironplc_playground.js" {
   /** Compiler version string. */
   export function version(): string;
 
-  /** JSON-encoded array of selectable dialects ({ value, label, is_default }). */
-  export function dialects(): string;
+  /** JSON-encoded array of selectable profiles ({ value, label, is_default }). */
+  export function profiles(): string;
+
+  /** JSON-encoded array of selectable base sets ({ value, label, is_default }). */
+  export function base_sets(): string;
 
   /**
    * JSON-encoded object mapping a problem-code prefix ("P", "V", ...) to the

@@ -1,7 +1,7 @@
 //! What the type checks compare about a value: the type an expression's
 //! value has, and whether it may be used where a given type is required.
 //!
-//! [`type_compat::are_types_compatible`] states the relation between two
+//! [`type_compat::is_storable_as`] states the relation between two
 //! type *names*: exact matches, the generic categories, literal inference and
 //! implicit widening. That relation is about scalars. A value whose type is
 //! not a scalar -- a whole array, a structure, an enumeration, a function
@@ -17,21 +17,24 @@
 //!     n := a;        (* P4035 *)
 //! ```
 
-use ironplc_dsl::common::{GenericTypeName, TypeName};
-use ironplc_dsl::textual::{Expr, ExprType};
+use ironplc_dsl::common::{
+    ConstantKind, ElementaryTypeName, GenericTypeName, MemberLayout, TypeName,
+};
+use ironplc_dsl::textual::{Expr, ExprKind, ExprType};
 use ironplc_dsl::type_id::TypeId;
 use ironplc_parser::options::CompilerOptions;
 
 use crate::semantic_type::{ParameterType, SemanticType};
-use crate::type_compat::are_types_compatible;
+use crate::type_compat::{is_checkable_type, is_storable_as};
 use crate::type_environment::TypeEnvironment;
 use crate::type_id::elementary_debug_tag;
+use crate::variable_type;
 
 /// The type of a value, as the checks compare it.
 #[derive(Debug, PartialEq)]
 pub(crate) enum ValueType {
     /// A scalar, named as [`are_types_compatible`] understands it: an
-    /// elementary type or a user-defined one it compares by name, a generic
+    /// elementary type, which an alias of one is known by too, a generic
     /// category for an untyped literal, or the base type of a subrange.
     Scalar(TypeName),
     /// A value that is not a scalar: a whole array, a structure, an
@@ -42,6 +45,15 @@ pub(crate) enum ValueType {
 /// A value used where its type is not accepted.
 #[derive(Debug, PartialEq)]
 pub(crate) struct Mismatch {
+    /// The value's type as a diagnostic shows it.
+    pub(crate) actual: String,
+}
+
+/// A value stored in a variable whose type does not accept it.
+#[derive(Debug, PartialEq)]
+pub(crate) struct StoredMismatch {
+    /// The type the variable takes the value at, as a diagnostic shows it.
+    pub(crate) expected: String,
     /// The value's type as a diagnostic shows it.
     pub(crate) actual: String,
 }
@@ -62,16 +74,24 @@ pub(crate) struct Mismatch {
 ///   `s + l` on a subrange of `INT` and an `LINT` adds as `LINT`;
 /// - any other type is its own name, and has none when it is anonymous.
 ///
-/// `None` for `NULL`, which is not of one type.
+/// `None` for `NULL`, which is not of one type, and for the error type,
+/// which is none.
 pub fn operand_type_name(types: &TypeEnvironment, expr_type: &ExprType) -> Option<TypeName> {
     match expr_type {
         ExprType::Literal(generic) => Some(generic.clone().into()),
-        ExprType::Null => None,
+        ExprType::Null | ExprType::Error => None,
         ExprType::Concrete(id) | ExprType::Inferred(id) => operand_name_of(types, *id),
     }
 }
 
-fn operand_name_of(types: &TypeEnvironment, id: TypeId) -> Option<TypeName> {
+/// The name a value of the type `id` is known by, as [`operand_type_name`]
+/// gives it for an expression of that type.
+pub(crate) fn operand_name_of(types: &TypeEnvironment, id: TypeId) -> Option<TypeName> {
+    // `BIT` is stored as a `BOOL` but is a type of its own, so it is known by
+    // its own name rather than by its representation's.
+    if id == crate::type_id::elementary(&ElementaryTypeName::BIT) {
+        return Some(TypeName::from("bit"));
+    }
     let representation = &types.get_by_id(id)?.representation;
     match representation {
         SemanticType::Bool
@@ -97,6 +117,7 @@ fn operand_name_of(types: &TypeEnvironment, id: TypeId) -> Option<TypeName> {
         SemanticType::Enumeration { .. }
         | SemanticType::Structure { .. }
         | SemanticType::Array { .. }
+        | SemanticType::VariableLengthArray { .. }
         | SemanticType::FunctionBlock { .. }
         | SemanticType::Interface { .. } => types.name_of(id).cloned(),
     }
@@ -114,8 +135,9 @@ pub(crate) fn reference_name(referenced: &TypeName) -> TypeName {
 }
 
 /// The name the value of a parameter of type `param_type` is known by, as
-/// [`operand_type_name`] knows an argument's: a subrange by its base type, a
-/// reference by [`reference_name`], any other type by its own name, a
+/// [`operand_type_name`] knows an argument's: an alias of an elementary or
+/// string type by the type it names (ADR-0077), a subrange by its base type,
+/// a reference by [`reference_name`], any other type by its own name, a
 /// generic category by its own and a type that does not resolve by the name
 /// the declaration wrote. `None` for a type with no name: an anonymous type,
 /// or a reference to one.
@@ -130,12 +152,7 @@ pub(crate) fn parameter_type_name(
     match param_type {
         ParameterType::Generic(generic) => Some(generic.clone().into()),
         ParameterType::Unresolved(name) => Some(name.clone()),
-        ParameterType::Type(id) => match &types.get_by_id(*id)?.representation {
-            SemanticType::Subrange { .. } | SemanticType::Reference { .. } => {
-                operand_name_of(types, *id)
-            }
-            _ => types.name_of(*id).cloned(),
-        },
+        ParameterType::Type(id) => operand_name_of(types, *id),
     }
 }
 
@@ -169,7 +186,7 @@ pub(crate) fn describe_parameter(types: &TypeEnvironment, param_type: &Parameter
 /// A type with no name accepts a value of its own type, and a value of the
 /// same shape: an array or a structure of the same shape, or a reference to
 /// one. `Ok` when the analyzer resolved no type for the value, or the value
-/// is `NULL`.
+/// is `NULL` or of the error type.
 pub(crate) fn check_parameter(
     types: &TypeEnvironment,
     param_type: &ParameterType,
@@ -186,7 +203,8 @@ pub(crate) fn check_parameter(
         return Ok(());
     };
     let accepted = match expr_type {
-        ExprType::Null => true,
+        // The error type was reported where it arose.
+        ExprType::Null | ExprType::Error => true,
         ExprType::Literal(_) => false,
         ExprType::Concrete(own) | ExprType::Inferred(own) => same_shape(types, *expected, *own),
     };
@@ -199,6 +217,38 @@ pub(crate) fn check_parameter(
         (None, None) => "an unknown type".to_string(),
     };
     Err(Mismatch { actual })
+}
+
+/// Whether the array `expr` may be passed for a parameter of the type
+/// `expected`, a variable-length array: an array of as many dimensions, of
+/// stated bounds or not, whose elements are of the parameter's element type.
+/// `None` when `expected` is not a variable-length array, or the analyzer
+/// resolved no type for `expr`.
+pub(crate) fn check_variable_length_array(
+    types: &TypeEnvironment,
+    expected: TypeId,
+    expr: &Expr,
+) -> Option<Result<(), Mismatch>> {
+    let SemanticType::VariableLengthArray { dimensions, .. } =
+        types.get_by_id(expected)?.representation
+    else {
+        return None;
+    };
+    let actual = expr.expr_type.as_ref()?.type_id()?;
+    let elements_agree = match (types.element_type(expected), types.element_type(actual)) {
+        (Some(expected), Some(actual)) => {
+            types.alias_root(expected) == types.alias_root(actual)
+                || (types.name_of(expected).is_none() || types.name_of(actual).is_none())
+                    && same_shape(types, expected, actual)
+        }
+        _ => false,
+    };
+    if elements_agree && variable_type::dimension_count(actual, types) == Some(dimensions) {
+        return Some(Ok(()));
+    }
+    Some(Err(Mismatch {
+        actual: describe(types, actual),
+    }))
 }
 
 /// Whether a value of type `actual` is accepted where the type `expected`,
@@ -232,7 +282,7 @@ fn same_shape(types: &TypeEnvironment, expected: TypeId, actual: TypeId) -> bool
 }
 
 /// Classifies the value of `expr`, or `None` when the analyzer resolved no
-/// type for it.
+/// type for it or resolved the error type.
 pub(crate) fn of(types: &TypeEnvironment, expr: &Expr) -> Option<ValueType> {
     let expr_type = expr.expr_type.as_ref()?;
     let by_name = || operand_type_name(types, expr_type).map(ValueType::Scalar);
@@ -241,6 +291,8 @@ pub(crate) fn of(types: &TypeEnvironment, expr: &Expr) -> Option<ValueType> {
         // `NULL` is accepted for any reference, so there is nothing to
         // compare it with.
         ExprType::Null => return None,
+        // Already reported; judging it again would report it twice.
+        ExprType::Error => return None,
         ExprType::Literal(_) => return by_name(),
     };
     let Some(attributes) = types.get_by_id(*id) else {
@@ -248,6 +300,7 @@ pub(crate) fn of(types: &TypeEnvironment, expr: &Expr) -> Option<ValueType> {
     };
     match &attributes.representation {
         SemanticType::Array { .. }
+        | SemanticType::VariableLengthArray { .. }
         | SemanticType::Structure { .. }
         | SemanticType::Enumeration { .. }
         | SemanticType::FunctionBlock { .. }
@@ -274,10 +327,90 @@ pub(crate) fn of(types: &TypeEnvironment, expr: &Expr) -> Option<ValueType> {
     }
 }
 
-/// Checks that the value of `expr` may be used where `expected` is
+/// Returns `true` when every value `expr` can have is an integer literal
+/// written without a sign or a type prefix, which is what may stand for
+/// Boolean data: such a literal, one in parentheses, or a selection of them
+/// (`SEL(c, 0, 1)`, `MOVE(1)`).
+///
+/// Whether the literal is 0 or 1 is not asked here: `2` is a literal too, and
+/// is reported by its value (P2053) rather than by its type.
+///
+/// The category of `expr` is not enough to tell. A selection has the category
+/// of its first input, so `SEL(c, 0, TRUNC(r))` has a literal's although the
+/// integer `TRUNC` computes is not Boolean data. Every input with a category
+/// is asked, a selector included, so a selector that is a constant expression
+/// (`MUX(1 + 1, 0, 1, 0)`) makes the selection not one of literals.
+pub(crate) fn is_integer_literal(expr: &Expr) -> bool {
+    if expr.expr_type != Some(ExprType::Literal(GenericTypeName::UnsignedIntLiteral)) {
+        return false;
+    }
+    match &expr.kind {
+        ExprKind::Const(constant) => matches!(constant, ConstantKind::IntegerLiteral(_)),
+        ExprKind::Expression(inner) => is_integer_literal(inner),
+        ExprKind::Function(call) => call
+            .inputs()
+            .filter(|input| matches!(input.expr_type, Some(ExprType::Literal(_))))
+            .all(is_integer_literal),
+        // An operation computes a value of its own, and nothing else has a
+        // literal's category.
+        ExprKind::Compare(_)
+        | ExprKind::BinaryOp(_)
+        | ExprKind::UnaryOp(_)
+        | ExprKind::EnumeratedValue(_)
+        | ExprKind::Variable(_)
+        | ExprKind::MethodCall(_)
+        | ExprKind::LateBound(_)
+        | ExprKind::Ref(_)
+        | ExprKind::Deref(_)
+        | ExprKind::ImplicitConversion(_)
+        | ExprKind::CallOutput(_)
+        | ExprKind::OmittedInput(_)
+        | ExprKind::This(_)
+        | ExprKind::TypeName(_)
+        | ExprKind::Null(_) => false,
+    }
+}
+
+/// Whether `expr` is a literal that stands for a value of the Boolean type
+/// `expected`, although its own type is another.
+///
+/// An integer literal stands for a `BOOL` or a `BIT` ([`is_integer_literal`]).
+/// `TRUE` and `FALSE` are typed `BOOL`, and `BIT` is a type of its own, but
+/// they write a `BIT` as they do a `BOOL`.
+fn is_literal_of_boolean_type(expected: &TypeName, expr: &Expr, options: &CompilerOptions) -> bool {
+    match ElementaryTypeName::try_from(&expected.id) {
+        Ok(ElementaryTypeName::BOOL) => is_integer_literal(expr),
+        // Without the flag, `BIT` is a name a program may give a type.
+        Ok(ElementaryTypeName::BIT) if options.allow_bit_type => {
+            is_integer_literal(expr)
+                || matches!(&expr.kind, ExprKind::Const(ConstantKind::Boolean(_)))
+        }
+        _ => false,
+    }
+}
+
+/// Checks that the value of `expr` may be stored where `expected` is
 /// required. `Ok` when it may, and when the analyzer resolved no type for
-/// the value, since there is nothing to compare.
+/// the value or the error type, since there is nothing to compare.
+///
+/// This is [`check_by_type`], and also the literals a Boolean type accepts
+/// although their own type is another: `0` and `1` where a `BOOL` is stored
+/// (ADR-0086). A number other than those is reported by its value (P2053).
 pub(crate) fn check(
+    types: &TypeEnvironment,
+    expected: &TypeName,
+    expr: &Expr,
+    options: &CompilerOptions,
+) -> Result<(), Mismatch> {
+    if is_literal_of_boolean_type(expected, expr, options) {
+        return Ok(());
+    }
+    check_by_type(types, expected, expr, options)
+}
+
+/// Checks that the type of `expr` is one accepted where `expected` is
+/// required, as [`check`] does for a value that is not a literal.
+pub(crate) fn check_by_type(
     types: &TypeEnvironment,
     expected: &TypeName,
     expr: &Expr,
@@ -291,7 +424,7 @@ pub(crate) fn check(
     match of(types, expr) {
         None => Ok(()),
         Some(ValueType::Scalar(actual)) => {
-            if are_types_compatible(expected, &actual, options) {
+            if is_storable_as(expected, &actual, options) {
                 Ok(())
             } else {
                 Err(Mismatch {
@@ -311,6 +444,53 @@ pub(crate) fn check(
     }
 }
 
+/// Checks that the value of `expr` may be stored in a variable of type
+/// `variable`, as an assignment (`v := expr`), an output assignment
+/// (`f(q => v)`) and an input of a function block or method call
+/// (`f(i := expr)`) store it.
+///
+/// One function answers all three, so an input and an assignment to a
+/// variable of the same type cannot be judged differently.
+///
+/// The variable's type is checked by [`check`] at the elementary type it
+/// names, so an alias or a subrange is checked as its elementary type, as
+/// the value's type is. A variable of any other type (an enumeration, a
+/// structure, an array, a function block) is not judged: the compatibility
+/// relation judges elementary types only, and
+/// `rule_assignment_aggregate_type_compat` judges an aggregate. Nor is a
+/// scalar value the relation cannot judge (a reference, a sized string); a
+/// composite one is judged, since it is never accepted for an elementary
+/// type. `Ok` for every pair not judged, and when the analyzer resolved no
+/// type for the value.
+pub(crate) fn check_stored(
+    types: &TypeEnvironment,
+    variable: TypeId,
+    expr: &Expr,
+    options: &CompilerOptions,
+) -> Result<(), StoredMismatch> {
+    let Some(declared) = types.name_of(variable) else {
+        return Ok(());
+    };
+    let expected = types
+        .resolve_elementary_type_name(declared)
+        .unwrap_or_else(|| declared.clone());
+    if !is_checkable_type(&expected) {
+        return Ok(());
+    }
+    let judged = match of(types, expr) {
+        None => false,
+        Some(ValueType::Scalar(actual)) => is_checkable_type(&actual),
+        Some(ValueType::Composite(_)) => true,
+    };
+    if !judged {
+        return Ok(());
+    }
+    check(types, &expected, expr, options).map_err(|mismatch| StoredMismatch {
+        expected: expected.to_string(),
+        actual: mismatch.actual,
+    })
+}
+
 /// Whether a composite value of type `id` is accepted where `expected` is
 /// required, when `expected` is not `id` itself.
 ///
@@ -319,7 +499,8 @@ pub(crate) fn check(
 /// `ARRAY[1..2] OF DINT` passes for a parameter declared with a named array
 /// type of that shape. A function block instance or an interface value is
 /// accepted where an interface it converts to is (see [`crate::supertypes`]).
-/// An enumeration is only ever its own type. Every composite is accepted for
+/// An enumeration is accepted where an alias of it is, and the reverse: the
+/// two are one enumeration (ADR-0077). Every composite is accepted for
 /// `ANY`, the category of every data type (`SIZEOF(a)`), and none for a
 /// narrower generic category such as `ANY_NUM`.
 fn composite_accepted(types: &TypeEnvironment, expected: &TypeName, id: TypeId) -> bool {
@@ -341,6 +522,9 @@ fn composite_accepted(types: &TypeEnvironment, expected: &TypeName, id: TypeId) 
                     .name_of(id)
                     .is_some_and(|actual| types.supertypes().is_subtype_of(actual, expected))
         }
+        SemanticType::Enumeration { .. } => types
+            .id_of(expected)
+            .is_some_and(|expected| types.alias_root(expected) == types.alias_root(id)),
         _ => false,
     }
 }
@@ -396,6 +580,14 @@ fn describe_representation(types: &TypeEnvironment, representation: &SemanticTyp
                 .collect();
             format!("ARRAY[{}] OF {element}", bounds.join(", "))
         }
+        SemanticType::VariableLengthArray {
+            element_type,
+            dimensions,
+        } => {
+            let element = describe_representation(types, element_type);
+            let stars = vec!["*"; *dimensions].join(", ");
+            format!("ARRAY[{stars}] OF {element}")
+        }
         SemanticType::String {
             max_len,
             char_width,
@@ -410,7 +602,14 @@ fn describe_representation(types: &TypeEnvironment, representation: &SemanticTyp
                 None => keyword.to_string(),
             }
         }
-        SemanticType::Structure { .. } => "a structure".to_string(),
+        SemanticType::Structure {
+            layout: MemberLayout::Sequential,
+            ..
+        } => "a structure".to_string(),
+        SemanticType::Structure {
+            layout: MemberLayout::Overlapping,
+            ..
+        } => "a union".to_string(),
         SemanticType::Enumeration { .. } => "an enumeration".to_string(),
         SemanticType::FunctionBlock { name, .. } | SemanticType::Interface { name } => name.clone(),
         SemanticType::Reference { target_type } => {

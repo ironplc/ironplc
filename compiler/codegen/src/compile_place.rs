@@ -3,7 +3,7 @@
 //! access (`x.3`) or a partial access (`x.%B1`).
 //!
 //! [`Place::resolve`] works out where the value is from the [`Access`] that
-//! names it. [`Place::emit_load`] and [`Place::emit_store`] then emit the
+//! names it. [`Place::emit_load`] and [`Place::emit_store_fitting`] then emit the
 //! load and the store for that shape, so a caller that reads, modifies and
 //! writes the value does not depend on the shape.
 //!
@@ -22,7 +22,9 @@ use super::compile_expr::{emit_load_in_out, emit_load_var, emit_store_var, emit_
 use super::compile_struct::resolve_struct_field_access;
 use super::compile_subscript::Subscript;
 use crate::access::{Access, Field, Named};
+use crate::compile_element_region::IndexedArray;
 use crate::emit::Emitter;
+use crate::held_instances::{reached_access, InstanceAt};
 
 /// A place that holds one value in a single slot, with subscripts of type `S`.
 pub(crate) struct Place<S> {
@@ -52,23 +54,40 @@ enum Address<S> {
         through_ref: bool,
         index: ElementIndex<S>,
     },
-    /// A field of the function block instance whose data region `instance`
-    /// holds: `FB_LOAD_PARAM` and `FB_STORE_PARAM` on the instance
-    /// `FB_LOAD_INSTANCE` pushes.
-    FbField { instance: VarIndex, field: u8 },
+    /// A field of the function block instance at `instance`:
+    /// `FB_LOAD_PARAM` and `FB_STORE_PARAM` on the instance it pushes.
+    FbField { instance: InstanceAt<S>, field: u8 },
+}
+
+/// The name of the instance `record` is, for a diagnostic: the variable,
+/// or for an element of an array of instances (`timers[i]`) the array.
+fn instance_name<S>(record: &Access<S>) -> String {
+    match record {
+        Access::Index(index) => instance_name(&index.array),
+        Access::Named(name) => name.to_string(),
+        Access::Field(field) => field.field.to_string(),
+        Access::Deref(reference) => instance_name(reference),
+    }
 }
 
 /// The index of an [`Address::Element`] within its slot array.
 enum ElementIndex<S> {
     /// A field of a structure, at a fixed slot.
     Slot(SlotIndex),
-    /// An array element, at the flat index of `subscripts`. `offset` is the
-    /// slot the array starts at when it is part of a structure (`s.arr[i]`)
-    /// or is an array of structures (`a[i].field`).
+    /// An element of the array that the slot array is, at the flat index of
+    /// `subscripts`, which the load or store checks.
     Subscripts {
         dimensions: Vec<DimensionInfo>,
         subscripts: Vec<S>,
-        offset: Option<SlotIndex>,
+    },
+    /// An element of arrays that the slot array holds: an array field of a
+    /// structure (`s.arr[i]`), an element of an array of structures
+    /// (`a[i].field`), or an array field of one (`a[i].values[j]`). The slot
+    /// is the sum of the flat index in each array, each checked against the
+    /// array's own descriptor, plus `offset`.
+    Held {
+        arrays: Vec<IndexedArray<S>>,
+        offset: SlotIndex,
     },
 }
 
@@ -108,21 +127,19 @@ impl<S: Clone> Place<S> {
     }
 
     /// The field of a function block instance that `structured` names
-    /// (`timer.Q`), or `None` when its record is not an instance. A field is
-    /// operated at its declared type, and a store narrows to it as a store
-    /// to a variable of that type does.
+    /// (`timer.Q`, `timers[i].Q`), or `None` when its record is not an
+    /// instance. A field is operated at its declared type, and a store
+    /// narrows to it as a store to a variable of that type does.
     pub(crate) fn fb_field(
         ctx: &CompileContext,
         structured: &Field<S>,
     ) -> Result<Option<Self>, Diagnostic> {
-        let Access::Named(name) = structured.record.as_ref() else {
-            return Ok(None);
-        };
         let field = &structured.field;
-        let Some(instance) = ctx.fb_instance(name) else {
+        let Some(instance) = reached_access(ctx, &structured.record) else {
             return Ok(None);
         };
-        let index = instance
+        let block = instance.block;
+        let index = block
             .field_indices
             .get(&structured.idx)
             .copied()
@@ -130,15 +147,16 @@ impl<S: Clone> Place<S> {
                 Diagnostic::not_implemented(Label::span(
                     field.span(),
                     format!(
-                        "Unknown field '{field}' on function block '{name}' \
-                     (a PROPERTY is not supported yet)"
+                        "Unknown field '{field}' on function block '{}' \
+                     (a PROPERTY is not supported yet)",
+                        instance_name(&structured.record)
                     ),
                 ))
             })?;
-        let type_info = instance.field_types.get(&structured.idx).copied();
+        let type_info = block.field_types.get(&structured.idx).copied();
         Ok(Some(Place {
             address: Address::FbField {
-                instance: instance.var_index,
+                instance: instance.at,
                 field: index,
             },
             type_info,
@@ -178,18 +196,16 @@ impl<S: Clone> Place<S> {
                 var_index,
                 desc_index,
                 field_slot_offset,
-                dimensions,
-                subscripts,
+                arrays,
                 type_info,
             } => (
                 Address::Element {
                     var_index,
                     desc_index,
                     through_ref: false,
-                    index: ElementIndex::Subscripts {
-                        dimensions,
-                        subscripts,
-                        offset: Some(field_slot_offset),
+                    index: ElementIndex::Held {
+                        arrays,
+                        offset: field_slot_offset,
                     },
                 },
                 Some(type_info),
@@ -260,7 +276,7 @@ impl<S: Subscript> Place<S> {
             Address::Variable(var_index) => emit_load_var(emitter, *var_index, self.op_type()),
             Address::Indirect(ref_slot) => emit_load_in_out(emitter, *ref_slot),
             Address::FbField { instance, field } => {
-                emitter.emit_fb_load_instance(*instance);
+                instance.emit_load(emitter, ctx)?;
                 emitter.emit_fb_load_param(*field);
                 emitter.emit_swap();
                 emitter.emit_pop();
@@ -271,7 +287,7 @@ impl<S: Subscript> Place<S> {
                 through_ref,
                 index,
             } => {
-                index.emit(emitter, ctx, &self.span)?;
+                index.emit(emitter, ctx, *var_index, &self.span)?;
                 if *through_ref {
                     emitter.emit_load_array_deref(*var_index, *desc_index);
                 } else {
@@ -282,57 +298,75 @@ impl<S: Subscript> Place<S> {
         Ok(())
     }
 
-    /// Compiles the value `push` leaves on the stack and stores it in the
-    /// place, truncated to the place's type.
-    pub(crate) fn emit_assign(
+    /// Whether [`Place::emit_reference`] pushes a reference to the place: an
+    /// element of the slot array a variable holds, an array element or a
+    /// structure field, or what the reference in a slot refers to.
+    pub(crate) fn is_referable(&self) -> bool {
+        matches!(
+            self.address,
+            Address::Element {
+                through_ref: false,
+                ..
+            } | Address::Indirect(_)
+        )
+    }
+
+    /// Pushes a reference to the place, which [`Place::is_referable`]: for
+    /// an element, a data-region reference, its index checked as a load
+    /// checks it, then `REF_ELEM`; for what a slot refers to, the reference
+    /// the slot holds. A `VAR_IN_OUT` parameter bound to it then reads and
+    /// writes the place itself.
+    pub(crate) fn emit_reference(
         &self,
         emitter: &mut Emitter,
         ctx: &mut CompileContext,
-        push: impl FnOnce(&mut Emitter, &mut CompileContext) -> Result<(), Diagnostic>,
     ) -> Result<(), Diagnostic> {
-        self.assign(emitter, ctx, push, true)
+        match &self.address {
+            Address::Element {
+                var_index,
+                desc_index,
+                through_ref: false,
+                index,
+            } => {
+                index.emit(emitter, ctx, *var_index, &self.span)?;
+                emitter.emit_ref_elem(*var_index, *desc_index);
+                Ok(())
+            }
+            Address::Indirect(ref_slot) => {
+                emitter.emit_load_var_i64(*ref_slot);
+                Ok(())
+            }
+            Address::Variable(_) | Address::Element { .. } | Address::FbField { .. } => {
+                Err(Diagnostic::internal_error_at(Label::span(
+                    self.span.clone(),
+                    "A reference to a place this backend has no reference to",
+                )))
+            }
+        }
     }
 
-    /// As [`Place::emit_assign`], for a value that already fits the place's
-    /// type, as every value the lowered program stores does
-    /// (REQ-LOW-lowering-046).
+    /// Compiles the value `push` leaves on the stack and stores it in the
+    /// place, for a value that already fits the place's type, as every value
+    /// the lowered program stores does (REQ-LOW-lowering-046).
+    /// `FB_STORE_PARAM` takes its instance below the value, so a field's
+    /// instance is pushed first.
     pub(crate) fn emit_assign_fitting(
         &self,
         emitter: &mut Emitter,
         ctx: &mut CompileContext,
         push: impl FnOnce(&mut Emitter, &mut CompileContext) -> Result<(), Diagnostic>,
     ) -> Result<(), Diagnostic> {
-        self.assign(emitter, ctx, push, false)
-    }
-
-    /// Stores the value `push` leaves in the place, truncated when
-    /// `truncate`. `FB_STORE_PARAM` takes its instance below the value, so a
-    /// field's instance is pushed first.
-    fn assign(
-        &self,
-        emitter: &mut Emitter,
-        ctx: &mut CompileContext,
-        push: impl FnOnce(&mut Emitter, &mut CompileContext) -> Result<(), Diagnostic>,
-        truncate: bool,
-    ) -> Result<(), Diagnostic> {
         match &self.address {
             Address::FbField { instance, field } => {
-                emitter.emit_fb_load_instance(*instance);
+                instance.emit_load(emitter, ctx)?;
                 push(emitter, ctx)?;
-                if truncate {
-                    self.emit_truncation(emitter);
-                }
                 emitter.emit_fb_store_param(*field);
                 emitter.emit_pop();
                 Ok(())
             }
             Address::Variable(_) | Address::Indirect(_) | Address::Element { .. } => {
                 push(emitter, ctx)?;
-                if truncate {
-                    self.emit_store(emitter, ctx)
-                } else {
-                    self.emit_store_fitting(emitter, ctx)
-                }
+                self.emit_store_fitting(emitter, ctx)
             }
         }
     }
@@ -342,20 +376,6 @@ impl<S: Subscript> Place<S> {
         if let Some(type_info) = self.type_info {
             emit_truncation(emitter, type_info);
         }
-    }
-
-    /// Pops a value, truncates it to the place's type, and stores it in the
-    /// place.
-    ///
-    /// The address is emitted again, not kept from [`Place::emit_load`], so a
-    /// subscript is evaluated for the store as well as for the load.
-    pub(crate) fn emit_store(
-        &self,
-        emitter: &mut Emitter,
-        ctx: &mut CompileContext,
-    ) -> Result<(), Diagnostic> {
-        self.emit_truncation(emitter);
-        self.emit_store_fitting(emitter, ctx)
     }
 
     /// Loads the value the place holds, lets `modify` replace it on the
@@ -389,7 +409,7 @@ impl<S: Subscript> Place<S> {
             // `FB_LOAD_PARAM` leaves the instance below the value, where
             // `FB_STORE_PARAM` takes it.
             Address::FbField { instance, field } => {
-                emitter.emit_fb_load_instance(*instance);
+                instance.emit_load(emitter, ctx)?;
                 emitter.emit_fb_load_param(*field);
                 modify(emitter, ctx)?;
                 truncate(emitter);
@@ -402,7 +422,7 @@ impl<S: Subscript> Place<S> {
                 through_ref,
                 index,
             } => {
-                index.emit(emitter, ctx, &self.span)?;
+                index.emit(emitter, ctx, *var_index, &self.span)?;
                 emitter.emit_dup();
                 if *through_ref {
                     emitter.emit_load_array_deref(*var_index, *desc_index);
@@ -437,7 +457,7 @@ impl<S: Subscript> Place<S> {
                 emitter.emit_store_indirect();
             }
             Address::FbField { instance, field } => {
-                emitter.emit_fb_load_instance(*instance);
+                instance.emit_load(emitter, ctx)?;
                 emitter.emit_swap();
                 emitter.emit_fb_store_param(*field);
                 emitter.emit_pop();
@@ -448,7 +468,7 @@ impl<S: Subscript> Place<S> {
                 through_ref,
                 index,
             } => {
-                index.emit(emitter, ctx, &self.span)?;
+                index.emit(emitter, ctx, *var_index, &self.span)?;
                 if *through_ref {
                     emitter.emit_store_array_deref(*var_index, *desc_index);
                 } else {
@@ -461,11 +481,13 @@ impl<S: Subscript> Place<S> {
 }
 
 impl<S: Subscript> ElementIndex<S> {
-    /// Pushes the index.
+    /// Pushes the index in the slot array that the variable `var_index`
+    /// holds.
     fn emit(
         &self,
         emitter: &mut Emitter,
         ctx: &mut CompileContext,
+        var_index: VarIndex,
         span: &SourceSpan,
     ) -> Result<(), Diagnostic> {
         match self {
@@ -476,14 +498,17 @@ impl<S: Subscript> ElementIndex<S> {
             ElementIndex::Subscripts {
                 dimensions,
                 subscripts,
-                offset,
-            } => {
-                emit_flat_index(emitter, ctx, subscripts, dimensions, span)?;
-                if let Some(offset) = offset {
-                    let offset_const = ctx.add_i64_constant(offset.raw() as i64);
-                    emitter.emit_load_const_i64(offset_const);
-                    emitter.emit_add_i64();
+            } => emit_flat_index(emitter, ctx, subscripts, dimensions, span)?,
+            ElementIndex::Held { arrays, offset } => {
+                for (k, array) in arrays.iter().enumerate() {
+                    array.emit_checked_position(emitter, ctx, var_index)?;
+                    if k > 0 {
+                        emitter.emit_add_i64();
+                    }
                 }
+                let offset_const = ctx.add_i64_constant(offset.raw() as i64);
+                emitter.emit_load_const_i64(offset_const);
+                emitter.emit_add_i64();
             }
         }
         Ok(())
@@ -508,7 +533,6 @@ fn array_element<S>(
         index: ElementIndex::Subscripts {
             dimensions: info.dimensions.clone(),
             subscripts,
-            offset: None,
         },
     };
     Ok((address, Some(info.element_var_type_info)))
@@ -519,9 +543,11 @@ fn variable_type_info(ctx: &CompileContext, name: Option<&Named>) -> Option<VarT
     name.and_then(|name| ctx.var_type_info(name))
 }
 
-/// Returns `true` if `name` is a STRING variable.
+/// Returns `true` if `name` is a STRING variable, or a string field of the
+/// function block whose body is compiled, whose slot holds the offset of
+/// the string.
 fn is_string_variable(ctx: &CompileContext, name: Option<&Named>) -> bool {
-    name.is_some_and(|name| ctx.string_var(name).is_some())
+    name.is_some_and(|name| ctx.string_var(name).is_some() || ctx.string_field(name).is_some())
 }
 
 /// A STRING lives in the data region rather than in one slot, so it is not a

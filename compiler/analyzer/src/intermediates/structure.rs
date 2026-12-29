@@ -36,7 +36,10 @@ pub fn try_from(
         });
     }
 
-    Ok(TypeAttributes::new(SemanticType::Structure { fields }))
+    Ok(TypeAttributes::new(SemanticType::Structure {
+        fields,
+        layout: spec.layout,
+    }))
 }
 
 /// Determines whether a structure field has a default value based on its initializer.
@@ -138,16 +141,21 @@ fn nested_structure_has_all_defaults(
     };
 
     // Check if it's a structure type
-    let fields = match &type_attrs.representation {
-        crate::semantic_type::SemanticType::Structure { fields } => fields,
-        _ => {
-            // Not a structure type - conservatively say no defaults
-            return false;
-        }
-    };
-
-    // All fields must have defaults for the nested structure to have a complete default
-    fields.iter().all(|field| field.has_default)
+    match &type_attrs.representation {
+        // All fields must have defaults for the nested structure to have a
+        // complete default. A union's fields share one storage, so a
+        // default for any of them gives the whole union its value.
+        SemanticType::Structure {
+            fields,
+            layout: MemberLayout::Sequential,
+        } => fields.iter().all(|field| field.has_default),
+        SemanticType::Structure {
+            fields,
+            layout: MemberLayout::Overlapping,
+        } => fields.iter().any(|field| field.has_default),
+        // Not a structure type - conservatively say no defaults
+        _ => false,
+    }
 }
 
 /// Resolves the field type from the field's initial value assignment
@@ -292,7 +300,8 @@ mod tests {
             .build()
             .unwrap();
         let result = apply(input, &mut env);
-        assert!(result.is_ok(), "Expected Ok, got error: {:?}", result.err());
+        let (_, diagnostics) = result.unwrap();
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
         env
     }
 
@@ -307,8 +316,7 @@ mod tests {
             .build()
             .unwrap();
         let result = apply(input, &mut env);
-        assert!(result.is_err());
-        result.unwrap_err()
+        result.unwrap().1
     }
 
     // Parser-based tests (more readable and maintainable)

@@ -1,16 +1,17 @@
 (* Tc2_Math compatibility library -- LREAL math functions.
 
    This file reproduces the *interface* (names and LREAL-only signatures) of
-   four functions from Beckhoff's TwinCAT 3 Tc2_Math PLC library for
+   five functions from Beckhoff's TwinCAT 3 Tc2_Math PLC library for
    interoperability. Bodies are IronPLC-authored ST implementing the normative
    definitions in the clean-room spec at
    specs/design/library-interfaces/tc2-math.md (the sole input to this
    implementation): LTRUNC and LMOD delegate to the __TRUNC/__MOD compiler
    intrinsics, whose IEEE-754 binary64 semantics (NaN/infinity propagation,
    x mod 0.0 = NaN and never a trap, sign of the dividend, sign-of-zero
-   preservation) are the spec's pinned edge-case behavior; MODABS and FRAC are
-   the spec's math-dictated compositions, calling the intrinsics directly so a
-   user declaration shadowing LMOD or LTRUNC cannot change their behavior.
+   preservation) are the spec's pinned edge-case behavior; MODABS, FRAC and
+   FLOOR are the spec's math-dictated compositions, calling the intrinsics
+   directly so a user declaration shadowing LMOD or LTRUNC cannot change their
+   behavior.
    IronPLC is an independent open-source project and is not affiliated with,
    endorsed by, or sponsored by Beckhoff Automation GmbH. See
    specs/steering/compatibility-library-authoring.md. *)
@@ -61,4 +62,25 @@ VAR_INPUT
     IN : LREAL;
 END_VAR
 FRAC := IN - __TRUNC(IN);
+END_FUNCTION
+
+(* Greatest integral value not greater than lr_in -- always rounds down,
+   staying LREAL, so inputs beyond any integer type's range are exact. The
+   parameter keeps the vendor's documented name, lr_in, so a call passing it
+   by name resolves. The truncation is above lr_in exactly when lr_in is
+   negative and not integral; stepping down by 1.0 is then exact. NaN fails
+   the comparison and is returned as truncated, still NaN. *)
+FUNCTION FLOOR : LREAL
+VAR_INPUT
+    lr_in : LREAL;
+END_VAR
+VAR
+    truncated : LREAL;
+END_VAR
+truncated := __TRUNC(lr_in);
+IF truncated > lr_in THEN
+    FLOOR := truncated - 1.0;
+ELSE
+    FLOOR := truncated;
+END_IF;
 END_FUNCTION

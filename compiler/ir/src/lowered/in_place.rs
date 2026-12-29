@@ -109,6 +109,7 @@ fn moves_output(store: &Stmt, passed: &[VarId]) -> bool {
                 | ExprKind::ShortCircuit { .. }
                 | ExprKind::Call { .. }
                 | ExprKind::InPlaceCall(_)
+                | ExprKind::Store { .. }
                 | ExprKind::RefTo(_)
                 | ExprKind::Null => false,
             }
@@ -147,6 +148,7 @@ fn innermost(expr: &Expr) -> &Expr {
         | ExprKind::ShortCircuit { .. }
         | ExprKind::Call { .. }
         | ExprKind::InPlaceCall(_)
+        | ExprKind::Store { .. }
         | ExprKind::RefTo(_)
         | ExprKind::Null => expr,
     }

@@ -16,6 +16,7 @@ Before making changes, read the relevant steering files in `specs/steering/`:
 - **[Problem Code Management](specs/steering/problem-code-management.md)** - Problem codes, diagnostics, and `compiler/problems/` workflows
 - **[Extension Testing Requirements](specs/steering/extension-testing-requirements.md)** - VS Code extension CI gates and invariants (especially relevant for `integrations/vscode/**`)
 - **[Steering File Guidelines](specs/steering/steering-file-guidelines.md)** - How IronPLC maintains steering docs and the pointer pattern
+- **[Base Set Authoring](specs/steering/base-set-authoring.md)** - Deciding what goes in a base set, the clean-room spec it starts from, and the steps to write, register, test and document a base set for another product (especially relevant for `compiler/base-sets/**` files)
 - **[Coming-from Guide Authoring](specs/steering/coming-from-guide-authoring.md)** - Standard page set, slugs, URL-stability policy, and content rules for the "Coming from X" how-to sections of the docs website (especially relevant for `docs/how-to-guides/**` files)
 
 ## Skills (Slash Commands) — Claude Code

@@ -6,8 +6,9 @@ use ironplc_cli::cli;
 use ironplc_cli::logger;
 use ironplc_cli::lsp;
 use ironplc_parser::options::{
-    describe_dialects, BehaviorPolicy, CompilerOptions, Dialect, StringToNumFailure,
-    StringToNumNonNumeric,
+    describe_dialects, describe_profiles, BaseSetName, BcdInvalidDigit, BcdOverflow,
+    BehaviorPolicy, CompilerOptions, Dialect, EnEno, FTrigFirstCall, LibraryGlobalConflict,
+    LtimeStorage, Profile, ShrNegative, StringToNumFailure, StringToNumNonNumeric, TimeStorage,
 };
 use ironplc_sources::LibraryName;
 
@@ -52,7 +53,24 @@ impl clap::ValueEnum for ClapDialect {
             ClapDialect(Dialect::Rusty),
             ClapDialect(Dialect::Codesys),
             ClapDialect(Dialect::TwinCat),
+            ClapDialect(Dialect::Oip),
         ]
+    }
+
+    fn to_possible_value(&self) -> Option<clap::builder::PossibleValue> {
+        Some(clap::builder::PossibleValue::new(self.0.cli_name()).help(self.0.description()))
+    }
+}
+
+/// Newtype around [`Profile`] used only as a `clap::ValueEnum` adapter, for
+/// the same orphan-rule reason as [`ClapDialect`].
+#[derive(Clone, Copy, Debug, Default)]
+struct ClapProfile(Profile);
+
+impl clap::ValueEnum for ClapProfile {
+    fn value_variants<'a>() -> &'a [Self] {
+        static VARIANTS: std::sync::OnceLock<Vec<ClapProfile>> = std::sync::OnceLock::new();
+        VARIANTS.get_or_init(|| Profile::ALL.iter().map(|p| ClapProfile(*p)).collect())
     }
 
     fn to_possible_value(&self) -> Option<clap::builder::PossibleValue> {
@@ -88,6 +106,14 @@ macro_rules! clap_policy {
 
 clap_policy!(ClapStringToNumNonNumeric, StringToNumNonNumeric);
 clap_policy!(ClapStringToNumFailure, StringToNumFailure);
+clap_policy!(ClapFTrigFirstCall, FTrigFirstCall);
+clap_policy!(ClapBcdInvalidDigit, BcdInvalidDigit);
+clap_policy!(ClapBcdOverflow, BcdOverflow);
+clap_policy!(ClapEnEno, EnEno);
+clap_policy!(ClapShrNegative, ShrNegative);
+clap_policy!(ClapLibraryGlobalConflict, LibraryGlobalConflict);
+clap_policy!(ClapLtimeStorage, LtimeStorage);
+clap_policy!(ClapTimeStorage, TimeStorage);
 
 /// Shared arguments for commands that operate on source files.
 #[derive(clap::Args, Debug)]
@@ -96,11 +122,23 @@ struct FileArgs {
     /// add all files in the given directory.
     files: Vec<PathBuf>,
 
-    /// Select the language dialect.
-    /// Defaults to strict IEC 61131-3:2003 (Edition 2).
-    /// Individual --allow-* flags can override the dialect's defaults.
+    /// Select the target: its language dialect, behavior policies and base
+    /// set. Defaults to strict IEC 61131-3:2003 (Edition 2). --dialect,
+    /// --allow-*, --policy-* and --base-set then change what it selected.
     #[arg(long, default_value = "iec61131-3-ed2")]
-    dialect: ClapDialect,
+    profile: ClapProfile,
+
+    /// Replace the profile's language dialect: its edition and extensions.
+    /// The profile's behavior policies and base set stay. Individual
+    /// --allow-* flags can override the dialect's defaults.
+    #[arg(long)]
+    dialect: Option<ClapDialect>,
+
+    /// Select the base set: the standard functions and function blocks the
+    /// compilation has with no library reference. Replaces the base set
+    /// --profile selected.
+    #[arg(long, value_parser = |s: &str| s.parse::<BaseSetName>())]
+    base_set: Option<BaseSetName>,
 
     /// Allow missing semicolons after keyword statements like END_IF and END_STRUCT.
     #[arg(long)]
@@ -111,7 +149,8 @@ struct FileArgs {
     #[arg(long)]
     allow_top_level_var_global: bool,
 
-    /// Allow constant references in type parameters (e.g., STRING[MY_CONST]).
+    /// Allow constant references in type parameters (e.g., STRING[MY_CONST])
+    /// and constant expressions as array bounds (e.g., ARRAY[0..N - 1]).
     /// This is an extension not part of the IEC 61131-3 standard.
     #[arg(long)]
     allow_constant_type_params: bool,
@@ -161,11 +200,26 @@ struct FileArgs {
     #[arg(long)]
     allow_adr: bool,
 
-    /// Allow the Beckhoff TwinCAT/CODESYS `PERSISTENT` variable qualifier.
+    /// Allow the `PERSISTENT` variable qualifier, alone or combined with
+    /// `RETAIN` in either order, on `VAR`, `VAR_GLOBAL`, `VAR_INPUT` and
+    /// `VAR_OUTPUT` blocks.
     /// This is an extension, not part of the IEC 61131-3 standard; the
     /// `twincat` and `codesys` dialects enable it.
     #[arg(long)]
     allow_persistent_var: bool,
+
+    /// Allow a `VAR_INST` section in a method, whose variables keep their
+    /// values between calls. This is an extension, not part of the
+    /// IEC 61131-3 standard; the `twincat` and `codesys` dialects enable it.
+    #[arg(long)]
+    allow_var_inst: bool,
+
+    /// Allow a `VAR_STAT` section in a function, function block or method,
+    /// whose variables exist once and keep their values between calls. This
+    /// is an extension, not part of the IEC 61131-3 standard; the `twincat`
+    /// and `codesys` dialects enable it.
+    #[arg(long)]
+    allow_var_stat: bool,
 
     /// Allow arithmetic (+, -) and ordering comparisons (<, >, <=, >=) on REF_TO types.
     /// This is an extension not part of the IEC 61131-3 standard.
@@ -177,16 +231,11 @@ struct FileArgs {
     #[arg(long)]
     allow_ref_stack_variables: bool,
 
-    /// Allow assigning between REF_TO types of different base types (type punning).
-    /// Required for OSCAT patterns like interpreting REAL bits as DWORD via
-    /// REF(real_var) into a REF_TO DWORD.
+    /// Allow a reference to a variable of another type that is stored the same way
+    /// (type punning). Required for OSCAT patterns like interpreting REAL bits as
+    /// DWORD via REF(real_var) into a REF_TO DWORD.
     #[arg(long)]
     allow_ref_type_punning: bool,
-
-    /// Allow integer literals (0 or 1) as BOOL variable initializers.
-    /// This is an extension supported by CoDeSys, TwinCAT, and RuSTy.
-    #[arg(long)]
-    allow_int_to_bool_initializer: bool,
 
     /// Allow SIZEOF() operator that returns the size in bytes of a variable or type.
     /// This is an extension supported by CODESYS, TwinCAT, and RuSTy.
@@ -198,27 +247,55 @@ struct FileArgs {
     #[arg(long)]
     allow_system_uptime_global: bool,
 
+    /// Expose __SYSTEM_TIME_OF_DAY (TIME_OF_DAY) as an implicit VAR_GLOBAL
+    /// containing the time since midnight, UTC.
+    #[arg(long)]
+    allow_system_time_of_day_global: bool,
+
     /// Allow implicit widening from a bit-string type to a strictly wider
     /// integer type (e.g. BYTE→INT). This is an extension.
     #[arg(long)]
     allow_cross_family_widening: bool,
 
-    /// Allow implicit conversion between UDINT and DWORD, in both directions,
-    /// at equal width. The two share a 32-bit slot, so this converts rather
-    /// than widens. This is an extension.
+    /// Allow implicit conversion between a bit string and the unsigned
+    /// integer of its width (WORD and UINT, DWORD and UDINT, ...), in both
+    /// directions. The two share a slot, so this converts rather than widens.
+    /// This is an extension.
     #[arg(long)]
     allow_cross_family_conversion: bool,
 
-    /// Allow a bare integer literal where a bit-string type is expected
-    /// (e.g. 0 where BYTE is expected). This is an extension.
+    /// Allow a value of any integer or bit-string type to be assigned or
+    /// passed where another one is expected (e.g. DINT to INT, or DINT to
+    /// UDINT). A value the target cannot hold keeps its low bits and is not
+    /// reported. No profile enables this. This is an extension.
     #[arg(long)]
-    allow_int_literal_to_bit_string: bool,
+    allow_implicit_integer_conversion: bool,
+
+    /// Allow an LREAL value to be assigned or passed where a REAL is
+    /// expected. The value is rounded to the nearest REAL, and one beyond the
+    /// range of REAL becomes infinity. Neither is reported. No profile enables
+    /// this. This is an extension.
+    #[arg(long)]
+    allow_implicit_real_narrowing: bool,
+
+    /// Allow an integer whose width its context decides, such as `TRUNC(r)`,
+    /// `ABS(5)` or `16#0F + 1`, where a bit-string type is expected (e.g.
+    /// `w := TRUNC(r)` on a WORD). An untyped integer literal is accepted as
+    /// a bit string without this flag. This is an extension.
+    #[arg(long)]
+    allow_untyped_int_to_bit_string: bool,
 
     /// Allow arithmetic on bit-string operands (e.g. BYTE + 1), treating a
     /// bit string as the unsigned integer of its width. This is an
     /// extension.
     #[arg(long)]
     allow_bit_string_arithmetic: bool,
+
+    /// Allow an integer as the value `SHL`, `SHR`, `ROL` and `ROR` shift
+    /// (e.g. `SHR(i, 1)` on an INT). `--policy-shr-negative` says what `SHR`
+    /// of a negative integer does. This is an extension.
+    #[arg(long)]
+    allow_integer_bit_shift: bool,
 
     /// Allow IEC 61131-3:2013 partial-access syntax: the bit form `.%Xn` (an
     /// alias for the short form `.n`) and the byte/word/dword/lword forms
@@ -243,23 +320,211 @@ struct FileArgs {
     #[arg(long)]
     allow_mixed_located_var_declarations: bool,
 
+    /// Allow an incomplete address on an element of a structure, such as
+    /// `STRUCT start AT %I* : BOOL; END_STRUCT`.
+    /// This is an extension not part of the IEC 61131-3 standard.
+    #[arg(long)]
+    allow_structure_member_address: bool,
+
     /// Allow a VAR initializer to be a constant expression (e.g. SCALE*4.0)
     /// rather than only a bare literal. This is an extension not part
     /// of the IEC 61131-3 standard.
     #[arg(long)]
     allow_constant_initializer_expressions: bool,
 
-    /// Allow hex/binary/octal bit-string literals (e.g. 16#D012, 2#1010) as
-    /// CASE labels. This is an extension not part of the IEC 61131-3
-    /// standard.
+    /// Allow hex/binary/octal literals (e.g. 16#D012, 2#1010) as CASE labels
+    /// and as the bounds of a CASE subrange label. This is an extension not
+    /// part of the IEC 61131-3 standard.
     #[arg(long)]
-    allow_bit_string_case_labels: bool,
+    allow_radix_case_labels: bool,
+
+    /// Allow an integer written with its type as a `CASE` label or a bound of
+    /// one, such as `INT#5:` or `INT#5..INT#7:`.
+    /// This is an extension not part of IEC 61131-3:2003, which takes a plain
+    /// integer.
+    #[arg(long)]
+    allow_typed_case_labels: bool,
+
+    /// Allow a BYTE, WORD, DWORD or LWORD as the selector of a CASE
+    /// statement. This is an extension not part of the IEC 61131-3 standard.
+    #[arg(long)]
+    allow_bit_string_case_selector: bool,
 
     /// Allow the STRING(n)/WSTRING(n) parenthesis length delimiter in addition
     /// to the standard STRING[n]/WSTRING[n] brackets. This is a dialect
     /// extension not part of the IEC 61131-3 standard.
     #[arg(long)]
     allow_paren_string_length: bool,
+
+    /// Allow a constant expression as the length of a string, such as
+    /// `STRING[MAX_LEN * 2]`.
+    /// This is an extension not part of the IEC 61131-3 standard, which takes
+    /// an integer literal.
+    #[arg(long)]
+    allow_string_length_expression: bool,
+
+    /// Allow hex/binary/octal literals (e.g. 16#FF, 2#1010) as the bounds
+    /// of a subrange type or an array dimension. This is an extension not
+    /// part of the IEC 61131-3 standard.
+    #[arg(long)]
+    allow_radix_subrange_bounds: bool,
+
+    /// Allow an integer written with its type as the default of a subrange,
+    /// such as `INT(1..5) := INT#3`.
+    /// This is an extension not part of the IEC 61131-3 standard, which takes
+    /// a plain integer.
+    #[arg(long)]
+    allow_typed_subrange_default: bool,
+
+    /// Allow RETURN(condition), a RETURN that happens only when the BOOL
+    /// condition is TRUE. This is an extension not part of the IEC 61131-3
+    /// standard.
+    #[arg(long)]
+    allow_conditional_return: bool,
+    /// Allow a semicolon after a PROGRAM, FUNCTION, FUNCTION_BLOCK or
+    /// METHOD header (e.g. `FUNCTION_BLOCK FB EXTENDS FB_Base;`). This is a
+    /// dialect extension not part of the IEC 61131-3 standard.
+    #[arg(long)]
+    allow_pou_header_semicolon: bool,
+
+    /// Allow a call argument with no value (`b :=,` or `Error=> ,`), which is
+    /// the same as leaving the argument out. This is an extension not part of
+    /// the IEC 61131-3 standard.
+    #[arg(long)]
+    allow_omitted_call_argument: bool,
+
+    /// Allow a trailing comma before the closing parenthesis of a call's
+    /// argument list. This is an extension not part of the IEC 61131-3
+    /// standard.
+    #[arg(long)]
+    allow_trailing_call_comma: bool,
+
+    /// Allow a call that passes its first inputs by position and the rest by
+    /// name, as in `F(x, P := 2.0)`. This is an extension not part of the IEC
+    /// 61131-3 standard.
+    #[arg(long)]
+    allow_positional_prefix_call: bool,
+
+    /// Allow a call that passes its first inputs by name, in declaration
+    /// order, and the rest by position, as in `FIND(STR1 := s, '.')`. This is
+    /// an extension not part of the IEC 61131-3 standard.
+    #[arg(long)]
+    allow_positional_after_named_call: bool,
+
+    /// Allow `Type.value` as the spelling of a qualified enumerated value,
+    /// besides the standard `Type#value`. This is an extension not part of the
+    /// IEC 61131-3 standard.
+    #[arg(long)]
+    allow_dotted_enum_value: bool,
+
+    /// Allow a library prefix on a type name (`TcUnit.FB_TestSuite`) or a
+    /// function call (`Tc2_Math.LTRUNC(x)`). The prefix must name the library
+    /// or project that declares the type or function. This is an extension
+    /// not part of the IEC 61131-3 standard.
+    #[arg(long)]
+    allow_qualified_names: bool,
+
+    /// Allow a function block instance declared in VAR_TEMP, which starts
+    /// again on every execution of the POU that declares it. This is an
+    /// extension not part of the IEC 61131-3 standard.
+    #[arg(long)]
+    allow_var_temp_fb_instances: bool,
+
+    /// Allow METHOD and PROPERTY declarations in a PROGRAM, between its
+    /// variable blocks and its body. Not part of IEC 61131-3. Needs
+    /// `--allow-fb-inheritance` as well, which recognizes METHOD and
+    /// PROPERTY at all.
+    #[arg(long)]
+    allow_program_methods: bool,
+
+    /// Allow the unary plus operator (`+x`), which yields its numeric
+    /// operand unchanged. This is a dialect extension not part of the IEC
+    /// 61131-3 standard.
+    #[arg(long)]
+    allow_unary_plus: bool,
+
+    /// Allow calling a function as a statement, which discards its result
+    /// (`F(x);`). This is a dialect extension not part of IEC 61131-3
+    /// Edition 2.
+    #[arg(long)]
+    allow_function_call_statement: bool,
+
+    /// Allow `UNION ... END_UNION` type declarations, whose members share
+    /// storage. This is a dialect extension not part of the IEC 61131-3
+    /// standard.
+    #[arg(long)]
+    allow_union: bool,
+
+    /// Allow a function declared without a return type, which returns no
+    /// value and is called only as a statement (`FUNCTION F` followed
+    /// directly by its variables). This is a dialect extension not part of
+    /// IEC 61131-3 Edition 2.
+    #[arg(long)]
+    allow_function_without_return_type: bool,
+
+    /// Allow a subrange spelled in place as the element type of an array
+    /// (e.g. `ARRAY[1..3] OF UINT(1..10)`). This is a dialect extension not
+    /// part of IEC 61131-3, which names the element type.
+    #[arg(long)]
+    allow_array_subrange_element: bool,
+    /// Allow the BIT data type, a one-bit Boolean for structure and function
+    /// block members. This is a dialect extension not part of IEC 61131-3.
+    #[arg(long)]
+    allow_bit_type: bool,
+    /// Allow calling an element of an array of function block instances
+    /// (e.g. `timers[i](IN := TRUE)`). This is a dialect extension not part
+    /// of IEC 61131-3, which calls an instance by its name alone.
+    #[arg(long)]
+    allow_array_element_fb_call: bool,
+    /// Allow an element of an array, with integer literal subscripts, as the
+    /// control variable of a `FOR` loop (e.g. `FOR offset[1] := 0 TO 9 DO`).
+    /// This is a dialect extension not part of IEC 61131-3, which counts
+    /// with a plain identifier.
+    #[arg(long)]
+    allow_array_element_for_control: bool,
+    /// Allow a function block instance declared in a function's `VAR` or
+    /// `VAR_TEMP`, which starts again on every call of the function, and
+    /// calls of it. A `VAR_TEMP` instance also needs
+    /// `--allow-var-temp-fb-instances`. This is a dialect extension not part
+    /// of IEC 61131-3, where a function declares no instance.
+    #[arg(long)]
+    allow_function_fb_instances: bool,
+
+    /// Allow a subrange spelled in place as the return type of a function,
+    /// method or property (`METHOD M : UINT(0..100)`). This is a dialect
+    /// extension not part of the IEC 61131-3 standard.
+    #[arg(long)]
+    allow_subrange_return_type: bool,
+
+    /// Allow a `VAR_IN_OUT CONSTANT` block, whose parameters are passed like
+    /// `VAR_IN_OUT` parameters but may only be read. This is a dialect
+    /// extension not part of the IEC 61131-3 standard.
+    #[arg(long)]
+    allow_in_out_constant: bool,
+
+    /// Allow a `VAR_INPUT CONSTANT` block, whose inputs take a value from the
+    /// caller like other inputs but may only be read in the POU. This is a
+    /// dialect extension not part of the IEC 61131-3 standard.
+    #[arg(long)]
+    allow_input_constant: bool,
+    /// Allow a `VAR_IN_OUT` parameter to be a variable-length array
+    /// (`ARRAY[*] OF INT`), which takes an array of any bounds, and declare
+    /// `LOWER_BOUND` and `UPPER_BOUND`, which give those bounds. Standardized
+    /// in IEC 61131-3:2013, so enabled by `--dialect=iec61131-3-ed3` as well
+    /// as by the vendor dialects.
+    #[arg(long)]
+    allow_variable_length_arrays: bool,
+    /// Allow a time-of-day or date-and-time literal that leaves out the
+    /// seconds, such as `TOD#12:30` or `DT#2000-01-01-00:00`.
+    /// This is an extension not part of the IEC 61131-3 standard.
+    #[arg(long)]
+    allow_time_of_day_without_seconds: bool,
+    /// Allow the microsecond (`us`) and nanosecond (`ns`) units in a duration
+    /// literal, such as `LTIME#1s5ms6us7ns`. Standardized in IEC 61131-3:2013,
+    /// so enabled by `--dialect=iec61131-3-ed3` as well as by the vendor
+    /// dialects.
+    #[arg(long)]
+    allow_sub_millisecond_units: bool,
 
     /// Allow a general (non-constant) expression as the value in a
     /// structured/call-style initializer's `name := value` pairs (e.g.
@@ -270,10 +535,24 @@ struct FileArgs {
 
     /// Allow IEC 61131-3:2013 object-oriented syntax: EXTENDS/IMPLEMENTS/
     /// ABSTRACT on FUNCTION_BLOCK declarations, INTERFACE declarations,
-    /// METHOD and PROPERTY declarations, and THIS/SUPER. Enabled by
+    /// METHOD declarations, and SUPER. Enabled by
     /// `--dialect=iec61131-3-ed3` and by the vendor dialects.
     #[arg(long)]
     allow_fb_inheritance: bool,
+
+    /// Allow PROPERTY declarations, a value on a function block that runs a
+    /// GET or SET accessor when it is read or written. Also needs
+    /// `--allow-fb-inheritance`. Enabled by `--dialect=iec61131-3-ed3` and
+    /// by the vendor dialects.
+    #[arg(long)]
+    allow_property: bool,
+
+    /// Allow THIS as a pointer to the function block instance: `THIS^` to
+    /// reach the instance, and `THIS` as a value. Also needs
+    /// `--allow-fb-inheritance`. Enabled by `--dialect=iec61131-3-ed3` and
+    /// by the vendor dialects.
+    #[arg(long)]
+    allow_this_pointer: bool,
 
     /// Allow explicit per-member values in an enumeration declaration (e.g.
     /// `(Deutsch := 1, English := 2)`). Standardized in IEC 61131-3:2013, so
@@ -293,35 +572,128 @@ struct FileArgs {
     #[arg(long)]
     allow_continue: bool,
 
-    /// Allow the keywords ON, STEP, R_EDGE and F_EDGE as names of variables
-    /// and enumeration members (e.g. `(Off, On)`). IEC 61131-3 reserves its
-    /// keywords, so this is a dialect extension.
+    /// Allow the keywords ON, STEP, R_EDGE, F_EDGE, EN and ENO as names of
+    /// variables and enumeration members (e.g. `(Off, On)`). IEC 61131-3
+    /// reserves its keywords, so this is a dialect extension. Without it, EN
+    /// and ENO are names only as the enable input and output of a function
+    /// or function block.
     #[arg(long)]
     allow_keywords_as_names: bool,
 
+    /// Allow the keyword AT as the name of a variable or enumeration member.
+    /// No dialect enables this. IEC 61131-3 reserves its keywords, so this is
+    /// an extension.
+    #[arg(long)]
+    allow_at_as_name: bool,
+
     /// What STRING_TO_<numeric> treats as convertible when the string has
-    /// non-numeric characters. A behavior policy: the dialect selects an
+    /// non-numeric characters. A behavior policy: the profile selects an
     /// alternative and this flag replaces it.
     #[arg(long, value_name = "ALTERNATIVE")]
     policy_string_to_num_non_numeric: Option<ClapStringToNumNonNumeric>,
 
     /// What STRING_TO_<numeric> does when the string is not convertible. A
-    /// behavior policy: the dialect selects an alternative and this flag
+    /// behavior policy: the profile selects an alternative and this flag
     /// replaces it.
     #[arg(long, value_name = "ALTERNATIVE")]
     policy_string_to_num_failure: Option<ClapStringToNumFailure>,
+
+    /// Whether F_TRIG reports a falling edge on its first call when CLK is
+    /// FALSE. A behavior policy: the profile selects an alternative and this
+    /// flag replaces it.
+    #[arg(long, value_name = "ALTERNATIVE")]
+    policy_f_trig_first_call: Option<ClapFTrigFirstCall>,
+
+    /// What BCD_TO_INT does when a nibble of the bit string is above 9. A
+    /// behavior policy: the profile selects an alternative and this flag
+    /// replaces it.
+    #[arg(long, value_name = "ALTERNATIVE")]
+    policy_bcd_invalid_digit: Option<ClapBcdInvalidDigit>,
+
+    /// What INT_TO_BCD does when the value has more digits than the bit
+    /// string holds. A behavior policy: the profile selects an alternative
+    /// and this flag replaces it.
+    #[arg(long, value_name = "ALTERNATIVE")]
+    policy_bcd_overflow: Option<ClapBcdOverflow>,
+
+    /// What SHR of a negative integer does. A behavior policy: the profile
+    /// selects an alternative and this flag replaces it.
+    #[arg(long, value_name = "ALTERNATIVE")]
+    policy_shr_negative: Option<ClapShrNegative>,
+
+    /// What a bare name means when the project and a library it references
+    /// both declare a global variable of that name, one of them in a global
+    /// variable list. A behavior policy: the profile selects an alternative
+    /// and this flag replaces it.
+    #[arg(long, value_name = "ALTERNATIVE")]
+    policy_library_global_conflict: Option<ClapLibraryGlobalConflict>,
+
+    /// Whether an LTIME, a 64-bit count of nanoseconds, is signed. A
+    /// behavior policy: the profile selects an alternative and this flag
+    /// replaces it.
+    #[arg(long, value_name = "ALTERNATIVE")]
+    policy_ltime_storage: Option<ClapLtimeStorage>,
+
+    /// Whether a TIME, a 32-bit count of milliseconds, is signed. A behavior
+    /// policy: the profile selects an alternative and this flag replaces it.
+    #[arg(long, value_name = "ALTERNATIVE")]
+    policy_time_storage: Option<ClapTimeStorage>,
+
+    /// The most characters a STRING or WSTRING declared without a length
+    /// holds, from 0 to 65535. A behavior policy: the profile selects a
+    /// length (80 for rusty, codesys, twincat and oip, 254 for the IEC profiles)
+    /// and this flag replaces it.
+    #[arg(long, value_name = "LENGTH")]
+    policy_default_string_length: Option<u16>,
+
+    /// What an EN input and an ENO output that a function block declares
+    /// do. A behavior policy: the profile selects an alternative and this
+    /// flag replaces it.
+    #[arg(long, value_name = "ALTERNATIVE")]
+    policy_en_eno: Option<ClapEnEno>,
 }
 
 impl FileArgs {
     fn compiler_options(&self) -> CompilerOptions {
-        let mut options = CompilerOptions::from_dialect(self.dialect.into());
-        // A policy flag replaces the dialect's selection (unlike an
+        let mut options =
+            CompilerOptions::from_selection(self.profile.0, self.dialect.map(Dialect::from));
+        if let Some(base_set) = self.base_set {
+            options.base_set = base_set;
+        }
+        // A policy flag replaces the profile's selection (unlike an
         // `--allow-*` flag, which can only enable).
         if let Some(policy) = self.policy_string_to_num_non_numeric {
             options.policy_string_to_num_non_numeric = policy.0;
         }
         if let Some(policy) = self.policy_string_to_num_failure {
             options.policy_string_to_num_failure = policy.0;
+        }
+        if let Some(policy) = self.policy_f_trig_first_call {
+            options.policy_f_trig_first_call = policy.0;
+        }
+        if let Some(policy) = self.policy_bcd_invalid_digit {
+            options.policy_bcd_invalid_digit = policy.0;
+        }
+        if let Some(policy) = self.policy_bcd_overflow {
+            options.policy_bcd_overflow = policy.0;
+        }
+        if let Some(policy) = self.policy_shr_negative {
+            options.policy_shr_negative = policy.0;
+        }
+        if let Some(policy) = self.policy_library_global_conflict {
+            options.policy_library_global_conflict = policy.0;
+        }
+        if let Some(policy) = self.policy_ltime_storage {
+            options.policy_ltime_storage = policy.0;
+        }
+        if let Some(policy) = self.policy_time_storage {
+            options.policy_time_storage = policy.0;
+        }
+        if let Some(length) = self.policy_default_string_length {
+            options.policy_default_string_length = length;
+        }
+        if let Some(policy) = self.policy_en_eno {
+            options.policy_en_eno = policy.0;
         }
         // Individual flags override (can only enable, never disable).
         options.allow_missing_semicolon |= self.allow_missing_semicolon;
@@ -339,27 +711,66 @@ impl FileArgs {
         options.allow_ref_arithmetic |= self.allow_ref_arithmetic;
         options.allow_ref_stack_variables |= self.allow_ref_stack_variables;
         options.allow_ref_type_punning |= self.allow_ref_type_punning;
-        options.allow_int_to_bool_initializer |= self.allow_int_to_bool_initializer;
         options.allow_sizeof |= self.allow_sizeof;
         options.allow_system_uptime_global |= self.allow_system_uptime_global;
+        options.allow_system_time_of_day_global |= self.allow_system_time_of_day_global;
         options.allow_cross_family_widening |= self.allow_cross_family_widening;
         options.allow_cross_family_conversion |= self.allow_cross_family_conversion;
-        options.allow_int_literal_to_bit_string |= self.allow_int_literal_to_bit_string;
+        options.allow_implicit_integer_conversion |= self.allow_implicit_integer_conversion;
+        options.allow_implicit_real_narrowing |= self.allow_implicit_real_narrowing;
+        options.allow_untyped_int_to_bit_string |= self.allow_untyped_int_to_bit_string;
         options.allow_bit_string_arithmetic |= self.allow_bit_string_arithmetic;
+        options.allow_integer_bit_shift |= self.allow_integer_bit_shift;
         options.allow_partial_access_syntax |= self.allow_partial_access_syntax;
         options.allow_pragmas |= self.allow_pragmas;
         options.allow_short_circuit_operators |= self.allow_short_circuit_operators;
         options.allow_mixed_located_var_declarations |= self.allow_mixed_located_var_declarations;
+        options.allow_structure_member_address |= self.allow_structure_member_address;
         options.allow_constant_initializer_expressions |=
             self.allow_constant_initializer_expressions;
-        options.allow_bit_string_case_labels |= self.allow_bit_string_case_labels;
+        options.allow_radix_case_labels |= self.allow_radix_case_labels;
+        options.allow_typed_case_labels |= self.allow_typed_case_labels;
+        options.allow_bit_string_case_selector |= self.allow_bit_string_case_selector;
         options.allow_paren_string_length |= self.allow_paren_string_length;
+        options.allow_string_length_expression |= self.allow_string_length_expression;
+        options.allow_radix_subrange_bounds |= self.allow_radix_subrange_bounds;
+        options.allow_typed_subrange_default |= self.allow_typed_subrange_default;
+        options.allow_conditional_return |= self.allow_conditional_return;
+        options.allow_pou_header_semicolon |= self.allow_pou_header_semicolon;
+        options.allow_omitted_call_argument |= self.allow_omitted_call_argument;
+        options.allow_trailing_call_comma |= self.allow_trailing_call_comma;
+        options.allow_positional_prefix_call |= self.allow_positional_prefix_call;
+        options.allow_positional_after_named_call |= self.allow_positional_after_named_call;
+        options.allow_dotted_enum_value |= self.allow_dotted_enum_value;
+        options.allow_qualified_names |= self.allow_qualified_names;
+        options.allow_var_temp_fb_instances |= self.allow_var_temp_fb_instances;
+        options.allow_program_methods |= self.allow_program_methods;
+        options.allow_unary_plus |= self.allow_unary_plus;
+        options.allow_function_call_statement |= self.allow_function_call_statement;
+        options.allow_union |= self.allow_union;
+        options.allow_function_without_return_type |= self.allow_function_without_return_type;
+        options.allow_array_subrange_element |= self.allow_array_subrange_element;
+        options.allow_subrange_return_type |= self.allow_subrange_return_type;
+        options.allow_in_out_constant |= self.allow_in_out_constant;
+        options.allow_input_constant |= self.allow_input_constant;
+        options.allow_variable_length_arrays |= self.allow_variable_length_arrays;
+        options.allow_time_of_day_without_seconds |= self.allow_time_of_day_without_seconds;
+        options.allow_sub_millisecond_units |= self.allow_sub_millisecond_units;
+        options.allow_bit_type |= self.allow_bit_type;
+        options.allow_array_element_fb_call |= self.allow_array_element_fb_call;
+        options.allow_array_element_for_control |= self.allow_array_element_for_control;
+        options.allow_function_fb_instances |= self.allow_function_fb_instances;
         options.allow_struct_initializer_expressions |= self.allow_struct_initializer_expressions;
         options.allow_fb_inheritance |= self.allow_fb_inheritance;
+        options.allow_property |= self.allow_property;
+        options.allow_this_pointer |= self.allow_this_pointer;
         options.allow_enum_explicit_values |= self.allow_enum_explicit_values;
         options.allow_enum_base_type |= self.allow_enum_base_type;
         options.allow_continue |= self.allow_continue;
+        options.allow_var_inst |= self.allow_var_inst;
+        options.allow_var_stat |= self.allow_var_stat;
         options.allow_keywords_as_names |= self.allow_keywords_as_names;
+        options.allow_at_as_name |= self.allow_at_as_name;
         options
     }
 }
@@ -382,6 +793,13 @@ enum Action {
         /// automatically.
         #[arg(long = "library")]
         libraries: Vec<LibraryName>,
+
+        /// Ignore a library the project file references, by its exact name
+        /// (repeatable), e.g. `--ignore-library Tc3_Module`. The reference
+        /// activates nothing and reports no P6011. Use only for a library the
+        /// project uses nothing from. Does not affect `--library`.
+        #[arg(long = "ignore-library")]
+        ignored_libraries: Vec<LibraryName>,
     },
     /// Compiles source files into a bytecode container (.iplc) file.
     ///
@@ -392,13 +810,31 @@ enum Action {
         file_args: FileArgs,
 
         /// Output file path for the compiled bytecode container (.iplc).
+        /// With `--output-format oip`, the module and its manifest are
+        /// written beside it with the extensions .wasm and .json.
         #[arg(short, long)]
         output: PathBuf,
+
+        /// What to write: a bytecode container (`iplc`), or a WebAssembly
+        /// controller module and its manifest for the Open Industry Project
+        /// simulator (`oip`, experimental).
+        #[arg(long = "output-format", value_enum, default_value_t = cli::OutputFormat::Iplc)]
+        output_format: cli::OutputFormat,
+
+        /// With `--output-format oip`, the fuel the module gives each scan: a
+        /// scan that spends it ends with V4010. Defaults to 250000.
+        #[arg(long = "oip-fuel-per-scan", value_parser = clap::value_parser!(u64).range(1..))]
+        oip_fuel_per_scan: Option<u64>,
 
         /// Activate a compatibility library by name (repeatable), e.g.
         /// `--library Tc2_System`. See `check --library`.
         #[arg(long = "library")]
         libraries: Vec<LibraryName>,
+
+        /// Ignore a library the project file references, by its exact name
+        /// (repeatable). See `check --ignore-library`.
+        #[arg(long = "ignore-library")]
+        ignored_libraries: Vec<LibraryName>,
     },
     /// The echo action reads (parses) the libraries and writes the context to the
     /// standard output.
@@ -435,7 +871,9 @@ enum Action {
         #[arg(long)]
         stdio: bool,
     },
-    /// Show available dialects and which features each enables.
+    /// Show the profiles, the dialect and base set each selects, and the base sets.
+    Profiles,
+    /// Show the dialects and which features and behavior policies each selects.
     Dialects,
     /// Prints the version number of the compiler.
     Version,
@@ -452,21 +890,31 @@ pub fn main() -> Result<(), String> {
         Action::Check {
             file_args,
             libraries,
+            ignored_libraries,
         } => cli::check(
             &file_args.files,
             file_args.compiler_options(),
             &libraries,
+            &ignored_libraries,
             false,
         ),
         Action::Compile {
             file_args,
             output,
+            output_format,
+            oip_fuel_per_scan,
             libraries,
+            ignored_libraries,
         } => cli::compile(
             &file_args.files,
             &output,
+            cli::OutputOptions {
+                format: output_format,
+                oip_fuel_per_scan,
+            },
             file_args.compiler_options(),
             &libraries,
+            &ignored_libraries,
             false,
         ),
         Action::Echo {
@@ -485,6 +933,10 @@ pub fn main() -> Result<(), String> {
         Action::Tokenize { file_args } => {
             cli::tokenize(&file_args.files, file_args.compiler_options(), false)
         }
+        Action::Profiles => {
+            print!("{}", describe_profiles());
+            Ok(())
+        }
         Action::Dialects => {
             print!("{}", describe_dialects());
             Ok(())
@@ -497,178 +949,5 @@ pub fn main() -> Result<(), String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use clap::ValueEnum;
-
-    #[test]
-    fn clap_dialect_value_variants_when_compared_then_matches_dialect_all() {
-        let clap_variants: Vec<Dialect> =
-            ClapDialect::value_variants().iter().map(|c| c.0).collect();
-        assert_eq!(clap_variants.as_slice(), Dialect::ALL);
-    }
-
-    /// Guards the hand-maintained `FileArgs` flag list against drifting out of
-    /// sync with the compiler's `FEATURE_DESCRIPTORS`: every dialect flag must be
-    /// reachable via its `--allow-*` CLI form and wired through to
-    /// `CompilerOptions`. clap needs a static field per arg, so the list cannot
-    /// be derived — but this test makes an omission fail CI instead of shipping.
-    #[test]
-    fn file_args_when_each_dialect_flag_cli_form_passed_then_option_enabled() {
-        #[derive(Parser)]
-        struct TestCli {
-            #[command(flatten)]
-            file_args: FileArgs,
-        }
-
-        for fd in CompilerOptions::FEATURE_DESCRIPTORS {
-            let cli = TestCli::try_parse_from(["ironplcc", fd.cli_flag]).unwrap_or_else(|e| {
-                panic!(
-                    "CLI does not accept `{}` (for CompilerOptions.{}): {e}",
-                    fd.cli_flag, fd.option_key
-                )
-            });
-            let options = cli.file_args.compiler_options();
-            assert_eq!(
-                options.get_flag_by_key(fd.option_key),
-                Some(true),
-                "`{}` parsed but did not enable CompilerOptions.{}",
-                fd.cli_flag,
-                fd.option_key
-            );
-        }
-    }
-
-    /// Guards the hand-maintained `FileArgs` policy list the same way: every
-    /// behavior policy must be settable to each of its alternatives via its
-    /// `--policy-*` CLI form, and a policy flag replaces the dialect's own
-    /// selection rather than merely enabling.
-    #[test]
-    fn file_args_when_each_policy_alternative_passed_then_option_selected() {
-        #[derive(Parser)]
-        struct TestCli {
-            #[command(flatten)]
-            file_args: FileArgs,
-        }
-
-        for pd in CompilerOptions::POLICY_DESCRIPTORS {
-            for alt in pd.alternatives {
-                // `--dialect codesys` selects a non-default alternative for
-                // every policy, so the flag is proven to replace it.
-                let cli =
-                    TestCli::try_parse_from(["ironplcc", "--dialect", "codesys", pd.cli_flag, alt])
-                        .unwrap_or_else(|e| {
-                            panic!(
-                                "CLI does not accept `{} {alt}` (for CompilerOptions.{}): {e}",
-                                pd.cli_flag, pd.option_key
-                            )
-                        });
-                let options = cli.file_args.compiler_options();
-                assert_eq!(
-                    options.get_policy_by_key(pd.option_key),
-                    Some(*alt),
-                    "`{} {alt}` parsed but did not select it for CompilerOptions.{}",
-                    pd.cli_flag,
-                    pd.option_key
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn file_args_when_no_policy_flag_then_dialect_selection_kept() {
-        #[derive(Parser)]
-        struct TestCli {
-            #[command(flatten)]
-            file_args: FileArgs,
-        }
-        let cli = TestCli::try_parse_from(["ironplcc", "--dialect", "twincat"]).unwrap();
-        let options = cli.file_args.compiler_options();
-        assert_eq!(
-            options.policy_string_to_num_non_numeric,
-            StringToNumNonNumeric::IgnoreTrailing
-        );
-        assert_eq!(
-            options.policy_string_to_num_failure,
-            StringToNumFailure::Zero
-        );
-    }
-
-    #[test]
-    fn file_args_when_unknown_policy_alternative_then_rejected() {
-        #[derive(Parser)]
-        struct TestCli {
-            #[command(flatten)]
-            file_args: FileArgs,
-        }
-        let result =
-            TestCli::try_parse_from(["ironplcc", "--policy-string-to-num-failure", "wrap"]);
-        assert!(result.is_err());
-    }
-
-    /// Guards the hand-maintained VS Code `ironplc.dialect` settings schema
-    /// against drifting out of sync with `Dialect::ALL`. JSON cannot read the
-    /// Rust enum, so this test parses `integrations/vscode/package.json` and
-    /// compares its dialect picker back to the source of truth: the `enum`
-    /// array must match the `cli_name()` list in order, the three parallel
-    /// label/description arrays must stay index-aligned (same length), and
-    /// every dialect must be mentioned in the `markdownDescription`. Adding a
-    /// `Dialect` variant without updating the extension fails here.
-    #[test]
-    fn vscode_dialect_setting_when_compared_then_matches_dialect_all() {
-        let package_json_path = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../integrations/vscode/package.json"
-        );
-        let text = std::fs::read_to_string(package_json_path).unwrap_or_else(|e| {
-            panic!("failed to read {package_json_path}: {e}");
-        });
-        let package: serde_json::Value = serde_json::from_str(&text).unwrap_or_else(|e| {
-            panic!("failed to parse {package_json_path} as JSON: {e}");
-        });
-
-        let dialect = &package["contributes"]["configuration"]["properties"]["ironplc.dialect"];
-        assert!(
-            dialect.is_object(),
-            "ironplc.dialect setting not found in {package_json_path}"
-        );
-
-        let expected_names: Vec<&str> = Dialect::ALL.iter().map(|d| d.cli_name()).collect();
-
-        // The `enum` array must list exactly the dialect cli_names, in order.
-        let enum_values: Vec<&str> = dialect["enum"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|v| v.as_str().unwrap())
-            .collect();
-        assert_eq!(
-            enum_values, expected_names,
-            "ironplc.dialect.enum in package.json does not match Dialect::ALL cli_names"
-        );
-
-        // The parallel label/description arrays must stay index-aligned with
-        // `enum`, so a new dialect cannot leave one array short.
-        for key in ["enumItemLabels", "enumDescriptions"] {
-            let len = dialect[key]
-                .as_array()
-                .unwrap_or_else(|| panic!("ironplc.dialect.{key} must be an array"))
-                .len();
-            assert_eq!(
-                len,
-                expected_names.len(),
-                "ironplc.dialect.{key} has {len} entries but there are {} dialects",
-                expected_names.len()
-            );
-        }
-
-        // The prose description must mention every dialect by cli_name.
-        let markdown = dialect["markdownDescription"].as_str().unwrap();
-        for name in &expected_names {
-            assert!(
-                markdown.contains(name),
-                "ironplc.dialect.markdownDescription does not mention `{name}`"
-            );
-        }
-    }
-}
+#[path = "main_tests.rs"]
+mod tests;

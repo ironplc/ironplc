@@ -74,11 +74,13 @@ Example
 -------
 
 .. playground-with-program::
-   :dialect: iec61131-3-ed3
+   :profile: iec61131-3-ed3
    :vars: result : LTIME;
 
    result := SUB_LDATE_LDATE(LDATE#2000-01-02, LDATE#2000-01-01);
    (* result = LTIME#24h *)
+
+.. include:: /includes/base-set-note.rst
 
 See Also
 --------

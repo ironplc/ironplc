@@ -55,7 +55,7 @@ use ironplc_problems::Problem;
 use std::convert::Infallible;
 
 use crate::{
-    callee_resolution::{instance_type, receiver_block, FunctionBlocks},
+    callee_resolution::{receiver_block, FunctionBlocks},
     result::SemanticResult,
     rule_support::{run_rule, DiagnosticVisitor},
     semantic_context::SemanticContext,
@@ -192,8 +192,8 @@ impl Visitor<Infallible> for RuleInterfaceConversion<'_> {
     }
 
     fn visit_fb_call(&mut self, node: &FbCall) -> Result<Self::Value, Infallible> {
-        let block = instance_type(
-            &node.var_name,
+        let block = receiver_block(
+            &node.instance,
             &self.scope.current(),
             self.context.symbols(),
             self.context.types(),

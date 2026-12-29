@@ -25,6 +25,7 @@ use ironplc_container::{FunctionId, LineMapEntry, SourceFileId, SOURCE_FILE_HASH
 use ironplc_dsl::core::FileId;
 use ironplc_parser::options::CompilerOptions;
 use ironplc_parser::parse_program;
+use rstest::rstest;
 
 /// `SourceLookup` impl backed by an in-memory map. Mirrors the
 /// adapter the CLI uses.
@@ -173,6 +174,28 @@ fn line_map_when_optimizer_runs_then_bytecode_offsets_are_on_instruction_boundar
     }
 }
 
+/// A statement the optimizer removes leaves no instruction of its own, so the
+/// statement after it keeps its line: a breakpoint there binds to it, and a
+/// step stops at it.
+#[rstest]
+#[case::one_removed("n := n;\ni := 1;\ni := 2;\n", vec![4, 5])]
+#[case::two_removed_in_a_row("n := n;\ni := i;\nn := 1;\ni := 2;\n", vec![5, 6])]
+#[case::removed_between_statements("i := 1;\nn := n;\ni := 2;\n", vec![3, 5])]
+fn line_map_when_optimizer_removes_statement_then_next_keeps_its_line(
+    #[case] body: &str,
+    #[case] expected: Vec<u16>,
+) {
+    assert_eq!(scan_lines(body), expected);
+}
+
+/// Loading a variable just stored is a `DUP` before the store, not an
+/// instruction of the statement that loads it. That statement starts at its
+/// next instruction, and both statements have a line.
+#[test]
+fn line_map_when_statement_loads_variable_just_stored_then_each_keeps_its_line() {
+    assert_eq!(scan_lines("i := 1;\nn := i;\ni := 2;\n"), vec![3, 4, 5]);
+}
+
 /// The lines the line map gives the function named `name`, by its entry in
 /// the function name table.
 fn lines_of(container: &ironplc_container::Container, name: &str) -> Vec<u16> {
@@ -203,4 +226,94 @@ fn line_map_when_function_and_block_statements_then_each_line_covered() {
     assert!(lines_of(&container, "COUNT").contains(&7));
     let main = lines_of(&container, "main");
     assert!(main.contains(&11) && main.contains(&12), "{main:?}");
+}
+
+/// The line and column of each entry the line map has for the scan body, in
+/// bytecode order. The first line of `body` is line 3.
+fn scan_positions(body: &str) -> Vec<(u16, u16)> {
+    let source =
+        format!("PROGRAM main\nVAR i : INT; n : INT; s : STRING[9]; END_VAR\n{body}END_PROGRAM\n");
+    let (container, _) = compile_with_source(&source);
+    let debug = container.debug_section.as_ref().unwrap();
+    debug
+        .line_map
+        .iter()
+        .filter(|e| e.function_id == FunctionId::SCAN)
+        .map(|e| (e.source_line.raw(), e.source_column.raw()))
+        .collect()
+}
+
+/// The lines the scan body's instructions belong to, in bytecode order.
+fn scan_lines(body: &str) -> Vec<u16> {
+    let positions = scan_positions(body);
+    positions.into_iter().map(|(line, _)| line).collect()
+}
+
+/// A loop tests its condition, and a `FOR` increments, after the body. Those
+/// instructions belong to the loop's line: on the body's last line, a debugger
+/// stepping over a one-line body would run every iteration at once. The return
+/// that ends the program is on the line that closes the loop.
+#[rstest]
+#[case::for_loop("FOR i := 1 TO 9 DO\nn := n + i;\nEND_FOR;\n", vec![3, 4, 3, 5])]
+#[case::while_with_fused_test("WHILE i < 9 DO\ni := i + 1;\nEND_WHILE;\n", vec![3, 4, 3, 5])]
+#[case::while_with_general_test("WHILE i < n DO\ni := i + 1;\nEND_WHILE;\n", vec![3, 4, 3, 5])]
+#[case::repeat_with_fused_test("REPEAT\ni := i + 1;\nUNTIL i > 9\nEND_REPEAT;\n", vec![4, 5, 6])]
+#[case::repeat_with_general_test("REPEAT\ni := i + 1;\nUNTIL i > n\nEND_REPEAT;\n", vec![4, 5, 6])]
+fn line_map_when_loop_tests_after_its_body_then_test_is_on_the_loops_line(
+    #[case] body: &str,
+    #[case] expected: Vec<u16>,
+) {
+    assert_eq!(scan_lines(body), expected);
+}
+
+/// Testing the labels of an arm belongs to the `CASE`, and what runs once a
+/// branch is done to the line that closes the statement. On the line emitted
+/// last, either one shows a debugger in a branch that did not run.
+#[rstest]
+#[case::case_ends_body(
+    "CASE i OF\n0: n := 1;\n1: n := 2;\nEND_CASE;\n",
+    vec![3, 4, 3, 5, 3, 6]
+)]
+#[case::case_with_several_labels(
+    "CASE i OF\n0, 5: n := 1;\n1..3: n := 2;\nEND_CASE;\n",
+    vec![3, 4, 3, 5, 3, 6]
+)]
+#[case::case_with_else(
+    "CASE i OF\n0: n := 1;\nELSE\nn := 2;\nEND_CASE;\n",
+    vec![3, 4, 3, 6, 7]
+)]
+#[case::case_before_statement(
+    "CASE i OF\n0: n := 1;\nEND_CASE;\nn := 3;\n",
+    vec![3, 4, 3, 6]
+)]
+#[case::if_ends_body("IF i > 0 THEN\nn := 1;\nEND_IF;\n", vec![3, 4, 5])]
+#[case::if_with_elsif(
+    "IF i > 0 THEN\nn := 1;\nELSIF n > 0 THEN\nn := 2;\nEND_IF;\n",
+    vec![3, 4, 5, 6, 7]
+)]
+#[case::if_before_statement("IF i > 0 THEN\nn := 1;\nEND_IF;\nn := 3;\n", vec![3, 4, 6])]
+#[case::case_before_else(
+    "IF n > 0 THEN\nCASE i OF\n0: n := 1;\nEND_CASE;\nELSE\nn := 2;\nEND_IF;\n",
+    vec![3, 4, 5, 4, 6, 8, 9]
+)]
+fn line_map_when_branches_then_code_outside_them_is_not_on_their_lines(
+    #[case] body: &str,
+    #[case] expected: Vec<u16>,
+) {
+    assert_eq!(scan_lines(body), expected);
+}
+
+#[test]
+fn line_map_when_statement_ends_body_then_return_is_at_its_closing_keyword() {
+    let positions = scan_positions("CASE i OF\n0: n := 1;\n  END_CASE;\n");
+    assert_eq!(positions.last(), Some(&(5, 3)));
+}
+
+/// These assignments lower to an `If` and to a `Case`, but no keyword closes
+/// them: their last line is not somewhere to stop.
+#[rstest]
+#[case::lowers_to_if("s := SEL(i > 0,\n'a',\n'b');\n")]
+#[case::lowers_to_case("s := MUX(i,\n'a',\n'b');\n")]
+fn line_map_when_assignment_lowers_to_branches_then_stays_on_its_line(#[case] body: &str) {
+    assert_eq!(scan_lines(body), vec![3]);
 }

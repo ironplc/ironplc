@@ -7,8 +7,9 @@
 //! submodules extend it to the other contexts a value is converted in.
 //!
 //! A comparison (`=`, `<>`, `<`, `<=`, `>`, `>=` and the functions `EQ`,
-//! `NE`, `LT`, `LE`, `GT`, `GE`) compares its operands at one operand type.
-//! This pass settles that type and makes it visible on the operands:
+//! `NE`, `LT`, `LE`, `GT`, `GE`) compares its operands at one operand type,
+//! and an extensible comparison such as `GT(a, b, c)` every one of its
+//! inputs. This pass settles that type and makes it visible on the operands:
 //!
 //! * an operand of another scalar type is wrapped in an
 //!   [`ExprKind::ImplicitConversion`] to the operand type, so `d < l` on a
@@ -40,17 +41,17 @@ mod time;
 
 use std::convert::Infallible;
 
-use ironplc_dsl::common::Library;
+use ironplc_dsl::common::{Library, TypeName};
 use ironplc_dsl::fold::Fold;
 use ironplc_dsl::scope::ScopeNode;
 use ironplc_dsl::textual::{
     ArrayVariable, Assignment, Case, CompareExpr, Expr, ExprKind, FbCall, For, Function, If,
-    Repeat, StmtKind, While,
+    ParamAssignmentKind, PathStep, Repeat, StmtKind, While,
 };
 use ironplc_dsl::type_id::TypeId;
 use ironplc_parser::options::CompilerOptions;
 
-use crate::intermediates::comparison_operand::comparison_operand_type;
+use crate::intermediates::comparison_operand::comparison_operand_type_of;
 use crate::intermediates::conversion_target::{concrete, ConversionTarget};
 use crate::intermediates::operator_function_form::{operator_function_form, FormOf};
 use crate::semantic_context::SemanticContext;
@@ -82,35 +83,39 @@ struct ImplicitConversions<'a> {
 }
 
 impl ImplicitConversions<'_> {
-    /// Converts the operands of one comparison to its operand type.
-    fn convert_operands(&self, left: &mut Expr, right: &mut Expr) {
+    /// Converts the operands of one comparison, two, or the three or more
+    /// inputs of an extensible comparison, to its operand type.
+    fn convert_operands(&self, operands: &mut [&mut Expr]) {
         // A string is compared through the data region, in its own encoding;
         // there is nothing to convert it to.
-        if self.conversions.is_string(left) || self.conversions.is_string(right) {
+        if operands
+            .iter()
+            .any(|operand| self.conversions.is_string(operand))
+        {
             return;
         }
-        let Some(target) = self.operand_type(left, right) else {
+        let Some(target) = self.operand_type(operands) else {
             return;
         };
-        self.convert(left, target);
-        self.convert(right, target);
+        for operand in operands.iter_mut() {
+            self.convert(operand, target);
+        }
     }
 
-    /// The type a comparison of `left` and `right` compares at: the type one
-    /// operand widens to, else the concrete left operand's type, else the
-    /// concrete right one's. The fallback is the rule codegen applied before
-    /// the analyzer chose; a pair neither of which widens to the other
-    /// (`DINT` and `UDINT`) reaches it, and `rule_comparison_operand_type`
-    /// reports it.
-    fn operand_type(&self, left: &Expr, right: &Expr) -> Option<TypeId> {
-        comparison_operand_type(
-            self.conversions.operand_name(left).as_ref(),
-            self.conversions.operand_name(right).as_ref(),
-            self.options,
-        )
-        .and_then(|common| self.conversions.id_of(&common))
-        .or_else(|| concrete(left))
-        .or_else(|| concrete(right))
+    /// The type a comparison of `operands` compares at: the type every
+    /// operand widens to (of two, the type one widens to), else the type of
+    /// the first concrete operand. The fallback is the rule codegen applied
+    /// before the analyzer chose; operands no type holds (`DINT` and `UDINT`)
+    /// reach it, and `rule_comparison_operand_type` reports them.
+    fn operand_type(&self, operands: &[&mut Expr]) -> Option<TypeId> {
+        let names: Vec<Option<TypeName>> = operands
+            .iter()
+            .map(|operand| self.conversions.operand_name(operand))
+            .collect();
+        let names: Vec<Option<&TypeName>> = names.iter().map(Option::as_ref).collect();
+        comparison_operand_type_of(&names, self.options)
+            .and_then(|common| self.conversions.id_of(&common))
+            .or_else(|| operands.iter().find_map(|operand| concrete(operand)))
     }
 }
 
@@ -119,6 +124,12 @@ impl ImplicitConversions<'_> {
 fn is_comparison_form(function: &Function) -> bool {
     operator_function_form(function.name.original())
         .is_some_and(|form| matches!(&form.operator, FormOf::Compare(op) if op.is_comparison()))
+}
+
+/// Returns `true` when `function` is a call to the function form of an
+/// operator, such as `AND` or `EQ`.
+fn is_operator_form(function: &Function) -> bool {
+    operator_function_form(function.name.original()).is_some()
 }
 
 impl Fold<Infallible> for ImplicitConversions<'_> {
@@ -169,6 +180,10 @@ impl Fold<Infallible> for ImplicitConversions<'_> {
             self.record_call_outputs(&mut call.params);
             self.type_method_call_statement_literals(call);
         }
+        // `fold_function` converted the arguments and outputs of the call.
+        if let StmtKind::FunctionCall(stmt) = &mut node {
+            self.type_function_call_statement_literals(&mut stmt.call);
+        }
         Ok(node)
     }
 
@@ -218,6 +233,9 @@ impl Fold<Infallible> for ImplicitConversions<'_> {
             | ExprKind::Deref(_)
             | ExprKind::ImplicitConversion(_)
             | ExprKind::CallOutput(_)
+            | ExprKind::OmittedInput(_)
+            | ExprKind::This(_)
+            | ExprKind::TypeName(_)
             | ExprKind::Null(_) => {}
         }
         Ok(node)
@@ -225,29 +243,48 @@ impl Fold<Infallible> for ImplicitConversions<'_> {
 
     fn fold_array_variable(&mut self, node: ArrayVariable) -> Result<ArrayVariable, Infallible> {
         let mut node = node.recurse_fold(self)?;
-        self.record_subscript_conversions(&mut node);
+        self.record_subscript_conversions(&mut node.subscripts);
+        Ok(node)
+    }
+
+    /// A subscript of the instance a call runs (`ps[i]^.M()`,
+    /// `timers[i](...)`) is compiled as one of a variable is.
+    fn fold_path_step(&mut self, node: PathStep) -> Result<PathStep, Infallible> {
+        let mut node = node.recurse_fold(self)?;
+        if let PathStep::Subscript(subscripts) = &mut node {
+            self.record_subscript_conversions(subscripts);
+        }
         Ok(node)
     }
 
     fn fold_compare_expr(&mut self, node: CompareExpr) -> Result<CompareExpr, Infallible> {
         let mut node = node.recurse_fold(self)?;
+        let mut operands: [&mut Expr; 2] = [&mut node.left, &mut node.right];
+        self.settle_numbers_beside_bool(&mut operands);
         if node.op.is_comparison() {
-            self.convert_operands(&mut node.left, &mut node.right);
+            self.convert_operands(&mut operands);
         }
         Ok(node)
     }
 
     fn fold_function(&mut self, node: Function) -> Result<Function, Infallible> {
         let mut node = node.recurse_fold(self)?;
+        if is_operator_form(&node) {
+            let mut operands: Vec<&mut Expr> = node.inputs_mut().collect();
+            self.settle_numbers_beside_bool(&mut operands);
+        }
         self.record_argument_conversions(&mut node);
         self.record_call_outputs(&mut node.param_assignment);
         if is_comparison_form(&node) {
-            // The comparison forms are binary; any other shape is one a rule
-            // reported.
-            if let [left, right] = node.param_assignment.as_mut_slice() {
-                if let (Some(left), Some(right)) = (left.input_expr_mut(), right.input_expr_mut()) {
-                    self.convert_operands(left, right);
-                }
+            // A comparison form takes two or more inputs, and `NE` two; any
+            // other shape is one a rule reported.
+            let operands: Option<Vec<&mut Expr>> = node
+                .param_assignment
+                .iter_mut()
+                .map(ParamAssignmentKind::input_expr_mut)
+                .collect();
+            if let Some(mut operands) = operands.filter(|operands| operands.len() >= 2) {
+                self.convert_operands(&mut operands);
             }
         }
         Ok(node)

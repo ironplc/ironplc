@@ -12,13 +12,20 @@ Every tool that takes source files shares two input fields:
    One or more source files. Each entry has a ``name`` (logical file
    name — non-empty, at most 256 bytes of printable ASCII, unique
    within the array) and a ``content`` string with the full source
-   text.
+   text. An entry may also have a ``project``: the name of the project
+   the file belongs to, with the same limits as ``name``. A library
+   prefix on a type name, such as ``BROTLib.E_Blink``, may name the
+   project whose files declare the type
+   (:doc:`P2046 </reference/compiler/problems/P2046>`).
 
 ``options`` (object, required)
-   Compiler options. Must include a ``dialect`` field set to one of the
-   identifiers returned by :literal:`list_options`
-   (for example, ``iec61131-3-ed2``, ``iec61131-3-ed3``, ``rusty``).
-   May also include boolean feature-flag overrides
+   Compiler options. Must include a ``profile`` field, a ``dialect``
+   field, or both, each set to one of the identifiers returned by
+   :literal:`list_options` (for example, ``iec61131-3-ed2``,
+   ``iec61131-3-ed3``, ``twincat``). A ``dialect`` replaces only the
+   language of the ``profile``: its behavior policies and base set stay.
+   May also include a ``base_set`` field naming a
+   base set, and boolean feature-flag overrides
    (such as ``allow_c_style_comments``). Call :literal:`list_options`
    for the authoritative list.
 
@@ -33,15 +40,15 @@ Analysis Tools
 list_options
 ------------
 
-Enumerates the dialects and feature flags accepted in the ``options``
-object of the source-accepting tools. Call this once at the start of a
+Enumerates the profiles, dialects, base sets and feature flags accepted
+in the ``options`` object of the source-accepting tools. Call this once at the start of a
 session to learn what your build of :program:`ironplcmcp` supports;
 the set of flags evolves with the compiler.
 
 **Inputs:** none.
 
-**Returns:** an object listing each dialect and each feature flag with
-its option key and default value.
+**Returns:** an object listing each profile, each dialect, each base
+set and each feature flag, with its option key and default value.
 
 explain_diagnostic
 ------------------
@@ -154,9 +161,10 @@ global variable by its bare name.
   variables, the global variables without an address, and the
   variables at a ``%Q`` address.
 * A variable at an ``%M`` address is in neither list.
-* A ``CONSTANT`` variable, or a global the compiler declares such as
-  ``__SYSTEM_UP_TIME``, is never an input, because the caller cannot
-  change it.
+* A ``CONSTANT`` variable, a global with an initial value that no code
+  writes, which the compiler treats as constant, or a global the
+  compiler declares such as ``__SYSTEM_UP_TIME``, is never an input,
+  because the caller cannot change it.
 
 Execution Tools
 ===============
@@ -211,6 +219,33 @@ not merely that it compiles.
 flag, a ``terminated_reason``, a ``summary`` (final values, completed
 cycles per task, and ``interval_ms`` --- the cycle time the run
 executed at), and ``diagnostics``.
+
+.. _mcp-run-values:
+
+Values in the trace
+~~~~~~~~~~~~~~~~~~~
+
+Each value in ``trace`` and ``summary.final_values`` is JSON of the
+variable's declared type:
+
+* ``BOOL`` --- a boolean.
+* The integer types up to 32 bits, ``BYTE``, ``WORD`` and ``DWORD``
+  --- a number.
+* ``LINT``, ``ULINT`` and ``LWORD`` --- a string in decimal, such as
+  ``"9007199254740993"``, because a JSON number cannot hold every
+  64-bit value exactly.
+* ``REAL`` and ``LREAL`` --- a number, or ``"NaN"``, ``"Infinity"`` or
+  ``"-Infinity"``.
+* ``STRING`` and ``WSTRING`` --- a string.
+* Durations, dates and times of day --- a string in IEC 61131-3 literal
+  syntax, such as ``"T#500ms"``, ``"D#2025-01-01"``,
+  ``"TOD#12:30:15.500"`` or ``"DT#2025-01-01-12:30:00"``.
+* An enumeration --- a string naming the type and the value, in upper
+  case, such as ``"MOTORSTATE.RUNNING"``. An enumeration declared in
+  the variable's own declaration, such as ``phase : (Idle, Busy);``,
+  has no type name, so its value is the value name alone: ``"BUSY"``.
+* A structure, an array, a function block instance or a reference ---
+  ``null``.
 
 .. _mcp-freewheeling-cycle-time:
 

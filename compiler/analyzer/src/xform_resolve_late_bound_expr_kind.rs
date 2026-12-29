@@ -1,5 +1,5 @@
-//! Transformation rule that decides what a bare identifier in an expression
-//! is: a variable or an enumerated value.
+//! Transformation rule that decides what a bare identifier, or a name with a
+//! period in it, in an expression is: a variable or an enumerated value.
 //!
 //! The parser cannot tell `x := g;` (a variable) from `x := RUNNING;` (an
 //! enumerated value), so it records the right-hand side as
@@ -20,6 +20,52 @@
 //!
 //! The same rule decides a bare identifier used as a structure or function
 //! block member initializer, `(x := g)`.
+//!
+//! TwinCAT and CODESYS write a qualified enumerated value `Type.value`, or
+//! `Lib.Type.value` with the library that declares the type. In an
+//! expression the parser reads it as a field of a variable, as it reads
+//! `fb.output` or `GVL.limit`. It is an enumerated value when the name
+//! before the first period is not a variable the current scope may use and
+//! `Type` is an enumeration (an alias of one included). Otherwise it stays a
+//! variable. The value records the spelling (`EnumeratedValue::dotted`), so
+//! `rule_dotted_enum_value_allowed` reports it without
+//! `--allow-dotted-enum-value`, as it reports the spelling everywhere else.
+//!
+//! TwinCAT and CODESYS also write a function call with the library that
+//! declares the function, `Lib.F(args)`. The parser reads it as a method
+//! call, as it reads `instance.Method(args)`. It is a call of the function
+//! `F` when nothing in scope declares the name `Lib` and `F` is a function.
+//! This follows TwinCAT's search order for the first name of a dotted name:
+//! local variables, then global variables, then the names of function
+//! blocks, types and programs, and the namespaces of libraries last. So a
+//! variable, instance or type named `Lib` keeps the call a method call. The
+//! call records the prefix (`Function::qualifier`), so
+//! `rule_qualified_name_allowed` reports it without `--allow-qualified-names`
+//! and `rule_qualified_name_library` checks that it names the library that
+//! declares the function. A function's name stays flat: the prefix takes no
+//! part in finding it.
+//!
+//! The same rule decides what a call statement `F(args);` is. It is written
+//! as a function block invocation is, so the parser reads it as an
+//! `FbCall`. When `F` is a variable the current scope may use, it stays one:
+//! a variable hides a function of the same name. Otherwise, when `F` is a
+//! function, the statement calls the function and discards its result
+//! (`StmtKind::FunctionCall`), which `rule_function_call_statement_allowed`
+//! reports without `--allow-function-call-statement`. Otherwise it stays an
+//! `FbCall`, which the function block invocation rule reports.
+//!
+//! The variable of a named global variable list (a TwinCAT `.TcGVL`) is no
+//! question here: `xform_resolve_list_variables` has already recorded each
+//! reference to one.
+//!
+//! A call statement written with a library prefix, `Lib.F(args);`, is
+//! written as a method call statement is, so the parser reads it as a
+//! `StmtKind::MethodCall`. It is decided as `Lib.F(args)` in an expression
+//! is: when nothing in scope declares the name `Lib` and `F` is a function,
+//! the statement calls the function and discards its result
+//! (`StmtKind::FunctionCall`), recording the prefix. Both rules above then
+//! report it: the prefix without `--allow-qualified-names`, the statement
+//! without `--allow-function-call-statement`.
 use ironplc_dsl::diagnostic::{Diagnostic, Label};
 use ironplc_dsl::fold::Fold;
 use ironplc_dsl::scope::ScopeNode;
@@ -30,16 +76,22 @@ use ironplc_dsl::{
 };
 use std::collections::HashSet;
 
+use crate::function_environment::FunctionEnvironment;
 use crate::symbol_environment::{Resolution, ScopeTracker, SymbolEnvironment};
+use crate::type_environment::TypeEnvironment;
 
 pub fn apply(
     lib: Library,
     symbols: &SymbolEnvironment,
+    types: &TypeEnvironment,
+    functions: &FunctionEnvironment,
 ) -> Result<(Library, Vec<Diagnostic>), Vec<Diagnostic>> {
     let enum_values = collect_enum_values(&lib);
 
     let mut resolver = LateBoundResolver {
         symbols,
+        types,
+        functions,
         scope: ScopeTracker::default(),
         enum_values,
     };
@@ -100,6 +152,8 @@ fn collect_enum_values_from_vars(variables: &[VarDecl], values: &mut HashSet<Id>
 
 struct LateBoundResolver<'a> {
     symbols: &'a SymbolEnvironment,
+    types: &'a TypeEnvironment,
+    functions: &'a FunctionEnvironment,
     scope: ScopeTracker,
     // Known enumeration value names collected from type declarations
     enum_values: HashSet<Id>,
@@ -120,6 +174,7 @@ impl LateBoundResolver<'_> {
             ExprKind::EnumeratedValue(EnumeratedValue {
                 type_name: None,
                 value,
+                dotted: false,
                 explicit_value: None,
             })
         } else {
@@ -127,6 +182,64 @@ impl LateBoundResolver<'_> {
                 NamedVariable { name: value },
             )))
         }
+    }
+
+    /// The enumerated value `variable` names when it is written `Type.value`
+    /// or `Lib.Type.value`, the name before the first period is not a
+    /// variable in scope, and `Type` is an enumeration.
+    fn dotted_enumerated_value(&self, variable: &Variable) -> Option<EnumeratedValue> {
+        let Variable::Symbolic(SymbolicVariableKind::Structured(StructuredVariable {
+            record,
+            field: value,
+        })) = variable
+        else {
+            return None;
+        };
+        let (first, type_name) = match record.as_ref() {
+            SymbolicVariableKind::Named(NamedVariable { name }) => (name, TypeName::from_id(name)),
+            SymbolicVariableKind::Structured(StructuredVariable { record, field }) => {
+                let SymbolicVariableKind::Named(NamedVariable { name: library }) = record.as_ref()
+                else {
+                    return None;
+                };
+                (
+                    library,
+                    TypeName::prefixed(vec![library.clone()], field.clone()),
+                )
+            }
+            _ => return None,
+        };
+        if self.is_variable_in_scope(first) || !self.types.is_enumeration(&type_name) {
+            return None;
+        }
+        Some(EnumeratedValue {
+            type_name: Some(type_name),
+            value: value.clone(),
+            dotted: true,
+            explicit_value: None,
+        })
+    }
+
+    /// `call` as the call of a function with a library prefix, when it is
+    /// written `Lib.F(args)`, nothing in scope declares the name `Lib`, and
+    /// `F` is a function. Otherwise `call` is given back: it stays a method
+    /// call.
+    fn library_function_call(&self, call: MethodCall) -> Result<Function, MethodCall> {
+        let Some(prefix) = call.receiver.as_named() else {
+            return Err(call);
+        };
+        let undeclared = matches!(
+            self.symbols.resolve_variable(prefix, &self.scope.current()),
+            Resolution::Undeclared
+        );
+        if !undeclared || !self.functions.contains(&call.method) {
+            return Err(call);
+        }
+        Ok(Function {
+            qualifier: Some(prefix.clone()),
+            name: call.method,
+            param_assignment: call.params,
+        })
     }
 }
 
@@ -156,15 +269,28 @@ impl Fold<Diagnostic> for LateBoundResolver<'_> {
         &mut self,
         node: StructInitialValueAssignmentKind,
     ) -> Result<StructInitialValueAssignmentKind, Diagnostic> {
-        if let StructInitialValueAssignmentKind::LateBound(late_bound) = node {
-            return Ok(match self.resolve_late_bound(late_bound.value) {
-                ExprKind::EnumeratedValue(value) => {
-                    StructInitialValueAssignmentKind::EnumeratedValue(value)
+        match node {
+            StructInitialValueAssignmentKind::LateBound(late_bound) => {
+                Ok(match self.resolve_late_bound(late_bound.value) {
+                    ExprKind::EnumeratedValue(value) => {
+                        StructInitialValueAssignmentKind::EnumeratedValue(value)
+                    }
+                    resolved => StructInitialValueAssignmentKind::Expression(Expr::new(resolved)),
+                })
+            }
+            // `(c := Type.value)` is read as an expression, which a dotted
+            // enumerated value is not: it is a value of the member's
+            // enumeration, checked as `(c := Type#value)` is.
+            StructInitialValueAssignmentKind::Expression(expr) => {
+                if let ExprKind::Variable(variable) = &expr.kind {
+                    if let Some(value) = self.dotted_enumerated_value(variable) {
+                        return Ok(StructInitialValueAssignmentKind::EnumeratedValue(value));
+                    }
                 }
-                resolved => StructInitialValueAssignmentKind::Expression(Expr::new(resolved)),
-            });
+                StructInitialValueAssignmentKind::Expression(expr).recurse_fold(self)
+            }
+            node => node.recurse_fold(self),
         }
-        node.recurse_fold(self)
     }
 
     fn fold_assignment(&mut self, node: Assignment) -> Result<Assignment, Diagnostic> {
@@ -183,315 +309,66 @@ impl Fold<Diagnostic> for LateBoundResolver<'_> {
         node.recurse_fold(self)
     }
 
+    fn fold_stmt_kind(&mut self, node: StmtKind) -> Result<StmtKind, Diagnostic> {
+        match node {
+            // Only a name alone can name a function.
+            StmtKind::FbCall(FbCall {
+                instance:
+                    InstancePath {
+                        head: PathHead::Named(name),
+                        steps,
+                    },
+                params,
+                position,
+            }) if steps.is_empty()
+                && !self.is_variable_in_scope(&name)
+                && self.functions.contains(&name) =>
+            {
+                StmtKind::FunctionCall(FunctionCallStatement {
+                    call: Function::new(name, params),
+                    position,
+                })
+                .recurse_fold(self)
+            }
+            // The arguments may hold calls of their own, so they are
+            // resolved first.
+            StmtKind::MethodCall(call) => {
+                let call = self.fold_method_call(call)?;
+                let position = call.position.clone();
+                Ok(match self.library_function_call(call) {
+                    Ok(call) => StmtKind::FunctionCall(FunctionCallStatement { call, position }),
+                    Err(call) => StmtKind::MethodCall(call),
+                })
+            }
+            other => other.recurse_fold(self),
+        }
+    }
+
     fn fold_expr_kind(&mut self, node: ExprKind) -> Result<ExprKind, Diagnostic> {
         match node {
             ExprKind::LateBound(late_bound) => Ok(self.resolve_late_bound(late_bound.value)),
+            ExprKind::Variable(variable) => match self.dotted_enumerated_value(&variable) {
+                Some(value) => Ok(ExprKind::EnumeratedValue(value)),
+                None => ExprKind::Variable(variable).recurse_fold(self),
+            },
+            // The arguments may hold calls of their own, so they are
+            // resolved first.
+            ExprKind::MethodCall(call) => {
+                let call = self.fold_method_call(call)?;
+                Ok(self
+                    .library_function_call(call)
+                    .map_or_else(ExprKind::MethodCall, ExprKind::Function))
+            }
             other => other.recurse_fold(self),
         }
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use std::convert::Infallible;
+mod call_statement_tests;
 
-    use ironplc_dsl::common::*;
-    use ironplc_dsl::textual::*;
-    use ironplc_dsl::visitor::Visitor;
-    use ironplc_parser::options::CompilerOptions;
-    use rstest::rstest;
+#[cfg(test)]
+mod qualified_call_statement_tests;
 
-    use crate::test_helpers::{configuration_with_globals, parse_and_resolve_types_with_options};
-
-    /// What a bare identifier became.
-    #[derive(Debug, PartialEq)]
-    enum Became {
-        EnumeratedValue,
-        Variable,
-        /// A variable read through its reference (`REFERENCE TO`).
-        Dereferenced,
-        /// A variable whose address is taken (`ADR(x)`).
-        Referenced,
-        /// A structure initializer value that reads a variable.
-        InitializerExpression,
-        /// A structure initializer value that is an enumerated value.
-        InitializerEnumeratedValue,
-    }
-
-    fn options() -> CompilerOptions {
-        CompilerOptions {
-            allow_fb_inheritance: true,
-            allow_top_level_var_global: true,
-            allow_reference_to: true,
-            allow_adr: true,
-            allow_pointer_to: true,
-            allow_struct_initializer_expressions: true,
-            ..CompilerOptions::default()
-        }
-    }
-
-    /// What the value of each assignment and each structure initializer
-    /// element of `program` became, in source order.
-    fn became(program: &str) -> Vec<Became> {
-        became_with(program, &options())
-    }
-
-    /// As [`became`], resolving `program` under `options`.
-    fn became_with(program: &str, options: &CompilerOptions) -> Vec<Became> {
-        struct Collect(Vec<Became>);
-        impl Visitor<Infallible> for Collect {
-            type Value = ();
-            fn visit_assignment(&mut self, node: &Assignment) -> Result<(), Infallible> {
-                self.0.push(match &node.value.kind {
-                    ExprKind::EnumeratedValue(_) => Became::EnumeratedValue,
-                    ExprKind::Variable(_) => Became::Variable,
-                    ExprKind::Deref(inner) if matches!(inner.kind, ExprKind::Variable(_)) => {
-                        Became::Dereferenced
-                    }
-                    ExprKind::Ref(_) => Became::Referenced,
-                    other => panic!("unexpected value {other:?}"),
-                });
-                Ok(())
-            }
-            fn visit_struct_initial_value_assignment_kind(
-                &mut self,
-                node: &StructInitialValueAssignmentKind,
-            ) -> Result<(), Infallible> {
-                match node {
-                    StructInitialValueAssignmentKind::Expression(_) => {
-                        self.0.push(Became::InitializerExpression)
-                    }
-                    StructInitialValueAssignmentKind::EnumeratedValue(_) => {
-                        self.0.push(Became::InitializerEnumeratedValue)
-                    }
-                    _ => {}
-                }
-                Ok(())
-            }
-        }
-        let (library, _) = parse_and_resolve_types_with_options(program, options);
-        let mut collect = Collect(vec![]);
-        let _ = collect.walk(&library);
-        collect.0
-    }
-
-    #[rstest]
-    #[case::inline_enumeration(
-        "FUNCTION_BLOCK FB VAR Color : (Red, Green, Blue); END_VAR Color := Green; END_FUNCTION_BLOCK"
-    )]
-    #[case::named_enumeration(
-        "TYPE Colors : (Red, Green); END_TYPE
-         FUNCTION_BLOCK FB VAR Color : Colors; END_VAR Color := Green; END_FUNCTION_BLOCK"
-    )]
-    #[case::enumeration_with_initial_value(
-        "TYPE Colors : (Red, Green); END_TYPE
-         FUNCTION_BLOCK FB VAR Color : Colors := Red; END_VAR Color := Green; END_FUNCTION_BLOCK"
-    )]
-    #[case::inline_enumeration_in_a_method(
-        "FUNCTION_BLOCK FB METHOD M VAR t : (T0, T1) := T1; END_VAR t := T0; END_METHOD END_FUNCTION_BLOCK"
-    )]
-    // `ON` is a keyword that the parser also accepts as a name.
-    // See https://github.com/ironplc/ironplc/issues/1944.
-    #[case::keyword_named_member(
-        "TYPE M : (Off, On); END_TYPE
-         FUNCTION_BLOCK FB VAR c : M; END_VAR c := On; END_FUNCTION_BLOCK"
-    )]
-    fn apply_when_no_variable_has_the_name_then_enumerated_value(#[case] program: &str) {
-        assert_eq!(vec![Became::EnumeratedValue], became(program));
-    }
-
-    /// A variable in scope hides an enumerated value of the same name,
-    /// wherever the variable is declared.
-    #[rstest]
-    #[case::own_variable(
-        "FUNCTION_BLOCK FB VAR b : BOOL; Error : BOOL; END_VAR b := Error; END_FUNCTION_BLOCK"
-    )]
-    #[case::method_input(
-        "FUNCTION_BLOCK FB VAR b : BOOL; END_VAR METHOD M VAR_INPUT Error : BOOL; END_VAR b := Error; END_METHOD END_FUNCTION_BLOCK"
-    )]
-    #[case::method_local(
-        "FUNCTION_BLOCK FB VAR b : BOOL; END_VAR METHOD M VAR Error : BOOL; END_VAR b := Error; END_METHOD END_FUNCTION_BLOCK"
-    )]
-    #[case::global(
-        "VAR_GLOBAL Error : BOOL; END_VAR
-         PROGRAM main VAR b : BOOL; END_VAR b := Error; END_PROGRAM"
-    )]
-    #[case::inherited_field(
-        "FUNCTION_BLOCK FB_Base VAR Error : BOOL; END_VAR END_FUNCTION_BLOCK
-         FUNCTION_BLOCK FB EXTENDS FB_Base VAR b : BOOL; END_VAR METHOD M b := Error; END_METHOD END_FUNCTION_BLOCK"
-    )]
-    #[case::property_set_input(
-        "FUNCTION_BLOCK FB VAR b : BOOL; END_VAR PROPERTY Error : BOOL SET b := Error; END_SET END_PROPERTY END_FUNCTION_BLOCK"
-    )]
-    #[case::function_input(
-        "FUNCTION F : BOOL VAR_INPUT Error : BOOL; END_VAR F := Error; END_FUNCTION"
-    )]
-    fn apply_when_a_variable_has_the_name_then_variable(#[case] program: &str) {
-        // The enumeration is declared in front of every program.
-        let program = format!("TYPE E_State : (Idle, Error); END_TYPE\n{program}");
-        assert_eq!(vec![Became::Variable], became(&program));
-    }
-
-    /// Without top-level globals a body reaches a global only through a
-    /// `VAR_EXTERNAL`, so a global it does not reach hides no enumerated
-    /// value.
-    #[rstest]
-    #[case::not_reached("", Became::EnumeratedValue)]
-    #[case::reached_through_external("VAR_EXTERNAL Error : BOOL; END_VAR", Became::Variable)]
-    fn apply_when_strict_global_has_the_name_then_variable_only_through_external(
-        #[case] external: &str,
-        #[case] expected: Became,
-    ) {
-        let program = format!(
-            "TYPE E_State : (Idle, Error); END_TYPE
-             {}
-             PROGRAM main {external} VAR b : BOOL; END_VAR b := Error; END_PROGRAM",
-            configuration_with_globals("Error : BOOL;")
-        );
-        assert_eq!(
-            vec![expected],
-            became_with(&program, &CompilerOptions::default())
-        );
-    }
-
-    /// The target being an enumeration does not make the name an enumerated
-    /// value: the variable in scope still wins.
-    #[test]
-    fn apply_when_target_is_enumeration_and_variable_has_the_name_then_variable() {
-        let program = "
-TYPE E_State : (Idle, Error); END_TYPE
-FUNCTION_BLOCK FB
-VAR
-    s : E_State;
-    Error : E_State;
-END_VAR
-    s := Error;
-END_FUNCTION_BLOCK";
-        assert_eq!(vec![Became::Variable], became(program));
-    }
-
-    #[test]
-    fn apply_when_name_is_neither_variable_nor_enumerated_value_then_variable() {
-        let program = "
-FUNCTION_BLOCK FB
-VAR
-    b : BOOL;
-END_VAR
-    b := Undeclared;
-END_FUNCTION_BLOCK";
-        assert_eq!(vec![Became::Variable], became(program));
-    }
-
-    #[rstest]
-    #[case::global(
-        "VAR_GLOBAL Error : E_State; END_VAR
-         PROGRAM main VAR s : S := (x := Error); END_VAR END_PROGRAM",
-        Became::InitializerExpression
-    )]
-    #[case::method_variable(
-        "FUNCTION_BLOCK FB METHOD M VAR Error : E_State; s : S := (x := Error); END_VAR END_METHOD END_FUNCTION_BLOCK",
-        Became::InitializerExpression
-    )]
-    #[case::enumerated_value(
-        "PROGRAM main VAR s : S := (x := Error); END_VAR END_PROGRAM",
-        Became::InitializerEnumeratedValue
-    )]
-    fn apply_when_structure_initializer_names_something_then_decided_like_any_name(
-        #[case] program: &str,
-        #[case] expected: Became,
-    ) {
-        let program = format!(
-            "TYPE E_State : (Idle, Error); END_TYPE
-             TYPE S : STRUCT x : E_State; END_STRUCT; END_TYPE
-             {program}"
-        );
-        assert_eq!(vec![expected], became(&program));
-    }
-
-    /// Implicit dereference and `ADR` need bare names to already be
-    /// variables, so a variable named like an enumerated value must be one
-    /// before they run.
-    #[test]
-    fn apply_when_reference_to_variable_has_the_name_then_read_through_the_reference() {
-        let program = "
-TYPE E_State : (Idle, Error); END_TYPE
-PROGRAM main
-VAR
-    b : BOOL;
-    target : BOOL;
-    Error : REFERENCE TO BOOL;
-END_VAR
-    Error REF= target;
-    b := Error;
-END_PROGRAM";
-        // `Error REF= target` binds the reference, then `b := Error` reads
-        // through it.
-        assert_eq!(
-            vec![Became::Referenced, Became::Dereferenced],
-            became(program)
-        );
-    }
-
-    #[test]
-    fn apply_when_method_reference_to_variable_has_the_name_then_read_through_the_reference() {
-        let program = "
-TYPE E_State : (Idle, Error); END_TYPE
-FUNCTION_BLOCK FB
-VAR
-    b : BOOL;
-END_VAR
-METHOD M
-VAR
-    target : BOOL;
-    Error : REFERENCE TO BOOL;
-END_VAR
-    Error REF= target;
-    b := Error;
-END_METHOD
-END_FUNCTION_BLOCK";
-        assert!(became(program).contains(&Became::Dereferenced));
-    }
-
-    #[test]
-    fn apply_when_adr_operand_has_the_name_then_address_of_the_variable() {
-        let program = "
-TYPE E_State : (Idle, Error); END_TYPE
-FUNCTION_BLOCK FB
-VAR
-    p : POINTER TO BOOL;
-END_VAR
-METHOD M
-VAR
-    Error : BOOL;
-END_VAR
-    p := ADR(Error);
-END_METHOD
-END_FUNCTION_BLOCK";
-        assert_eq!(vec![Became::Referenced], became(program));
-    }
-
-    #[test]
-    fn collect_enum_values_when_inline_enum_in_method_then_collects_members() {
-        let program = "
-FUNCTION_BLOCK FB_TEST
-    METHOD M1 : DINT
-        VAR
-            t : (T0, T1) := T1;
-        END_VAR
-        IF t = T1 THEN
-            M1 := 1;
-        END_IF;
-    END_METHOD
-END_FUNCTION_BLOCK";
-        let options = CompilerOptions {
-            allow_fb_inheritance: true,
-            ..CompilerOptions::default()
-        };
-        let library =
-            ironplc_parser::parse_program(program, &ironplc_dsl::core::FileId::default(), &options)
-                .unwrap();
-        let values = super::collect_enum_values(&library);
-        assert!(values.contains(&ironplc_dsl::core::Id::from("T0")));
-        assert!(values.contains(&ironplc_dsl::core::Id::from("T1")));
-    }
-}
+#[cfg(test)]
+mod tests;

@@ -156,6 +156,19 @@ fn end_to_end_when_comparison_function_then_computed_at_operand_type(
     assert_result(expr, expected);
 }
 
+#[spec_test(REQ_CMP_codegen_006)]
+#[rstest]
+// At DINT, the UDINT 4000000000 would be negative.
+#[case::lt("LT(i, late_udint(), l2)", 1)]
+#[case::gt("GT(l2, late_udint(), i)", 1)]
+#[case::not_in_order("LT(i, ud, l)", 0)]
+fn end_to_end_when_extensible_comparison_then_every_input_at_operand_type(
+    #[case] expr: &str,
+    #[case] expected: i64,
+) {
+    assert_result(expr, expected);
+}
+
 /// A condition compares through the same path as an assigned comparison.
 #[test]
 fn end_to_end_when_comparison_in_if_condition_then_computed_at_wider_type() {

@@ -149,6 +149,34 @@ fn transform_when_new_element_then_creates_dsl_type() {
 }
 ```
 
+## Vendor Data in `<addData>`
+
+TC6 has no element for a method or a property. CODESYS exports each as a
+vendor `<data>` block in the POU's `<addData>`, named
+`http://www.3s-software.com/plcopenxml/method` or `.../property`, and
+`position/members.rs` documents the shape. The reader keeps both for a
+function block and a program alike, and `transform/members.rs` builds the
+same `MethodDeclaration` and `PropertyDeclaration` the ST parser builds.
+
+A member is new code in child modules (`position/members.rs`,
+`transform/members.rs`) rather than in `position.rs` and `transform.rs`,
+which are past the module size limit.
+
+The reader never decides whether the dialect allows what it read. It keeps
+every member, and the analyzer reports one the options do not allow
+(`rule_pou_member_allowed`), exactly as for a member written in text.
+Dropping it would compile the file without code the author wrote.
+
+CODESYS also exports `EXTENDS` (`.../pouinheritance`) and `IMPLEMENTS`
+(`.../interface`) this way. The reader does not read them yet.
+
+CODESYS writes `ABSTRACT` in no element or attribute, only in the copy of a
+member's declaration it exports as text (`<InterfaceAsPlainText>`). The
+reader scans that copy's header line for the keyword and nothing else: the
+structured elements stay the source of the member's name, type, variables
+and body. An abstract member is reported as P9999 rather than read as a
+concrete member with an empty body.
+
 ## Error Handling
 
 Use specific problem codes for XML-related errors:

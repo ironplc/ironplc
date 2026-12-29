@@ -1,0 +1,40 @@
+=====
+P4110
+=====
+
+.. problem-summary:: P4110
+
+This error occurs when an expression uses the unary plus operator (``+x``)
+without the ``--allow-unary-plus`` compiler flag.
+
+IEC 61131-3 defines two unary operators, negation (``-``) and complement
+(``NOT``). A plus sign is part of a numeric literal only when it is written
+directly against the digits, as in ``+0.5``; with white space after it, or
+before a variable or a parenthesised expression, it is a unary plus, which
+is an extension.
+
+Example
+-------
+
+The following code will generate error P4110:
+
+.. code-block::
+
+   FUNCTION F_SCALE : LREAL
+   VAR_INPUT
+       x : LREAL;
+   END_VAR
+       F_SCALE := (+x) + ( +    0.5 * x);
+   END_FUNCTION
+
+To fix this error, either remove the plus signs, which do not change the
+value:
+
+.. code-block::
+
+   F_SCALE := x + (0.5 * x);
+
+Or enable the extension:
+
+.. |flag| replace:: ``--allow-unary-plus``
+.. include:: /includes/enabled-by-flag.rst

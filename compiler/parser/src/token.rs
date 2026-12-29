@@ -71,14 +71,23 @@ pub enum TokenType {
     #[regex(r"[ \t]+")]
     Whitespace,
 
-    #[regex(r"\(\*(?:[^*]|\*[^\)])*\*\)", priority = 0)]
-    // The following are common but not valid IEC 61131-3. We want to recognize the
-    // tokens so that we can generate meaningful errors.
+    // The pattern's three alternatives are, in order:
+    // - `(* ... *)`, the IEC 61131-3 comment.
+    // - `// ...` and `/* ... */`, which are common but not valid IEC 61131-3.
+    //   We want to recognize the tokens so that we can generate meaningful
+    //   errors.
     // A line comment stops before its line terminator, which lexes as the
     // usual `Newline` token, so the comment's text and span cover only the
     // comment (the LSP token length and the P0004 span are taken from them).
-    #[regex(r"//[^\r\n]*", priority = 0, allow_greedy = true)]
-    #[regex(r"/\*(?:[^*]|\*[^/])*\*/", priority = 0)]
+    //
+    // The alternatives share one `#[regex]` because Clippy's
+    // `duplicated_attributes` lint reports `priority = 0` repeated across
+    // separate `#[regex]` attributes on one variant.
+    #[regex(
+        r"\(\*(?:[^*]|\*[^\)])*\*\)|//[^\r\n]*|/\*(?:[^*]|\*[^/])*\*/",
+        priority = 0,
+        allow_greedy = true
+    )]
     Comment,
 
     // Grouping and other markers
@@ -314,6 +323,11 @@ pub enum TokenType {
     #[token("END_STRUCT", ignore(case))]
     EndStruct,
 
+    #[token("UNION", ignore(case))]
+    Union,
+    #[token("END_UNION", ignore(case))]
+    EndUnion,
+
     #[token("TASK", ignore(case))]
     Task,
     #[token("END_TASK", ignore(case))]
@@ -346,6 +360,14 @@ pub enum TokenType {
     VarInOut,
     #[token("VAR_TEMP", ignore(case))]
     VarTemp,
+
+    // Not in IEC 61131-3; demoted unless `allow_var_inst`.
+    #[token("VAR_INST", ignore(case))]
+    VarInst,
+
+    // Not in IEC 61131-3; demoted unless `allow_var_stat`.
+    #[token("VAR_STAT", ignore(case))]
+    VarStat,
     #[token("VAR_EXTERNAL", ignore(case))]
     VarExternal,
     #[token("VAR_ACCESS", ignore(case))]
@@ -403,23 +425,28 @@ pub enum TokenType {
     #[token("POINTER", ignore(case))]
     Pointer,
 
+    // A date/time keyword with a short spelling (`TOD`, `DT`, `LTOD`, `LDT`)
+    // writes the short one as `#[regex]`, because Clippy's
+    // `duplicated_attributes` lint reports `ignore(case)` repeated across
+    // separate `#[token]` attributes on one variant. For a pattern of letters
+    // logos builds the same matcher, at the same priority, from either.
     #[token("DATE", ignore(case))]
     Date,
     #[token("TIME_OF_DAY", ignore(case))]
-    #[token("TOD", ignore(case))]
+    #[regex("TOD", ignore(case))]
     TimeOfDay,
     #[token("DATE_AND_TIME", ignore(case))]
-    #[token("DT", ignore(case))]
+    #[regex("DT", ignore(case))]
     DateAndTime,
 
     // IEC 61131-3 Edition 3 (2013) long date/time types
     #[token("LDATE", ignore(case))]
     Ldate,
     #[token("LTIME_OF_DAY", ignore(case))]
-    #[token("LTOD", ignore(case))]
+    #[regex("LTOD", ignore(case))]
     Ltod,
     #[token("LDATE_AND_TIME", ignore(case))]
-    #[token("LDT", ignore(case))]
+    #[regex("LDT", ignore(case))]
     Ldt,
 
     #[token("STRING", ignore(case))]
@@ -434,6 +461,10 @@ pub enum TokenType {
     Lword,
     #[token("WSTRING", ignore(case))]
     WString,
+    /// The CODESYS/TwinCAT one-bit Boolean type. A keyword only under
+    /// `allow_bit_type`; otherwise demoted to an identifier.
+    #[token("BIT", ignore(case))]
+    Bit,
 
     // B.1.3.2 Generic data types
     #[token("ANY", ignore(case))]
@@ -459,9 +490,13 @@ pub enum TokenType {
 
     #[regex(r"%[IQM]\*", ignore(case))]
     DirectAddressIncomplete,
+    /// Direct address: `%`, a location prefix, an optional size prefix, then
+    /// one or more `.`-separated integers of any number of digits, each
+    /// allowing a single `_` between digits (IEC 61131-3 B.1.4.1
+    /// `direct_variable`, whose fields are `integer ::= digit {['_'] digit}`).
     // `[0-9]` rather than `\d`: `\d` matches any Unicode decimal digit, and
     // IEC 61131-3 defines a digit as `0`..`9`.
-    #[regex(r"%[IQM]([XBWDL])?([0-9](\.[0-9])*)", ignore(case))]
+    #[regex(r"%[IQM][XBWDL]?[0-9](_?[0-9])*(\.[0-9](_?[0-9])*)*", ignore(case))]
     DirectAddress,
     /// Partial-access bit selector: `%X<digits>` (case-insensitive), used as
     /// `var.%Xn` to access bit `n` of an integer variable. IEC 61131-3:2013
@@ -629,6 +664,8 @@ impl TokenType {
             TokenType::Step => "'STEP'",
             TokenType::Struct => "'STRUCT'",
             TokenType::EndStruct => "'END_STRUCT'",
+            TokenType::Union => "'UNION'",
+            TokenType::EndUnion => "'END_UNION'",
             TokenType::Task => "'TASK'",
             TokenType::EndTask => "'END_TASK'",
             TokenType::Transition => "'TRANSITION'",
@@ -643,6 +680,8 @@ impl TokenType {
             TokenType::VarOutput => "'VAR_OUTPUT'",
             TokenType::VarInOut => "'VAR_IN_OUT'",
             TokenType::VarTemp => "'VAR_TEMP'",
+            TokenType::VarInst => "'VAR_INST'",
+            TokenType::VarStat => "'VAR_STAT'",
             TokenType::VarExternal => "'VAR_EXTERNAL'",
             TokenType::VarAccess => "'VAR_ACCESS'",
             TokenType::VarConfig => "'VAR_CONFIG'",
@@ -679,6 +718,7 @@ impl TokenType {
             TokenType::Dword => "'DWORD'",
             TokenType::Lword => "'LWORD'",
             TokenType::WString => "'WSTRING'",
+            TokenType::Bit => "'BIT'",
             TokenType::Any => "'ANY'",
             TokenType::AnyDerived => "'ANY_DERIVED'",
             TokenType::AnyElementary => "'ANY_ELEMENTARY'",
@@ -690,7 +730,9 @@ impl TokenType {
             TokenType::AnyString => "'ANY_STRING'",
             TokenType::AnyDate => "'ANY_DATE'",
             TokenType::DirectAddressIncomplete => "'%I*' | '%Q*' | '%M*' (incomplete address)",
-            TokenType::DirectAddress => "%[IQM]([XBWDL])?([0-9](\\.[0-9])*) (direct address)",
+            TokenType::DirectAddress => {
+                "%[IQM][XBWDL]?[0-9](_?[0-9])*(\\.[0-9](_?[0-9])*)* (direct address)"
+            }
             TokenType::PartialAccessBit => "'%X<n>' (partial-access bit selector)",
             TokenType::PartialAccessByte => "'%B<n>' (partial-access byte selector)",
             TokenType::PartialAccessWord => "'%W<n>' (partial-access word selector)",
@@ -862,6 +904,8 @@ mod tests {
             (Step, "STEP"),
             (Struct, "STRUCT"),
             (EndStruct, "END_STRUCT"),
+            (Union, "UNION"),
+            (EndUnion, "END_UNION"),
             (Task, "TASK"),
             (EndTask, "END_TASK"),
             (Transition, "TRANSITION"),
@@ -876,6 +920,8 @@ mod tests {
             (VarOutput, "VAR_OUTPUT"),
             (VarInOut, "VAR_IN_OUT"),
             (VarTemp, "VAR_TEMP"),
+            (VarInst, "VAR_INST"),
+            (VarStat, "VAR_STAT"),
             (VarExternal, "VAR_EXTERNAL"),
             (VarAccess, "VAR_ACCESS"),
             (VarConfig, "VAR_CONFIG"),
@@ -907,6 +953,7 @@ mod tests {
             (Dword, "DWORD"),
             (Lword, "LWORD"),
             (WString, "WSTRING"),
+            (Bit, "BIT"),
             (Any, "ANY"),
             (AnyDerived, "ANY_DERIVED"),
             (AnyElementary, "ANY_ELEMENTARY"),

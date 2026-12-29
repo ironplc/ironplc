@@ -92,6 +92,7 @@ fn compile_when_not_implemented_then_primary_label_on_its_line(
 ) {
     let options = CompilerOptions {
         allow_fb_inheritance: true,
+        allow_property: true,
         ..CompilerOptions::default()
     };
     let result = try_parse_and_compile(source, &options);

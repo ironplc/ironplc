@@ -102,25 +102,21 @@ fn call_when_mux_input_of_another_type_then_internal_error() {
     ));
 }
 
-/// REQ-LOW-ir-145: `INT_TO_BCD` of a signed integer takes that integer and
-/// returns the bit string as wide as it; an unsigned argument is refused.
+/// REQ-LOW-ir-145: `INT_TO_BCD` takes an unsigned 64-bit value at every
+/// width and returns the bit string; a value of another type is refused.
 #[test]
-fn call_when_int_to_bcd_of_signed_then_bit_string_result() {
-    let f = fixture();
-    let call = Expr::call(
-        Intrinsic::IntToBcdI32,
-        vec![Arg::Value(f.read(f.dint))],
-        span(),
-    )
-    .unwrap();
+fn call_when_int_to_bcd_then_takes_u64_and_returns_bit_string() {
+    let int_to_bcd = Intrinsic::IntToBcdU16(DigitOverflow::Trap);
+    let value = Expr::integer(369, ScalarType::I64(Signedness::Unsigned), span()).unwrap();
+    let call = Expr::call(int_to_bcd, vec![Arg::Value(value)], span()).unwrap();
     assert_eq!(call.ty(), U32);
     assert_eq!(
         call.to_string(),
-        "(call int_to_bcd_i32 i32u (read i32s v0))"
+        "(call int_to_bcd_u16 i32u (const i64u 369))"
     );
-    let unsigned = Expr::integer(5, U32, span()).unwrap();
+    let f = fixture();
     assert!(is_internal_error_naming(
-        Expr::call(Intrinsic::IntToBcdI32, vec![Arg::Value(unsigned)], span(),),
+        Expr::call(int_to_bcd, vec![Arg::Value(f.read(f.dint))], span()),
         "Expr::call"
     ));
 }
@@ -185,6 +181,41 @@ fn call_when_arguments_do_not_match_function_then_internal_error() {
             "ProgramBuilder::call"
         ));
     }
+}
+
+/// REQ-LOW-lowering-212: a value for a parameter stored narrower than its
+/// operation type is narrowed to the parameter's width or already fits it,
+/// as a value stored to it is (REQ-LOW-lowering-046): a call or a call
+/// statement passing any other value is refused.
+#[test]
+fn call_when_value_for_narrow_parameter_not_narrowed_then_internal_error() {
+    let mut f = fixture();
+    let pou = f.b.push_pou(name("g"));
+    let (narrow, wide) = (f.ty(f.int), f.ty(f.dint));
+    let mut var = |text: &str, ty| f.b.push_variable(name(text), Owner::Pou(pou), ty).unwrap();
+    let (parameter, result) = (var("x", narrow), var("g", wide));
+    f.b.declare_function(pou, vec![parameter], result, &span())
+        .unwrap();
+    let call = |value| f.b.call(pou, vec![Arg::Value(value)], span());
+    let sum = Expr::binary(BinaryOp::Add, int(1), int(2), span()).unwrap();
+
+    assert!(is_internal_error_naming(
+        call(sum.clone()),
+        "ProgramBuilder::call"
+    ));
+    assert!(is_internal_error_naming(
+        f.b.call_stmt(pou, vec![Arg::Value(sum.clone())], span()),
+        "ProgramBuilder::call_stmt"
+    ));
+    assert!(call(f.read(f.dint)).is_err());
+    assert!(call(int(32768)).is_err());
+    let to_byte = Expr::truncate(NarrowWidth::B8, sum.clone(), span()).unwrap();
+    assert!(call(to_byte).is_err());
+
+    let truncated = Expr::truncate(NarrowWidth::B16, sum, span()).unwrap();
+    assert!(call(truncated).is_ok());
+    assert!(call(int(32767)).is_ok());
+    assert!(call(f.read(f.sint)).is_ok());
 }
 
 /// A function's parameters and result are variables it owns, none of them

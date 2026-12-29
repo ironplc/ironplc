@@ -80,6 +80,12 @@ The key design constraint is that `VmRunning<'a>` borrows all buffers with lifet
 
 The UI auto-recompiles when the source changes: if the editor content has been modified since the last `load_program`, clicking Step calls `load_program` first, then `step`.
 
+#### Fuel
+
+Every path that executes code (`run`, `run_source`, `load_program` and `step`) gives initialization, and then each scan, its own allowance of 10,000,000 units of [fuel](vm-instruction-budget.md): one unit per taken jump or call. A scan that never finishes, such as `WHILE TRUE DO ... END_WHILE`, runs out and stops with V4010, which the UI reports like any other VM trap. Without it the web worker that runs the VM would spin forever, and every later request would queue behind it.
+
+The allowance is set before each scan rather than pooled across the scans of a call, so a call that asks for many scans stops in the first scan that never finishes. An endless loop reaches V4010 in about half a second in WASM; a 100,000-pass loop spends about 1% of a scan's allowance. Fuel counts jumps and calls, not time, so the same program stops at the same point on every visitor's machine. The front end's separate cycle-overrun check (V4003), which compares a step's measured time with the step interval, is unchanged.
+
 ### Web Frontend: `playground/`
 
 Vanilla HTML/CSS/JS — no framework.

@@ -70,7 +70,9 @@ impl Snapshot {
     }
 
     /// The program or global variable `name`, matched without regard to case
-    /// as IEC identifiers are.
+    /// as IEC identifiers are. Fails the test when `name` is not one a test
+    /// reads: a name the program does not declare, or a variable that is not
+    /// a value, such as a structure or a reference.
     fn variable(&self, name: &str) -> (&Value, &Declared) {
         self.variables
             .iter()
@@ -83,7 +85,7 @@ impl Snapshot {
                     .map(|(name, _, _)| name.as_str())
                     .collect();
                 panic!(
-                    "the program declares no variable `{name}`; it declares {}",
+                    "the program declares no variable `{name}` a test can read; it declares {}",
                     declared.join(", ")
                 )
             })

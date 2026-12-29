@@ -84,11 +84,13 @@ declared in programs, globals, functions and function block bodies.
 - Function block instances as fields of structures or of other function
   blocks — codegen does not lay these out yet. The format can express them
   (a field with a composite reference of kind `FUNCTION_BLOCK`) once it does.
-- Writing or forcing values.
+- Writing or forcing values, which
+  [Writing and Forcing Variables](variable-forcing.md) specifies.
 - Expression evaluation. Each child carries an `evaluateName` in IEC syntax
   so the v1 `evaluate` subset in [Debugger Support](debugger-support.md) can
   resolve it later.
-- The playground and the LSP run panel. Both render through the same
+- The playground and the LSP run panel
+  ([Variable History](variable-history.md)). Both render through the same
   renderer and can adopt the tree later; this design changes neither.
 
 ## Design decisions
@@ -273,7 +275,7 @@ of composite types cannot collide:
 
 | Range | Source |
 |-------|--------|
-| `0x0000`–`0x0FFF` | Standard library function blocks; the id is the `FB_CALL` type id (`TON` = `0x0010`, `CTU` = `0x0020`, …) |
+| `0x0000`–`0x0FFF` | Standard library function blocks; the id is the `FB_CALL` type id (`TON` = `0x0010`, `CTU_DINT` = `0x0020`, …) |
 | `0x1000`–`0x7FFF` | User-defined function blocks; the id is the `FB_CALL` type id assigned by codegen |
 | `0x8000`–`0xFFFF` | Structures, assigned by codegen in first-reference order |
 
@@ -336,7 +338,9 @@ Tags 7 (`LD_RUNG_MAP`) and 8 (`FBD_NETWORK_MAP`) stay reserved for the
 graphical languages. Tag 4 is retired rather than reused so that "tag 4" means
 one thing in the history of the format.
 
-**REQ-VI-container-035** The container format version is 4. A reader rejects
+**REQ-VI-container-035** This change bumps the container format version to 4
+(later bumps are listed under REQ-CF-container-003 in
+[bytecode-container-format.md](bytecode-container-format.md)). A reader rejects
 any other version, as it does today; there is no dual-format reader.
 
 ## 2. What codegen emits
@@ -562,8 +566,9 @@ and `type` equal to its type name.
 unresolved or unreadable aggregate (§3.4) has `variablesReference` zero and
 shows its placeholder as its value.
 
-The `Program` and `Runtime` scopes, and their `variablesReference` handles,
-are unchanged. Which scope lists a variable is the concern of
+The scopes, and their `variablesReference` handles, are unchanged. The scopes
+use the references below 2^20, so the references allocated here start at 2^20.
+Which scope lists a variable is the concern of
 [Debugger Support — Scopes](debugger-support.md#scopes); what a variable
 expands into is the concern of this design, and does not depend on the scope.
 

@@ -124,6 +124,14 @@ a backend, unless the guard lists it as one that builds the lowered program or
 passes it to a backend. A new backend is therefore covered from its first
 commit without registering anywhere and without a test of its own.
 
+A crate that packages the bytecode backend's output for a host, such as
+`ironplc-oip`, which writes the OIP controller module, is not a backend: it
+reads the lowered program only for what the container does not record, such as
+instance names and direct addresses, and decides nothing about what the
+program means. The guard lists such crates. They may depend on
+`ironplc-container` and `ironplc-vm`, and, like a backend, on no front-end crate
+and no backend. Decided by Garret.
+
 ### Shared pieces still in bytecode crates
 
 Some things every backend needs grew up inside the bytecode backend. When you

@@ -1,6 +1,6 @@
 //! The setup of the storage the layout gives a variable before its starting
 //! value is stored, by `init` and by each prologue from the lowered program
-//! (`lowered/init.rs`, `lowered/prologue.rs`). The layout itself is decided
+//! (`body/init.rs`, `body/prologue.rs`). The layout itself is decided
 //! first (`layout/`).
 
 use crate::access::Named;
@@ -39,6 +39,7 @@ pub(crate) fn set_up_storage(
             array.desc_index,
             array.is_string_element,
         );
+        let data_offset = crate::compile_struct_init::fixed_offset(data_offset, span)?;
         let offset_const = ctx.add_i32_constant(data_offset as i32);
         emitter.emit_load_const_i32(offset_const);
         emitter.emit_store_var_i32(var_index);
@@ -51,7 +52,13 @@ pub(crate) fn set_up_storage(
         emitter.emit_str_init(info.data_offset, info.max_length, info.char_width);
         return Ok(());
     }
-    if let Some(info) = ctx.fb_instance(id) {
+    // An array of instances is set up as its first element is: its slot
+    // holds the offset of the first element, and what the first element
+    // holds is what every element holds (`instance_arrays.rs`).
+    let instance = ctx
+        .fb_instance(id)
+        .or_else(|| ctx.fb_array(id).map(|array| &array.first));
+    if let Some(info) = instance {
         let (data_offset, var_index, held) = (info.data_offset, info.var_index, info.held.clone());
         let offset_const = ctx.add_i32_constant(data_offset as i32);
         emitter.emit_load_const_i32(offset_const);

@@ -235,9 +235,11 @@ impl Visitor<Infallible> for RuleRangeLimits {
     }
 
     fn visit_array_subranges(&mut self, node: &ArraySubranges) -> Result<(), Infallible> {
-        for range in &node.ranges {
-            if self.in_type_declaration || self.check_array_bounds(range) {
-                self.check(range, RangeContext::ArrayDimension);
+        if let ArrayBounds::Fixed(ranges) = &node.bounds {
+            for range in ranges {
+                if self.in_type_declaration || self.check_array_bounds(range) {
+                    self.check(range, RangeContext::ArrayDimension);
+                }
             }
         }
         node.recurse_visit(self)
@@ -276,6 +278,20 @@ TYPE
 END_TYPE",
         Problem::SubrangeMinStrictlyLessMax,
         "10"
+    );
+
+    // A subrange written in place as an array's element type is a subrange
+    // like any other: its bounds are checked, not the array's.
+    rule_err_at!(
+        apply_when_array_subrange_element_inverted_then_error,
+        "
+PROGRAM main
+    VAR
+        arr : ARRAY[1..3] OF INT(9..-9);
+    END_VAR
+END_PROGRAM",
+        Problem::SubrangeMinStrictlyLessMax,
+        "9"
     );
 
     rule_err!(

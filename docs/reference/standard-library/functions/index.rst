@@ -2,9 +2,11 @@
 Functions
 =========
 
-IEC 61131-3 defines a set of standard functions available in all
-programming languages. Functions are stateless — they produce the same
-output for the same inputs every time.
+IEC 61131-3 defines a set of standard functions. Functions are stateless —
+they produce the same output for the same inputs every time.
+
+Which of these functions a program has depends on the selected base set. See
+:ref:`standard-library-availability`.
 
 Numeric Functions
 -----------------
@@ -51,6 +53,8 @@ Trigonometric Functions
      - Arc cosine
    * - :doc:`ATAN <atan>`
      - Arc tangent
+   * - :doc:`ATAN2 <atan2>`
+     - Arc tangent of two inputs
 
 Arithmetic Functions
 --------------------
@@ -240,6 +244,19 @@ Time and Date Functions
    * - :doc:`DT_TO_TOD <dt_to_tod>`
      - Extract time-of-day from datetime
 
+Array Functions
+---------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 80
+
+   * - Function
+     - Description
+   * - :doc:`LOWER_BOUND / UPPER_BOUND <array_bounds>`
+     - Bounds of a variable-length array parameter (requires
+       ``--allow-variable-length-arrays``)
+
 Type Conversion Functions
 -------------------------
 
@@ -252,7 +269,8 @@ Type Conversion Functions
    * - :doc:`Type conversions <type-conversions>`
      - Type conversion functions (``*_TO_*``)
    * - :doc:`BCD_TO_INT / INT_TO_BCD <bcd>`
-     - BCD conversion functions
+     - BCD conversion functions, including the typed forms such as
+       ``WORD_BCD_TO_UINT`` and ``UINT_TO_BCD_WORD``
 
 .. toctree::
    :maxdepth: 1
@@ -270,6 +288,7 @@ Type Conversion Functions
    asin
    acos
    atan
+   atan2
    add
    sub
    mul
@@ -329,6 +348,7 @@ Type Conversion Functions
    concat_date_tod
    dt_to_date
    dt_to_tod
+   array_bounds
    type-conversions
    trunc
    bcd

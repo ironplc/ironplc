@@ -53,3 +53,15 @@ To fix this error, ensure the variable being invoked is a function block instanc
    CallerInstance(CalleeInstance);  (* Correct: CalleeInstance is a function block *)
    END_PROGRAM
 
+A method call reports the same error when the variable it is called on does
+not hold a function block instance:
+
+.. code-block::
+
+   PROGRAM main
+   VAR
+       pCount : POINTER TO INT;
+   END_VAR
+
+   pCount^.Start();  (* Error: pCount^ is an INT, not a function block instance *)
+   END_PROGRAM

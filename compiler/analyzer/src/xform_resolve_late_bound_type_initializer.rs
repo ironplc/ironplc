@@ -8,7 +8,9 @@ use ironplc_dsl::common::*;
 use ironplc_dsl::core::{Located, SourceSpan};
 use ironplc_dsl::diagnostic::{Diagnostic, Label};
 use ironplc_dsl::fold::Fold;
-use ironplc_dsl::textual::{Expr, ExprKind, NamedVariable, SymbolicVariableKind, Variable};
+use ironplc_dsl::textual::{
+    Expr, ExprKind, NamedVariable, StructuredVariable, SymbolicVariableKind, Variable,
+};
 use ironplc_dsl::visitor::Visitor;
 use ironplc_problems::Problem;
 use log::trace;
@@ -16,6 +18,8 @@ use log::trace;
 use crate::scoped_table::{ScopedTable, Value};
 use crate::semantic_type::SemanticType;
 use crate::type_environment::TypeEnvironment;
+
+mod nested_type;
 
 /// Derived data types declared.
 ///
@@ -240,9 +244,32 @@ impl TypeResolver<'_> {
                     initial_value: Some(EnumeratedValue {
                         type_name: None,
                         value,
+                        dotted: false,
                         explicit_value: None,
                     }),
                 })
+            }
+            // `Type.value`. An enumeration (or an alias of one, when the written
+            // type is an enumeration) takes it as a value; for any other type
+            // it is a constant reached through a name, such as `GVL.limit`.
+            (LateResolvedInitialValue::Dotted(value), kind) => {
+                let names_enumeration = matches!(kind, ResolvedKind::Enumeration)
+                    || value.type_name.as_ref().is_some_and(|written| {
+                        matches!(self.classify(written), Some(ResolvedKind::Enumeration))
+                    });
+                if names_enumeration {
+                    InitialValueAssignmentKind::EnumeratedType(EnumeratedInitialValueAssignment {
+                        type_name: name,
+                        initial_value: Some(*value),
+                    })
+                } else {
+                    InitialValueAssignmentKind::SimpleExpr(SimpleExprInitializer {
+                        type_name: name,
+                        initial_value: Expr::new(ExprKind::Variable(Variable::Symbolic(
+                            dotted_variable(&value),
+                        ))),
+                    })
+                }
             }
             // A named constant for any other type: a constant expression,
             // which `xform_fold_initializer_expressions` evaluates or
@@ -259,7 +286,47 @@ impl TypeResolver<'_> {
     }
 }
 
+/// The variable reference `a.b`, or `a.b.c`, that a dotted initial value names when it
+/// is not an enumerated value.
+fn dotted_variable(value: &EnumeratedValue) -> SymbolicVariableKind {
+    let written = value
+        .type_name
+        .as_ref()
+        .expect("a dotted value always carries the name before the dot");
+    // `a.b.c`, read as `Lib.Type.value`, names the variable `a.b.c`.
+    let mut names = written.prefix.iter().chain(std::iter::once(&written.id));
+    let first = names
+        .next()
+        .expect("a type name always has its own name")
+        .clone();
+    let record = names.fold(
+        SymbolicVariableKind::Named(NamedVariable { name: first }),
+        |record, field| {
+            SymbolicVariableKind::Structured(StructuredVariable {
+                record: Box::new(record),
+                field: field.clone(),
+            })
+        },
+    );
+    SymbolicVariableKind::Structured(StructuredVariable {
+        record: Box::new(record),
+        field: value.value.clone(),
+    })
+}
+
 impl Fold<Diagnostic> for TypeResolver<'_> {
+    /// Resolves the element or referenced type written inside the variable's
+    /// type (`ARRAY ... OF T`, `REF_TO T`), then the declaration itself. An
+    /// undeclared one is diagnosed and the declaration kept as written, as
+    /// for an undeclared variable type.
+    fn fold_var_decl(&mut self, node: VarDecl) -> Result<VarDecl, Diagnostic> {
+        let declared = |name: &TypeName| self.types.find(name).is_some();
+        if let Err(diagnostic) = nested_type::resolve(self.type_environment, &declared, &node) {
+            self.diagnostics.push(diagnostic);
+        }
+        VarDecl::recurse_fold(node, self)
+    }
+
     fn fold_initial_value_assignment_kind(
         &mut self,
         node: InitialValueAssignmentKind,
@@ -327,12 +394,15 @@ impl Fold<Diagnostic> for TypeResolver<'_> {
                         TypeDefinitionKind::Interface => Ok(InitialValueAssignmentKind::Interface(
                             InterfaceInitializer { type_name: name },
                         )),
-                        TypeDefinitionKind::Structure => Ok(InitialValueAssignmentKind::Structure(
-                            StructureInitializationDeclaration {
-                                type_name: name,
-                                elements_init: vec![],
-                            },
-                        )),
+                        TypeDefinitionKind::Structure
+                        | TypeDefinitionKind::StructureInitialization => {
+                            Ok(InitialValueAssignmentKind::Structure(
+                                StructureInitializationDeclaration {
+                                    type_name: name,
+                                    elements_init: vec![],
+                                },
+                            ))
+                        }
                         TypeDefinitionKind::String(width, length) => {
                             Ok(InitialValueAssignmentKind::String(StringInitializer {
                                 length: Some(length.clone()),

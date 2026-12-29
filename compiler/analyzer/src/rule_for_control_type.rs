@@ -62,7 +62,7 @@ use crate::{
     semantic_type::SemanticType,
     symbol_environment::ScopeTracker,
     value_type,
-    variable_type::declared_type_id,
+    variable_type::type_id,
 };
 
 pub fn apply(
@@ -111,8 +111,9 @@ impl RuleForControlType<'_> {
     /// when a `FOR` loop cannot count with it; `None` when it can or when the
     /// type is not known.
     fn uncountable_type(&self, node: &For) -> Option<String> {
-        let id = declared_type_id(&node.control, self.context.symbols(), &self.scope.current())?;
         let types = self.context.types();
+        let scope = self.scope.current();
+        let id = type_id(&node.control, self.context.symbols(), types, &scope)?;
         if is_countable(&types.get_by_id(id)?.representation) {
             return None;
         }
@@ -388,5 +389,37 @@ END_PROGRAM";
             (location.start, location.end),
             (start, start + "level".len())
         );
+    }
+
+    // An element of an array counts as its element type does.
+    #[rstest]
+    #[case::integer_element("DINT", false)]
+    #[case::real_element("REAL", true)]
+    fn apply_when_control_is_array_element_then_judges_element_type(
+        #[case] element_type: &str,
+        #[case] reported: bool,
+    ) {
+        let program = format!(
+            "
+PROGRAM main
+VAR
+    o : ARRAY[1..2] OF {element_type};
+    n : INT;
+END_VAR
+    FOR o[1] := 1 TO 3 DO
+        n := n + 1;
+    END_FOR;
+END_PROGRAM"
+        );
+        let options = CompilerOptions {
+            allow_array_element_for_control: true,
+            ..edition3_options()
+        };
+        let codes: Vec<String> = diagnostic_codes(&rule_diagnostics(apply, &program, &options))
+            .into_iter()
+            .map(str::to_string)
+            .collect();
+        let expected = if reported { p4091() } else { vec![] };
+        assert_eq!(codes, expected);
     }
 }

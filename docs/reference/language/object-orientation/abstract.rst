@@ -52,7 +52,7 @@ Example
 -------
 
 .. playground::
-   :dialect: iec61131-3-ed3
+   :profile: iec61131-3-ed3
 
    FUNCTION_BLOCK ABSTRACT FB_BaseAxis
        VAR
@@ -79,7 +79,7 @@ Naming the abstract type in the declaration instead reports
 :doc:`P4045 </reference/compiler/problems/P4045>`:
 
 .. playground::
-   :dialect: iec61131-3-ed3
+   :profile: iec61131-3-ed3
 
    FUNCTION_BLOCK ABSTRACT FB_BaseAxis
    END_FUNCTION_BLOCK

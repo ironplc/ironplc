@@ -13,6 +13,17 @@
 //! `ANY_NUM`, ...) that standard-library signatures use, untyped-literal
 //! inference (ADR-0028), lossless widening (ADR-0029), and the flag-gated
 //! cross-family widening (ADR-0031).
+//!
+//! An unsigned integer literal written without a prefix has a category of
+//! its own, [`GenericTypeName::UnsignedIntLiteral`], so that it can be told
+//! from an integer whose width its context picks (`ANY_INT`, such as the
+//! result of `TRUNC`). The relation judges the two alike, except where a bit
+//! string is expected: IEC 61131-3 defines an integer literal as representing
+//! a `BYTE`, `WORD`, `DWORD` or `LWORD` value too, so the literal is accepted
+//! as one in every dialect, while `ANY_INT` is accepted as one only with
+//! `--allow-untyped-int-to-bit-string` (ADR-0067). A bitwise operation on
+//! literals is [`GenericTypeName::UntypedBitString`], a bit string and not an
+//! integer.
 
 use ironplc_dsl::common::*;
 use ironplc_dsl::time::TemporalWidth;
@@ -25,8 +36,9 @@ use ironplc_parser::options::CompilerOptions;
 /// to `GenericTypeName::is_compatible_with`.
 ///
 /// Bare integer literals (ANY_INT) are also accepted where REAL or LREAL
-/// is expected. This is type inference for untyped literals, not implicit
-/// widening of typed expressions (see ADR-0028).
+/// is expected, and an unsigned one where BYTE, WORD, DWORD or LWORD is.
+/// This is type inference for untyped literals, not implicit widening of
+/// typed expressions (see ADR-0028 and ADR-0067).
 pub(crate) fn are_types_compatible(
     expected: &TypeName,
     actual: &TypeName,
@@ -48,7 +60,7 @@ pub(crate) fn are_types_compatible(
             }
             // Bare integer literals (ANY_INT) can be inferred as REAL/LREAL.
             // See ADR-0028 for rationale.
-            if generic == GenericTypeName::AnyInt
+            if is_integer_category(&generic)
                 && matches!(
                     elementary,
                     ElementaryTypeName::REAL | ElementaryTypeName::LREAL
@@ -56,11 +68,11 @@ pub(crate) fn are_types_compatible(
             {
                 return true;
             }
-            // Bare integer literals (ANY_INT) to ANY_BIT types (BYTE, WORD, etc.)
-            // requires --allow-int-literal-to-bit-string. This is literal
-            // typing, not widening. See ADR-0031.
-            if options.allow_int_literal_to_bit_string
-                && generic == GenericTypeName::AnyInt
+            // An unsigned integer literal is a bit-string literal where a
+            // bit string is expected; an integer whose width its context
+            // picks is one only with --allow-untyped-int-to-bit-string. This
+            // is literal typing, not widening. See ADR-0067.
+            if is_bit_string_category(&generic, options)
                 && matches!(
                     elementary,
                     ElementaryTypeName::BYTE
@@ -87,7 +99,8 @@ pub(crate) fn are_types_compatible(
             {
                 return true;
             }
-            // Cross-family conversion at equal width (UDINT ↔ DWORD, both
+            // Cross-family conversion at equal width (a bit string and the
+            // unsigned integer of its width, such as UINT ↔ WORD, both
             // directions). Widens nothing, so it is a separate flag.
             if options.allow_cross_family_conversion
                 && actual_elem.can_convert_cross_family_to(&expected_elem)
@@ -107,6 +120,41 @@ pub(crate) fn are_types_compatible(
         }
     }
     false
+}
+
+/// Returns true if a value of type `actual` may be stored where `expected`
+/// is required: assigned to a variable of it, or passed to a parameter of it.
+///
+/// This is [`are_types_compatible`], and also the conversions that may change
+/// the value: with `--allow-implicit-integer-conversion`, any integer or bit
+/// string to any other (ADR-0079), and with `--allow-implicit-real-narrowing`,
+/// an `LREAL` to a `REAL` (ADR-0083). An operator asks `are_types_compatible`
+/// instead: which type an operation computes at does not depend on those
+/// flags, so `d + i` on a `DINT` and an `INT` is computed as a `DINT`, and
+/// `l + r` on an `LREAL` and a `REAL` as an `LREAL`, with them as without
+/// them.
+pub(crate) fn is_storable_as(
+    expected: &TypeName,
+    actual: &TypeName,
+    options: &CompilerOptions,
+) -> bool {
+    are_types_compatible(expected, actual, options)
+        || converts_with_change(expected, actual, options)
+}
+
+/// Whether a flag allows a value of type `actual` to be stored as one of
+/// `expected` that may differ from it.
+fn converts_with_change(expected: &TypeName, actual: &TypeName, options: &CompilerOptions) -> bool {
+    match (
+        ElementaryTypeName::try_from(&expected.id),
+        ElementaryTypeName::try_from(&actual.id),
+    ) {
+        (Ok(expected), Ok(actual)) => {
+            (options.allow_implicit_integer_conversion && actual.can_convert_integer_to(&expected))
+                || (options.allow_implicit_real_narrowing && actual.can_round_to(&expected))
+        }
+        _ => false,
+    }
 }
 
 /// The temporal family a type belongs to, and which of its two widths it is.
@@ -195,8 +243,8 @@ fn is_compatible_with_generic_param(
 /// In practice `actual` originates from an untyped literal (`ANY_INT` for integer
 /// literals, `ANY_REAL` for real literals) or an unresolved generic function
 /// return. The relation models the IEC 61131-3 generic-type hierarchy plus the
-/// integer-literal-to-real inference from ADR-0028 and the flag-gated
-/// integer-literal-to-bit-string case from ADR-0031.
+/// integer-literal-to-real inference from ADR-0028 and the
+/// integer-literal-to-bit-string inference from ADR-0067.
 fn generic_actual_satisfies(
     actual: &GenericTypeName,
     expected: &GenericTypeName,
@@ -208,19 +256,43 @@ fn generic_actual_satisfies(
     }
     match expected {
         Any | AnyElementary => true,
-        AnyMagnitude => matches!(actual, AnyInt | AnyReal | AnyNum | AnyMagnitude),
-        AnyNum => matches!(actual, AnyInt | AnyReal | AnyNum),
-        // Integer literals infer as real (ADR-0028).
-        AnyReal => matches!(actual, AnyReal | AnyInt),
-        AnyInt => matches!(actual, AnyInt),
-        // Integer literals to bit-string require their own flag (ADR-0031).
-        AnyBit => {
-            matches!(actual, AnyBit)
-                || (options.allow_int_literal_to_bit_string && *actual == AnyInt)
+        AnyMagnitude => {
+            is_integer_category(actual) || matches!(actual, AnyReal | AnyNum | AnyMagnitude)
         }
+        AnyNum => is_integer_category(actual) || matches!(actual, AnyReal | AnyNum),
+        // Integer literals infer as real (ADR-0028).
+        AnyReal => is_integer_category(actual) || matches!(actual, AnyReal),
+        AnyInt | UnsignedIntLiteral => is_integer_category(actual),
+        // Integer literals infer as bit strings (ADR-0067).
+        AnyBit | UntypedBitString => is_bit_string_category(actual, options),
         AnyString => matches!(actual, AnyString),
         AnyDate => matches!(actual, AnyDate),
         AnyDerived => false,
+    }
+}
+
+/// Returns true for the categories of an integer whose type its context
+/// picks: `ANY_INT`, and the category of an unsigned integer literal written
+/// without a prefix, which is judged as `ANY_INT`.
+fn is_integer_category(generic: &GenericTypeName) -> bool {
+    matches!(
+        generic,
+        GenericTypeName::AnyInt | GenericTypeName::UnsignedIntLiteral
+    )
+}
+
+/// Returns true for the categories a value of which is accepted where a
+/// `BYTE`, `WORD`, `DWORD` or `LWORD` is expected: a bit string whose width
+/// its context picks, an unsigned integer literal, which IEC 61131-3 lets
+/// stand for one (ADR-0067), and, with `--allow-untyped-int-to-bit-string`,
+/// an integer whose width its context picks.
+fn is_bit_string_category(generic: &GenericTypeName, options: &CompilerOptions) -> bool {
+    match generic {
+        GenericTypeName::AnyBit
+        | GenericTypeName::UntypedBitString
+        | GenericTypeName::UnsignedIntLiteral => true,
+        GenericTypeName::AnyInt => options.allow_untyped_int_to_bit_string,
+        _ => false,
     }
 }
 

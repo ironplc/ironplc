@@ -35,6 +35,7 @@ pub mod integrity;
 pub mod opcode;
 pub mod policy;
 pub mod reference;
+mod slot;
 mod string_layout;
 mod task_type;
 
@@ -59,6 +60,8 @@ mod program_variables;
 pub mod task_table;
 // Shared container fixtures. Compiled for this crate's own tests, and for
 // downstream test suites via the `test-support` feature.
+#[cfg(feature = "std")]
+mod object_table;
 #[cfg(all(feature = "std", any(test, feature = "test-support")))]
 pub mod test_support;
 #[cfg(feature = "std")]
@@ -74,15 +77,18 @@ pub use const_type::ConstType;
 pub use container_ref::{ContainerRef, ProgramEntryRef, TaskEntryRef};
 pub use error::ContainerError;
 pub use header::{
-    FileHeader, FLAG_HAS_DEBUG_SECTION, FLAG_HAS_SYSTEM_UPTIME, FLAG_HAS_TYPE_SECTION,
-    FORMAT_VERSION, HEADER_SIZE, MAGIC,
+    FileHeader, FLAG_HAS_DEBUG_SECTION, FLAG_HAS_SYSTEM_TIME_OF_DAY, FLAG_HAS_SYSTEM_UPTIME,
+    FLAG_HAS_TYPE_SECTION, FORMAT_VERSION, HEADER_SIZE, MAGIC,
 };
 pub use id_types::{
     ConstantIndex, FbTypeId, FunctionId, InstanceId, SlotIndex, SourceColumn, SourceFileId,
     SourceLine, TaskId, VarIndex,
 };
 pub use opcode::Opcode;
-pub use string_layout::{string_region_size, DEFAULT_STRING_MAX_LENGTH, STRING_HEADER_BYTES};
+pub use slot::Slot;
+pub use string_layout::{
+    string_region_size, StoredString, StringReadError, StringRef, STRING_HEADER_BYTES,
+};
 pub use task_type::TaskType;
 
 // std-only re-exports
@@ -100,14 +106,19 @@ pub use debug_format::{
 };
 #[cfg(feature = "std")]
 pub use debug_section::{
-    DebugSection, EnumDefEntry, FuncNameEntry, LineMapEntry, SourceFileEntry, StringLayoutEntry,
-    VarNameEntry, SOURCE_FILE_HASH_LEN,
+    DebugSection, EnumDefEntry, FuncNameEntry, LineMapEntry, ReadOnlyVarEntry, SourceFileEntry,
+    StringLayoutEntry, TaskNameEntry, VarNameEntry, SOURCE_FILE_HASH_LEN,
+};
+#[cfg(feature = "std")]
+pub use object_table::{
+    HeldField, HeldType, ObjectTable, ObjectTableDefect, RunObject, ScalarForm, SlotObject,
 };
 #[cfg(feature = "std")]
 pub use task_table::{ProgramInstanceEntry, TaskEntry, TaskTable};
 #[cfg(feature = "std")]
 pub use type_section::{
     ArrayDescriptor, FbTypeDescriptor, FieldEntry, FieldType, TypeSection, UserFbDescriptor,
+    SLOT_BYTES,
 };
 #[cfg(feature = "std")]
 pub use verify::{verify_stack_balance, StackImbalance};
@@ -120,6 +131,18 @@ mod spec_requirements {
     include!(concat!(env!("OUT_DIR"), "/spec_requirements.rs"));
 }
 #[cfg(test)]
+mod debug_section_bytes;
+#[cfg(test)]
+mod enum_values_tests;
+#[cfg(test)]
+mod long_names_tests;
+#[cfg(test)]
+mod object_table_tests;
+#[cfg(test)]
+mod read_only_vars_tests;
+#[cfg(test)]
 mod spec_conformance;
 #[cfg(test)]
 mod spec_conformance_behavior_policies;
+#[cfg(test)]
+mod task_names_tests;

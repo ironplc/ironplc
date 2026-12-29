@@ -14,23 +14,12 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use super::{DiscoveredProject, ProjectType};
+use super::declared_path::{ambiguous_reason, resolve_declared_path, DeclaredPath};
+use super::{DiscoveredProject, NamedProject, ProjectType};
 use crate::libraries::{LibraryName, LibraryReference};
 use ironplc_dsl::core::FileId;
 use ironplc_dsl::diagnostic::{Diagnostic, Label};
 use ironplc_problems::Problem;
-
-/// Bundled libraries TwinCAT provides to every PLC project without a
-/// reference anywhere in the `.plcproj` — the built-in (compiler-operator)
-/// surface. Discovering a TwinCAT project always activates these
-/// (`REQ-CL-sources-008`); there is no way to opt out, because there is no
-/// TwinCAT project without them.
-///
-/// Deliberately a hard-coded list for now: a manifest-driven "implicit"
-/// marker would need to express *which vendor's* project format implies the
-/// library, and that mechanism does not exist yet. When a second vendor
-/// project discovery arrives, replace this with the real mechanism.
-const TWINCAT_IMPLICIT_LIBRARIES: &[&str] = &["Tc2_BuiltIns"];
 
 /// Parse and merge a resolved, non-empty list of `.plcproj` paths into
 /// one compilation unit.
@@ -53,6 +42,7 @@ pub(super) fn merge_plcproj_projects(
     let mut merged_files = Vec::new();
     let mut merged_errors = Vec::new();
     let mut merged_library_references: Vec<LibraryReference> = Vec::new();
+    let mut merged_projects: Vec<NamedProject> = Vec::new();
     let mut seen_files = HashSet::new();
     let mut seen_libraries: HashSet<LibraryName> = HashSet::new();
     let mut merged_root_dir = dir.to_path_buf();
@@ -74,6 +64,7 @@ pub(super) fn merge_plcproj_projects(
             }
         }
 
+        let mut contributed = Vec::new();
         for file in project.files {
             // A file referenced by more than one sub-project (a shared
             // dependency) must only be loaded/declared once. Dedup by
@@ -83,55 +74,30 @@ pub(super) fn merge_plcproj_projects(
             // non-canonicalized paths that still name the same file.
             let key = fs::canonicalize(&file).unwrap_or_else(|_| file.clone());
             if seen_files.insert(key) {
-                merged_files.push(file);
+                merged_files.push(file.clone());
+                contributed.push(file);
             }
+        }
+        // A file is the first project's that lists it, as it is loaded once.
+        for named in project.projects {
+            merged_projects.push(NamedProject {
+                name: named.name,
+                manifest: named.manifest,
+                files: contributed.clone(),
+                references: named.references,
+            });
         }
         merged_errors.extend(project.errors);
     }
-
-    // Implicit (vendor built-in) libraries: TwinCAT provides these names to
-    // every project with no reference anywhere in the .plcproj, so discovering
-    // a TwinCAT project activates them (`REQ-CL-sources-008`). The synthetic
-    // reference joins the merged list before downstream resolution and is
-    // deduped against any real reference of the same name.
-    append_implicit_references(
-        &mut merged_library_references,
-        &mut seen_libraries,
-        &plcproj_paths[0],
-    );
 
     Ok(DiscoveredProject {
         project_type: ProjectType::TwinCat,
         root_dir: merged_root_dir,
         files: merged_files,
         library_references: merged_library_references,
+        projects: merged_projects,
         errors: merged_errors,
     })
-}
-
-/// Append a synthetic reference for every library in
-/// [`TWINCAT_IMPLICIT_LIBRARIES`] the project does not already reference
-/// (`REQ-CL-sources-008`).
-///
-/// TwinCAT provides implicit libraries to every project, so the discovered
-/// project file itself is the activation signal; `declared_in` anchors any
-/// downstream diagnostic on that project file.
-fn append_implicit_references(
-    references: &mut Vec<LibraryReference>,
-    seen: &mut HashSet<LibraryName>,
-    declared_in: &Path,
-) {
-    for name in TWINCAT_IMPLICIT_LIBRARIES {
-        let name = LibraryName::from(*name);
-        if seen.insert(name.clone()) {
-            references.push(LibraryReference {
-                name,
-                version: None,
-                namespace: None,
-                declared_in: FileId::from_path(declared_in),
-            });
-        }
-    }
 }
 
 /// Parse a `.plcproj` file and extract `<Compile Include="...">` paths.
@@ -162,34 +128,42 @@ fn parse_plcproj(plcproj_path: &Path, root_dir: &Path) -> Result<DiscoveredProje
 
     // Find all <Compile Include="..."> elements anywhere in the document.
     // An entry that doesn't resolve to a real file (a stale reference, a
-    // case-sensitivity mismatch, a genuinely missing asset) is recorded
-    // as an error and skipped -- but does not abort the whole project:
-    // every other per-file problem in the codebase already works this
-    // way, and one bad reference shouldn't hide every other, perfectly
-    // valid file in the same project from ever being checked. The
-    // command as a whole must still fail, though (see `errors` field doc).
+    // genuinely missing asset, a name that matches more than one file
+    // ignoring case) is recorded as an error and skipped -- but does not
+    // abort the whole project: every other per-file problem in the
+    // codebase already works this way, and one bad reference shouldn't
+    // hide every other, perfectly valid file in the same project from
+    // ever being checked. The command as a whole must still fail, though
+    // (see `errors` field doc).
     for node in doc.descendants() {
         if node.is_element() && node.tag_name().name() == "Compile" {
             if let Some(include) = node.attribute("Include") {
-                // Resolve relative to the .plcproj directory, normalizing
-                // Windows-style backslash separators
-                let normalized = include.replace('\\', "/");
-                let resolved = root_dir.join(&normalized);
-
-                if !resolved.is_file() {
-                    errors.push(Diagnostic::problem(
-                        Problem::CannotReadFile,
-                        Label::file(
-                            FileId::from_path(plcproj_path),
+                // Resolve relative to the .plcproj directory, ignoring case
+                // the way TwinCAT's filesystem does (`REQ-TPD-sources-004`).
+                let resolved = match resolve_declared_path(root_dir, include) {
+                    DeclaredPath::Found(path) if path.is_file() => path,
+                    DeclaredPath::Found(path) | DeclaredPath::Missing(path) => {
+                        errors.push(unreadable_entry(
+                            plcproj_path,
                             format!(
                                 "Referenced file does not exist: {} (resolved to {})",
                                 include,
-                                resolved.display()
+                                path.display()
                             ),
-                        ),
-                    ));
-                    continue;
-                }
+                        ));
+                        continue;
+                    }
+                    DeclaredPath::Ambiguous(candidates) => {
+                        errors.push(unreadable_entry(
+                            plcproj_path,
+                            format!(
+                                "Referenced file is ambiguous: {}",
+                                ambiguous_reason(include, &candidates)
+                            ),
+                        ));
+                        continue;
+                    }
+                };
 
                 files.push(resolved);
             }
@@ -199,10 +173,43 @@ fn parse_plcproj(plcproj_path: &Path, root_dir: &Path) -> Result<DiscoveredProje
     Ok(DiscoveredProject {
         project_type: ProjectType::TwinCat,
         root_dir: root_dir.to_path_buf(),
+        projects: vec![NamedProject {
+            name: project_name(&doc, plcproj_path),
+            manifest: plcproj_path.to_path_buf(),
+            files: files.clone(),
+            references: library_references.clone(),
+        }],
         files,
         library_references,
         errors,
     })
+}
+
+/// A `<Compile Include>` entry that does not resolve to one readable
+/// file, reported against the `.plcproj` that declares it.
+fn unreadable_entry(plcproj_path: &Path, message: String) -> Diagnostic {
+    Diagnostic::problem(
+        Problem::CannotReadFile,
+        Label::file(FileId::from_path(plcproj_path), message),
+    )
+}
+
+/// The name a `.plcproj` goes by: its `<Name>` element, else the file stem.
+///
+/// This is the name another project's `<PlaceholderReference Include="...">`
+/// uses to refer to it.
+fn project_name(doc: &roxmltree::Document, plcproj_path: &Path) -> String {
+    doc.descendants()
+        .find(|node| node.is_element() && node.tag_name().name() == "Name")
+        .and_then(|node| node.text())
+        .map(|text| text.trim().to_string())
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| {
+            plcproj_path
+                .file_stem()
+                .map(|stem| stem.to_string_lossy().into_owned())
+                .unwrap_or_default()
+        })
 }
 
 /// Extract the compatibility-library references from a parsed `.plcproj`.
@@ -317,19 +324,6 @@ mod tests {
     // Every case points at a checked-in tree under
     // `resources/test/discovery`; see `fixtures.rs`.
 
-    #[test]
-    fn append_implicit_references_when_already_seen_then_appends_nothing() {
-        let mut references = Vec::new();
-        let mut seen: HashSet<LibraryName> = TWINCAT_IMPLICIT_LIBRARIES
-            .iter()
-            .map(|name| LibraryName::from(*name))
-            .collect();
-
-        append_implicit_references(&mut references, &mut seen, Path::new("project.plcproj"));
-
-        assert!(references.is_empty());
-    }
-
     // -- <Compile> entries --
 
     #[test]
@@ -407,9 +401,21 @@ mod tests {
 
     // -- Library references --
 
-    #[test]
-    fn discover_when_plcproj_has_no_references_then_implicit_libraries_added() {
+    /// discovering a `.plcproj` activates no library
+    /// its references do not name.
+    #[spec_test_macro::spec_test(REQ_BSD_sources_005)]
+    fn discover_when_plcproj_has_no_references_then_no_library_references() {
         let result = discover(&tree("plcproj_only")).unwrap();
+
+        assert!(result.library_references.is_empty());
+    }
+
+    /// A project that names `Tc2_BuiltIns` references it as it would any
+    /// library; IronPLC no longer bundles it, so resolving the reference
+    /// reports it.
+    #[test]
+    fn discover_when_plcproj_references_tc2_builtins_then_read_as_any_reference() {
+        let result = discover(&tree("plcproj_tc2_builtins_declared")).unwrap();
 
         let names: Vec<&str> = result
             .library_references
@@ -417,63 +423,95 @@ mod tests {
             .map(|reference| reference.name.as_str())
             .collect();
         assert_eq!(names, ["Tc2_BuiltIns"]);
-    }
-
-    #[test]
-    fn discover_when_plcproj_already_references_implicit_library_then_not_duplicated() {
-        let result = discover(&tree("plcproj_implicit_library_declared")).unwrap();
-
-        let count = result
-            .library_references
-            .iter()
-            .filter(|reference| reference.name.as_str() == "Tc2_BuiltIns")
-            .count();
-        assert_eq!(count, 1);
     }
 
     #[test]
     fn discover_when_plcproj_has_library_references_then_reads_them() {
         let result = discover(&tree("plcproj_library_references")).unwrap();
 
-        // The two declared references in declaration order, then the
-        // implicit Tc2_BuiltIns every TwinCAT project gets.
+        // The two declared references in declaration order.
         let references = &result.library_references;
-        assert_eq!(references.len(), 3);
+        assert_eq!(references.len(), 2);
         assert_eq!(references[0].name.as_str(), "Tc2_System");
         assert_eq!(references[0].version.as_deref(), Some("*"));
         assert_eq!(references[0].namespace.as_deref(), Some("Tc2_System"));
         assert_eq!(references[1].name.as_str(), "Tc2_Utilities");
         assert_eq!(references[1].version.as_deref(), Some("3.3.7.0"));
-        assert_eq!(references[2].name.as_str(), "Tc2_BuiltIns");
-        assert_eq!(references[2].version, None);
+    }
+
+    #[test]
+    fn discover_when_plcproj_has_no_name_element_then_project_name_is_file_stem() {
+        let dir = tempfile::TempDir::new().unwrap();
+        std::fs::write(
+            dir.path().join("Lib.plcproj"),
+            r#"<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003"></Project>"#,
+        )
+        .unwrap();
+        let result = discover(dir.path()).unwrap();
+        assert_eq!(project_names(&result), ["Lib"]);
+    }
+
+    #[test]
+    fn discover_when_plcproj_has_name_element_then_project_name_is_it() {
+        let dir = tempfile::TempDir::new().unwrap();
+        std::fs::write(
+            dir.path().join("file.plcproj"),
+            r#"<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup><Name>BROTLib</Name></PropertyGroup>
+</Project>"#,
+        )
+        .unwrap();
+        let result = discover(dir.path()).unwrap();
+        assert_eq!(project_names(&result), ["BROTLib"]);
     }
 
     #[test]
     fn discover_when_plcproj_reference_is_system_library_then_skipped() {
         let result = discover(&tree("plcproj_system_library")).unwrap();
 
-        // The system library is skipped; only the implicit Tc2_BuiltIns
-        // every TwinCAT project gets remains.
-        let names: Vec<&str> = result
-            .library_references
-            .iter()
-            .map(|reference| reference.name.as_str())
-            .collect();
-        assert_eq!(names, ["Tc2_BuiltIns"]);
+        // The system library is skipped, so no reference remains.
+        assert!(result.library_references.is_empty());
     }
 
     #[test]
     fn discover_when_multiple_plcproj_reference_same_library_then_deduplicated() {
         let result = discover(&tree("two_plcproj_same_library")).unwrap();
 
-        // The shared reference is deduplicated to one entry, followed by
-        // the implicit Tc2_BuiltIns.
+        // The shared reference is deduplicated to one entry.
         let names: Vec<&str> = result
             .library_references
             .iter()
             .map(|reference| reference.name.as_str())
             .collect();
-        assert_eq!(names, ["Tc2_System", "Tc2_BuiltIns"]);
+        assert_eq!(names, ["Tc2_System"]);
+    }
+
+    #[test]
+    fn discover_when_multiple_plcproj_reference_same_library_then_each_project_keeps_it() {
+        let result = discover(&tree("two_plcproj_same_library")).unwrap();
+
+        // Unlike the merged list, each project records its own references.
+        assert_eq!(result.projects.len(), 2);
+        for project in &result.projects {
+            let names: Vec<&str> = project
+                .references
+                .iter()
+                .map(|reference| reference.name.as_str())
+                .collect();
+            assert_eq!(names, ["Tc2_System"], "project {}", project.name);
+        }
+    }
+
+    #[test]
+    fn discover_when_plcproj_has_library_references_then_project_records_namespaces() {
+        let result = discover(&tree("plcproj_library_references")).unwrap();
+
+        let project = &result.projects[0];
+        assert_eq!(project.references, result.library_references);
+        assert_eq!(
+            project.references[0].namespace.as_deref(),
+            Some("Tc2_System")
+        );
     }
 
     // -- Merging sub-projects --
@@ -537,5 +575,43 @@ mod tests {
             .filter(|f| f.ends_with("GVL_Shared.TcGVL"))
             .collect();
         assert_eq!(matches.len(), 1);
+    }
+
+    #[test]
+    fn discover_when_same_file_referenced_by_two_plcproj_then_file_is_first_projects() {
+        let result = discover(&tree("shared_file_two_plcproj")).unwrap();
+
+        let projects: Vec<(&str, usize)> = result
+            .projects
+            .iter()
+            .map(|project| (project.name.as_str(), project.files.len()))
+            .collect();
+        assert_eq!(projects, [("ProjectA", 1), ("ProjectB", 0)]);
+        assert!(result.projects[0].files[0].ends_with("GVL_Shared.TcGVL"));
+    }
+
+    #[test]
+    fn discover_when_two_plcproj_then_each_project_lists_its_files() {
+        let result = discover(&tree("two_plcproj_directories")).unwrap();
+
+        let mut listed: Vec<PathBuf> = result
+            .projects
+            .iter()
+            .flat_map(|project| project.files.iter().cloned())
+            .collect();
+        listed.sort();
+        let mut files = result.files.clone();
+        files.sort();
+        assert_eq!(result.projects.len(), 2);
+        assert_eq!(listed, files);
+    }
+
+    /// The names of the projects `result` found, in order.
+    fn project_names(result: &DiscoveredProject) -> Vec<&str> {
+        result
+            .projects
+            .iter()
+            .map(|project| project.name.as_str())
+            .collect()
     }
 }

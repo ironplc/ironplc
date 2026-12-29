@@ -75,6 +75,8 @@ Example
    result := ABS(-42);    (* result = 42 *)
    value := ABS(REAL#-3.14);  (* value = 3.14 *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

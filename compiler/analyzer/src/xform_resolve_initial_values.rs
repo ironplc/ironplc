@@ -48,6 +48,11 @@
 //! p : P := ([x := 10,] [y := 7,] z := 4);
 //! ```
 //!
+//! An input a call of a standard function omits
+//! ([`ExprKind::OmittedInput`]) starts from the default of the type the call
+//! gives it, as a variable of that type does, and the pass writes that value
+//! in its place.
+//!
 //! A function's or method's result, which the program declares only by its
 //! return type, gets a [`VarDecl`] of its own
 //! ([`FunctionDeclaration::result`]) with its initializer made the same way.
@@ -85,11 +90,13 @@ use std::convert::Infallible;
 use ironplc_dsl::common::*;
 use ironplc_dsl::core::Id;
 use ironplc_dsl::fold::Fold;
+use ironplc_dsl::textual::{ExprKind, ExprType, NamedInput};
 use ironplc_dsl::type_id::TypeId;
 
 use crate::semantic_context::SemanticContext;
 use crate::semantic_type::SemanticType;
 use crate::type_environment::TypeEnvironment;
+use crate::value_type::spelling;
 use resolver::Resolver;
 use value::{Shape, Value};
 
@@ -98,7 +105,12 @@ use value::{Shape, Value};
 /// function and method, and marks the declarations that start again on
 /// every call.
 pub fn apply(library: Library, context: &SemanticContext) -> Library {
-    let resolver = Resolver::new(context.types(), context.type_defaults());
+    let resolver = Resolver::new(
+        context.types(),
+        context.type_defaults(),
+        context.compiler_options().policy_default_string_length,
+        context.compiler_options().temporal_policies(),
+    );
     let mut folder = InitialValueFolder {
         types: context.types(),
         resolver,
@@ -146,9 +158,32 @@ impl InitialValueFolder<'_> {
                 block: next_block_id(),
                 type_id,
                 reset_on_call: true,
+                edge: None,
             }))
         });
         ResultVariable(variable)
+    }
+
+    /// The input `name` a call omits, as a variable of the type `id` that
+    /// starts with `value`. An anonymous type is named by its spelling, which
+    /// only labels the initializer: its value is read at the type `id`.
+    fn omitted_input_start(&self, name: &Id, id: TypeId, value: Value) -> Option<Box<VarDecl>> {
+        let type_name = self
+            .types
+            .name_of(id)
+            .cloned()
+            .unwrap_or_else(|| TypeName::from(spelling(self.types, id).as_str()));
+        let initializer = value::initializer_of(&type_name, self.shape_of(id)?, value)?;
+        Some(Box::new(VarDecl {
+            identifier: VariableIdentifier::Symbol(name.clone()),
+            var_type: VariableType::Input,
+            qualifier: DeclarationQualifier::Unspecified,
+            initializer,
+            block: next_block_id(),
+            type_id: Some(id),
+            reset_on_call: false,
+            edge: None,
+        }))
     }
 
     /// The initializer of a result of the type `return_type` that starts
@@ -176,6 +211,23 @@ impl InitialValueFolder<'_> {
                 };
                 let id = self.types.id_of(&initializer.type_name());
                 Some((InitialValueAssignmentKind::String(initializer), id))
+            }
+            // The type has no name to label the initializer with, so it
+            // spells the subrange in place, as the declaration does.
+            FunctionReturnType::Subrange(subrange) => {
+                let bare = InitialValueAssignmentKind::Subrange(
+                    SubrangeInitialValueAssignment::bare(subrange.spec.clone()),
+                );
+                Some((value::complete(&bare, value)?, Some(subrange.type_id?)))
+            }
+            // Likewise a reference spelled in place, which starts unbound.
+            FunctionReturnType::Reference(reference) => {
+                let bare = InitialValueAssignmentKind::Reference(ReferenceInitializer {
+                    target: reference.spec.target.clone(),
+                    initial_value: None,
+                    syntax: reference.spec.syntax,
+                });
+                Some((value::complete(&bare, value)?, Some(reference.type_id?)))
             }
         }
     }
@@ -219,6 +271,37 @@ impl InitialValueFolder<'_> {
 }
 
 impl Fold<Infallible> for InitialValueFolder<'_> {
+    /// An input a call of a standard function omits takes the value a
+    /// variable of the type the call gives it starts with: a literal, an
+    /// enumerated value or `NULL` in its place. One of an array, a structure
+    /// or a function block type, whose value no expression can write, holds
+    /// that variable instead, as a declaration of the input whose initializer
+    /// is completed with the value
+    /// ([`OmittedInput::start`](ironplc_dsl::textual::OmittedInput::start)).
+    fn fold_named_input(&mut self, node: NamedInput) -> Result<NamedInput, Infallible> {
+        let mut node = node.recurse_fold(self)?;
+        let Some(id) = node.expr.expr_type.as_ref().and_then(ExprType::type_id) else {
+            return Ok(node);
+        };
+        let ExprKind::OmittedInput(omitted) = &mut node.expr.kind else {
+            return Ok(node);
+        };
+        let kind = match self.resolver.type_default(id) {
+            Some(Value::Constant(constant)) => ExprKind::Const(constant),
+            Some(Value::Enumerated(value)) => ExprKind::EnumeratedValue(value),
+            Some(Value::Reference(ReferenceInitialValue::Null(span))) => ExprKind::Null(span),
+            Some(value @ (Value::Array(_) | Value::Structure(_))) => {
+                omitted.start = self.omitted_input_start(&node.name, id, value);
+                return Ok(node);
+            }
+            Some(Value::Reference(ReferenceInitialValue::Ref(_)) | Value::Expression(_)) | None => {
+                return Ok(node)
+            }
+        };
+        node.expr.kind = kind;
+        Ok(node)
+    }
+
     fn fold_var_decl(&mut self, node: VarDecl) -> Result<VarDecl, Infallible> {
         let initializer = self.resolver.declaration(&node).and_then(|value| {
             value::complete(&node.initializer, value.clone()).or_else(|| self.retyped(&node, value))
@@ -256,7 +339,9 @@ impl Fold<Infallible> for InitialValueFolder<'_> {
     ) -> Result<FunctionDeclaration, Infallible> {
         let mut node = node.recurse_fold(self)?;
         Self::mark_reset_on_call(&mut node.variables);
-        node.result = self.result_variable(&node.name, &node.return_type);
+        if let Some(return_type) = &node.return_type {
+            node.result = self.result_variable(&node.name, return_type);
+        }
         Ok(node)
     }
 

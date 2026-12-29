@@ -237,8 +237,9 @@ sequential function charts and the graphical languages can be lowered later.
   may assume, is in scope (see [Optimization](#10-optimization)).
 - A control-flow graph or any other non-tree form (see
   [Alternatives Considered](#alternatives-considered)).
-- How IronPLC represents time. `TIME` and `LTIME` count milliseconds
-  ([ADR-0021](../adrs/0021-time-32bit-ltime-64bit.md)) and the VM's clock
+- How IronPLC represents time. `TIME` counts milliseconds
+  ([ADR-0021](../adrs/0021-time-32bit-ltime-64bit.md)), `LTIME` nanoseconds
+  ([ADR-0087](../adrs/0087-ltime-counts-nanoseconds-and-its-sign-is-a-behavior-policy.md)), and the VM's clock
   counts microseconds; that representation will change, and this design uses
   it as it stands (see [Scalar expressions](#35-scalar-expressions)).
 - Operation widths other than those of
@@ -262,8 +263,6 @@ sequential function charts and the graphical languages can be lowered later.
   function block diagram, while the program runs.
 - Reporting an error in `ENO` rather than trapping (see
   [EN and ENO](#en-and-eno)).
-- Making the default string capacity a compiler option that a dialect sets.
-  This design keeps it possible (see [String capacity](#string-capacity)).
 - How the bytecode VM dispatches a call through an interface, which
   [pull request 1870](https://github.com/ironplc/ironplc/pull/1870) designs, and
   `__QUERYINTERFACE` and `__QUERYPOINTER`.
@@ -432,9 +431,9 @@ So lowering does not trust the gate further than it reaches. Behind it, a
 state analysis rules out is a compiler defect, and lowering reports it as
 P9998 from one place. It is never a user-facing problem, never a silent
 default and never a panic, which is what keeps a hand-built or mismatched
-context from crashing the compiler. Codegen keeps its own defensive error
-paths ("reaching here means analysis was skipped") until the route that reads
-the AST is deleted.
+context from crashing the compiler. Codegen keeps defensive error
+paths of its own: a state the lowered program rules out is a P9998 there
+too.
 
 Which states analysis rules out is established case by case, not assumed.
 Some of what codegen handles is reached by programs analysis accepts. The
@@ -489,6 +488,17 @@ variables, POUs, fields and types, for debug information and diagnostics.
 **REQ-LOW-lowering-022** A `VAR_EXTERNAL` declaration has no variable of its
 own: every access through it names the `VarId` of the global it refers to.
 
+**REQ-LOW-lowering-227** A `VAR_STAT` declaration is one variable with
+`Owner::Global` and `Section::Global`, named as its execution model global
+(REQ-EM-lowering-044): every body that names it, its own POU's or a method of
+its function block, names that `VarId`, and no frame or instance holds it.
+
+**REQ-LOW-lowering-231** A variable of a named global variable list is one
+variable with `Owner::Global` and `Section::Global`, named as its execution
+model global (REQ-EM-lowering-055): every body that names it through the
+list's name names that `VarId`, and it starts with its declared initial
+value.
+
 ### 3.2 Program, POUs and variables
 
 ```rust
@@ -508,6 +518,7 @@ pub struct Variable {
     pub ty: TypeId,
     pub location: Option<DirectAddress>, // `AT %IX0.1`
     pub retention: Retention,          // None, Retain, NonRetain or Persistent
+    pub constant: bool,                // CONSTANT, declared or inferred
     pub span: SourceSpan,
 }
 
@@ -547,6 +558,7 @@ pub struct Field {
     pub ty: TypeId,
     pub location: Option<DirectAddress>, // a program's `x AT %IX0.1`
     pub retention: Retention,
+    pub constant: bool,
     pub span: SourceSpan,
 }
 ```
@@ -582,13 +594,15 @@ is lowered or an instance of it is a field of another. A function block's
 fields, of a block the library declares and of a standard block alike, are the
 ones the analyzer's type environment records for it
 (`TypeEnvironment::block_fields`); a standard block also has the ones lowering
-synthesizes (see [Synthesized state](#synthesized-state)). The fields a block inherits through
-`EXTENDS` are not among them yet, so a statement that names one is not
-lowered.
+synthesizes (see [Synthesized state](#synthesized-state)). A block that
+`EXTENDS` another has the fields it inherits as well, first.
 
 **REQ-LOW-lowering-170** The type of a program, or of a function block the
 library declares, has one field for each variable it declares other than a
-`VAR_TEMP` or a `VAR_EXTERNAL`, in the order it declares them. A program's
+`VAR_TEMP` or a `VAR_EXTERNAL`, in the order it declares them. The type of a
+function block that `EXTENDS` another begins with the fields of the base's
+type, then has its own, and a body reaches an inherited field as a field of
+its instance. A program's
 access paths (`VAR_ACCESS`) and its located variables with no name, which no
 statement names, are no fields, nor are the global variables a PLCopen XML
 program declares in its interface (`<globalVars>`), which are global
@@ -603,15 +617,11 @@ passes for a reference to an instance of its base (REQ-LOW-ir-173), with
 nothing converted. A backend lays a block's fields out so that its base's
 come first, laid out as the base's are.
 
-Lowering records as a block's base the nearest block of its `EXTENDS` chain
-whose type's fields the block's lowered fields begin with. While a block's
-lowered type has only the fields it declares itself, that is the nearest block
-above it that declares no fields: a block that extends one with a field
-records the nearest block above that declares none, if one does, and extends
-only that block and the blocks above it in the lowered program. When lowering
-gives a block the fields it inherits, it takes them from the type
-environment's `instance_fields`, which lists them from the root of the
-`EXTENDS` chain down, so every block then records the block it extends.
+Lowering records as a block's base the block it `EXTENDS`, and gives the
+block the fields of the base's lowered type, then its own, so the fields it
+inherits run from the root of its `EXTENDS` chain down, as the type
+environment's `instance_fields` lists them. A block whose base is not lowered
+is not lowered either, since it holds the base's fields.
 
 **REQ-LOW-ir-176** A function block type that records a base begins with the
 base's fields, of the same names, sections and types, and the type table
@@ -625,8 +635,11 @@ added, and the type is defined with its fields at that id.
 
 **REQ-LOW-lowering-195** Lowering declares a function block type when a
 reference reaches it again while its fields are being lowered, directly or
-through other types, and defines it at that id once they are. A type that
-reaches itself in any other way is not lowered yet.
+through other types, and defines it at that id once they are. It declares a
+function block type the same way when a reference reaches it while a block
+it extends is being lowered, as `other : REF_TO Derived` in `Base` reaches
+`Derived`, whose fields begin with those of `Base`, and defines it once that
+block is. A type that reaches itself in any other way is not lowered yet.
 
 **REQ-LOW-ir-194** Only a reference refers to a type that is declared and not
 defined; every other part of a type is a type the table defines. A declared
@@ -683,7 +696,21 @@ carries that address.
 
 **REQ-LOW-lowering-024** A variable or field carries the retention qualifier
 of its declaration (`RETAIN`, `NON_RETAIN` or `PERSISTENT`), or none if its
-declaration has none.
+declaration has none. `RETAIN PERSISTENT` (in either order) carries
+`PERSISTENT`, the retention CODESYS documents the combination as having.
+
+A variable or field also carries whether it is `CONSTANT`. Lowering takes it
+after [Constant Variable Inference](constant-variable-inference.md) has run,
+so a variable the analyzer infers to be constant, because the program never
+writes it, is `CONSTANT` as one declared so is. Code generation may rely on
+such a variable keeping its value, so a backend must not let anything outside
+the program change it
+([Value-Level Variable Access](vm-variable-access.md) §1.5).
+
+**REQ-LOW-lowering-214** A variable or field is `CONSTANT` when its declaration
+is, or when the analyzer inferred it to be (REQ-CVI-analyzer-001,
+REQ-CVI-analyzer-030); otherwise it is not. A `VAR_INPUT CONSTANT` is not: its
+caller sets it ([Constant inputs](constant-variable-inference.md#constant-inputs)).
 
 Initial values are statements because that is how the bytecode VM applies
 them: an init function runs once (ADR-0045), and a function re-initializes its
@@ -738,7 +765,7 @@ storage cleared, and a store into a global its layout keeps no storage for
 (REQ-EM-codegen-007). A starting value lowering does not express yet, or a
 store the backend does not emit yet, is not supported yet (P9999).
 
-**REQ-LOW-lowering-195** The body of a function or method begins with the
+**REQ-LOW-lowering-238** The body of a function or method begins with the
 stores of the completed initializer of each of its declarations the analyzer
 flags as starting again on every call (`VarDecl::reset_on_call`: its `VAR`,
 `VAR_TEMP` and `VAR_OUTPUT`), in declaration order, and then of its result.
@@ -755,19 +782,60 @@ string's header, before them.
 **REQ-LOW-codegen-202** The bytecode backend's prologue of a body sets up,
 for each declaration that starts again on every call, in declaration order,
 and then for a function's or method's result, the storage its layout gives it
-on every call (a string's header, and a structure result's data-region offset
-and the headers of its strings), each followed by the statements at the head
-of the body that store into it, and clears the result slot of a method that
-returns nothing. It leaves out an empty string stored into a whole string
+on every call (a string's header, and a structure's or an array's data-region
+offset and the headers of the strings it holds), each followed by the
+statements at the head of the body that store into it, and clears the result
+slot of a method that returns nothing. Before them, it copies each structure
+or array `VAR_INPUT` of a function or method in from the argument the call
+passes (REQ-LOW-codegen-206). It leaves out an empty string stored into a whole string
 variable, which its header has just emptied. A structure, an array or an
 instance of the body's own that its layout keeps no storage for there
 (REQ-LOW-codegen-165) has its slot cleared in place of the stores into its
-fields or elements. A starting value lowering does not express yet, or a
-store the backend does not emit yet, is not supported yet (P9999).
+fields or elements. A function block instance that starts again on every
+call, one a function or method declares in `VAR` or `VAR_TEMP` or a function
+block or program declares in `VAR_TEMP`, starts each call in its initial
+state, as an instance starts when the program is loaded: the prologue zeroes
+its fields and those of the instances they hold, which clears a standard
+block's hidden state with them, stores the offsets of the instances, strings,
+structures and arrays its fields hold again, then stores each starting value
+but one that leaves storage cleared. It stores each at the data offset the
+instance's static run gives the place: a field of the instance or of an
+instance it holds, to any depth, and a field or an element, at constant
+subscripts, of a structure or array field of one. When the run is a whole
+number of slots, the zeroing and the constant starting values are instead
+one copy of a template of that initial state, after which the offsets are
+stored again
+([ADR-0076](../adrs/0076-a-restarting-instance-is-copied-from-a-template.md)).
+One whose layout keeps no
+storage for it is not supported yet (P9999), since clearing its slot would
+leave its fields as the last call left them. A starting value lowering does
+not express yet, or a store the backend does not emit yet, is not supported
+yet (P9999).
+
+**REQ-LOW-codegen-206** The bytecode backend gives each structure or array
+`VAR_INPUT`, `VAR` and `VAR_TEMP` of a function or method, and each
+structure or array `VAR_TEMP` of a function block, a run of the data region
+of its own. It gives each function block instance `VAR` and `VAR_TEMP` of a
+function or method, and each function block instance `VAR_TEMP` of a function
+block, a run of its own too, which holds the instance's fields and the runs of
+what they hold. Each run is static as the slots of the body's frame are
+([ADR-0046](../adrs/0046-flat-variable-table-for-function-calls.md),
+[ADR-0068](../adrs/0068-a-bodys-structures-and-arrays-have-static-storage.md)).
+Its fields and elements are read and written there. A call passes the data
+offset of a structure or array input's argument in the input's slot, and the
+prologue copies the argument into the input's own run, so a store into the
+input leaves the caller's variable as it was.
 
 **REQ-LOW-lowering-025** The lowered program contains only POUs reachable from
-a program instance, matching what `SemanticContext::reachable` gives codegen
-today.
+a program instance or from the type of a global, matching what
+`SemanticContext::reachable` gives codegen today. The globals are those of a
+top-level `VAR_GLOBAL`, a named global variable list, a configuration and a
+resource; for an array or a reference spelled in place, the type is its
+element's or the one it refers to.
+
+Every global has its variable (REQ-LOW-lowering-193), so a function block
+whose only instance is a global, or that a global points to, is used as
+surely as one a program declares an instance of, and its body is lowered.
 
 An unreachable POU is never lowered. Analysis still checks every POU, so
 `check` reports a problem in an unreachable POU as it does today. It does not
@@ -822,6 +890,66 @@ of a chart most needs to show.
 **REQ-LOW-lowering-028** A synthesized field has section `Internal`, a name
 unique within its type, and the span of the source element it was synthesized
 for.
+
+#### Edge inputs
+
+A `BOOL` input of a function block or program declared `R_EDGE` (or
+`F_EDGE`) reads, in the body that declares it, as the `Q` of an `R_TRIG` (or
+`F_TRIG`) instance whose `CLK` is the value the input holds for the call.
+IEC 61131-3 gives the qualifier the meaning of the block written with that
+trigger, so lowering writes it: the trigger is the standard block of
+REQ-LOW-lowering-077, called as any other call of it is, and an edge input
+therefore detects edges exactly as `R_TRIG` and `F_TRIG` do, including the
+first execution of `F_TRIG` the behaviour policy selects.
+
+**REQ-LOW-lowering-222** For each input declared `R_EDGE` or `F_EDGE`, the
+instance has a synthesized field of type `R_TRIG` or `F_TRIG`, named after
+the input and the block (`r.R_TRIG` for `r : BOOL R_EDGE`), with the input's
+span and retention. The body's declarations give that field right after the
+input's own (REQ-LOW-lowering-197).
+
+The trigger is a field, so its state belongs to the instance and lasts from
+one call to the next, and each instance has its own. It shares the input's
+retention, so after a restart the trigger compares the values the input
+keeps.
+
+**REQ-LOW-lowering-223** The statements of a body that declares edge inputs
+begin, for each of them in declaration order, with an `Assign` of the input to
+its trigger's `CLK` and an `FbCall` of the trigger. They are statements of the
+body, not of its prologue, so they run once on each call of the body, on the
+value the input holds for that call.
+
+**REQ-LOW-lowering-224** A read of an edge input in the body that declares it
+is a `Read` of its trigger's `Q`. The input itself holds the value the caller
+passed, as any other input does: a call that omits it leaves the trigger the
+same value as before, and a caller that reads `inst.r` reads that value.
+
+A statement of the body that writes an edge input or takes a reference to it,
+and a method of the block that names one, are not lowered yet (P9999). A
+method runs without the trigger being called, so neither the input nor the
+trigger's `Q` is plainly what it reads.
+
+A function block that `EXTENDS` another inherits its edge inputs, and their
+triggers with them, as it inherits any field (REQ-LOW-lowering-170): the
+trigger is a field of the base's type, so the block declares none of its own
+for it. A call of the block's instance runs the block's body and not the
+base's, so the block's body runs the inherited triggers, and each call of an
+instance runs each of its triggers once, whichever block it is an instance
+of.
+
+**REQ-LOW-lowering-225** The body of a function block that `EXTENDS` another
+begins with the statements of REQ-LOW-lowering-223 for each edge input it
+inherits, from the root of its `EXTENDS` chain down and each block's in
+declaration order, then for each it declares. A read of an inherited edge
+input in that body is a `Read` of its trigger's `Q`, and a statement that
+writes one or takes a reference to it, and a method that names one, are not
+lowered yet (P9999), as for an edge input the block declares
+(REQ-LOW-lowering-224).
+
+**REQ-LOW-codegen-225** The bytecode backend lays out a synthesized field of a
+user-defined function block or program as it lays out a declared one: a field
+of a block has a copy slot, and a field that holds an instance is called
+through it (REQ-LOW-codegen-221).
 
 ### 3.3 Value classes
 
@@ -900,13 +1028,23 @@ pub struct Place { pub root: VarId, pub path: Vec<Projection>, pub ty: TypeId }
 
 pub enum Projection {
     Field(FieldIdx),      // structure, function block or program field
-    Index(Vec<Expr>),     // one subscript per dimension
+    Index(ArrayIndex),    // one subscript per dimension
     Deref,                // through a reference
+}
+
+pub struct ArrayIndex {
+    pub subscripts: Vec<Expr>,
+    pub element: TypeId,              // the array's element type
+    pub dimensions: Vec<(i32, i32)>,  // the array's bounds, per dimension
 }
 ```
 
 `ty` is the type of the located value, so a backend never walks the path to
-learn what it is loading.
+learn what it is loading. An `Index` also carries the shape of the array it
+selects from, which a backend needs to address the element: the shape is
+read from the projection, not looked up from the type of the place it
+applies to, so a backend has no case for an index of something that is not
+an array.
 
 Inside a program, function block or method body, the instance's own variables
 are fields reached through the body's instance parameter, a variable of
@@ -918,6 +1056,11 @@ from one copy of the code, as both targets do, receives the instance it needs
 to address. `this^` is the instance itself, not a copy of it (see
 [Instance fields](#instance-fields)).
 
+**REQ-LOW-lowering-233** `THIS` used as a value in the body of a function
+block or a method is a `RefTo` of the instance the body runs on, `this^`. It
+is the reference `ADR(inst)` gives for the same instance, so the two compare
+equal.
+
 **REQ-LOW-lowering-030** A `Field` projection applies only to a place whose
 type is a structure, function block or program, and its index is within that
 type's field list.
@@ -925,8 +1068,26 @@ type's field list.
 **REQ-LOW-lowering-031** An `Index` projection applies only to a place whose
 type is an array, and carries exactly one subscript per dimension.
 
+**REQ-LOW-ir-207** An `Index` projection carries the element type and the
+bounds of each dimension of the array it applies to, as that array's type
+states them.
+
 **REQ-LOW-lowering-032** A `Deref` projection applies only to a place whose
 type is a reference.
+
+**REQ-LOW-lowering-202** What a reference a reference refers to refers to is
+a `Deref` of the `Deref`: `pp^^` on a `REF_TO REF_TO DINT`, as an expression
+and as the dereferenced variable of `pp^^ := v`, lowers to the place `pp`
+with two `Deref` projections, read and written as the `DINT` it names, and
+`pp^` to the place with one, read and written as the reference it names.
+
+**REQ-LOW-codegen-203** The bytecode backend follows a reference that is not
+in a variable by loading it and then what it refers to: a read of `pp^^`
+loads the reference variable `pp`, follows it to the reference `pp^` with
+`LOAD_INDIRECT`, and follows that with another; a store to `pp^^` pushes the
+value, loads the reference `pp^` the same way, and stores through it with
+`STORE_INDIRECT`. Each level null-checks and range-checks as a reference in
+a variable does (V4004, V9005).
 
 **REQ-LOW-lowering-033** A `VAR_IN_OUT` parameter is a variable of reference
 type, every access to it carries an explicit `Deref`, and the matching argument
@@ -1005,8 +1166,8 @@ the meaning above in three ways:
 
 Removing the copy is a change to the VM of its own,
 [issue 2120](https://github.com/ironplc/ironplc/issues/2120). Until it lands,
-the bytecode backend keeps the copy for every statement, whichever route
-compiles it. The refactor therefore changes none of this behaviour (see
+the bytecode backend keeps the copy for every statement of a body (see
+"One field model per body" under
 [Delivery Constraints](#delivery-constraints)). The bytecode backend meets
 REQ-LOW-codegen-037 and REQ-LOW-codegen-038 once issue 2120 lands.
 
@@ -1036,6 +1197,7 @@ pub enum ExprKind {
     ShortCircuit { op: ShortCircuitOp, lhs: Box<Expr>, rhs: Box<Expr> },
     Call { callee: Callee, args: Vec<Arg> },
     InPlaceCall(InPlaceCall),                       // a call, then the stores of its outputs; see In-place calls
+    Store { place: Place, value: Box<Expr> },       // stores the value in a whole variable, and is the value
     RefTo(Place),
     InterfaceOf(Place),                             // the interface value for a function block instance
     Null,                                           // a null reference or a null interface value
@@ -1052,9 +1214,37 @@ names a register when the backend allocated the variable to one, and loads
 from memory otherwise. Which of those applies is the backend's layout, so a
 place the backend keeps in a register costs nothing to read.
 
+`Store` stores its value in a variable, as an `Assign` does, and is the
+value it stored. Lowering uses it where a construct uses one value more than
+once and the source evaluates that value once: it stores the value in a
+temporary of the body the first time and reads the temporary after that, so
+the value is not computed again and any call in it runs once. An expression
+cannot run a statement, and storing the value in a statement before the one
+that holds the expression would evaluate it at another time than the source
+does: before the other operands of the expression, once rather than on every
+iteration of a loop's condition, and even where a short circuit skips the
+operand that holds it.
+
+**REQ-LOW-ir-208** A `Store` stores its value in a whole variable, a place
+with no path, and has the type of its value, which is what an `Assign` to the
+place could store (REQ-LOW-lowering-046, REQ-LOW-lowering-060,
+REQ-LOW-lowering-036). It is the value the variable then holds, so a value
+narrowed to a place's range fits it as a `Read` of the variable does.
+
+**REQ-LOW-lowering-219** A temporary lowering keeps a value in for a later
+read is a `VAR_TEMP` of its body: the temporary a `Store` keeps a value in,
+and the one a selection stores its selector or an input in
+(REQ-LOW-lowering-204). The body's declarations give it after the body's own
+(REQ-LOW-lowering-197), so a backend gives it storage as it gives any
+`VAR_TEMP`. It is still a temporary lowering makes, which no declaration in the
+source declares, and no statement at the head of the body stores into it. The
+type of a `Store`'s temporary is one a `Store` does not narrow to: `DINT`,
+`UDINT`, `LINT`, `ULINT`, `REAL`, `LREAL` or `BOOL`, for its value's operation
+type.
+
 `RoundTime` is the time the host gave the current round: an unsigned 64-bit
-count of microseconds, the `uptime_us` that the bytecode VM's `run_round`
-receives. No source program names it. Lowering reads it where what a construct
+count of microseconds, the `uptime` that the bytecode VM's `run_round`
+receives as a `Duration` and counts in whole microseconds. No source program names it. Lowering reads it where what a construct
 means depends on time: the timers among the standard function blocks, which
 lowering generates (see [Standard function blocks](#standard-function-blocks)),
 and the step times and timed action qualifiers of a sequential function chart.
@@ -1098,6 +1288,11 @@ from its own.
 [ADR-0031](../adrs/0031-expanded-implicit-type-widening.md)) appears as a
 `Convert` node; a backend never converts between operation types on its own
 initiative.
+
+**REQ-LOW-lowering-241** A conversion the analyzer recorded as narrowing is the
+value converted to the target's operation type, where that differs, and then
+narrowed to the target's storage as a stored value is (REQ-LOW-lowering-046):
+the `DINT` of `INT_TO_REAL(d)` is a `Truncate` to 16 bits.
 
 **REQ-LOW-lowering-046** A value stored to a place whose type is narrower than
 its operation width is produced by a `Truncate` to that width, is a `Const`
@@ -1160,14 +1355,14 @@ program has no string of unknown capacity.
   `STRING[80]`. If the declaration gives none, it has the default capacity.
   The analyzer applies the default when it resolves the type, so every string
   type it records has a capacity, and lowering copies it into the type table.
-- **The default capacity** is a compile-time choice. Today it is 254
-  (`DEFAULT_STRING_MAX_LENGTH`); CODESYS and TwinCAT use 80, so a dialect
-  would set it. A different default changes only the capacities the analyzer
-  records. No backend assumes a value: a backend sizes storage from the
-  capacities in the lowered program, and the bytecode VM learns from the
-  container at load time how much memory to allocate. Making the default a
-  compiler option is out of scope (see [Scope](#scope)); this design keeps it
-  possible.
+- **The default capacity** is a compile-time choice: the default string
+  length policy, which the profile selects (254 for the IEC profiles, 80 for
+  `rusty`, `codesys` and `twincat`; see
+  [Behavior Policies](behavior-policies.md#fourth-application-the-default-string-length)).
+  A different default changes only the capacities the analyzer records. No
+  backend assumes a value: a backend sizes storage from the capacities in
+  the lowered program, and the bytecode VM learns from the container at load
+  time how much memory to allocate.
 - **An intermediate result** has the capacity lowering gives it. This covers
   every `StrExpr` that is not a `Read` of a place: a literal, or the result of
   `CONCAT` or a conversion. A backend sizes the storage it evaluates the
@@ -1196,6 +1391,13 @@ for every code unit `CONCAT`, `INSERT` and `REPLACE` join, and for every one
 
 **REQ-LOW-lowering-168** The result of a conversion to a string has the
 default capacity.
+
+**REQ-LOW-lowering-242** A conversion of a `TIME`, `LTIME`, `TOD`, `DATE` or
+`DT` to a `STRING` calls the intrinsic of its kind, and for a duration of its
+sign (`TimeToString`, `UTimeToString`, `LTimeToString`, `ULTimeToString`,
+`TodToString`, `DateToString`, `DtToString`), not the conversion of the count
+it is stored as. The long date and time types have no conversion to a
+`STRING`.
 
 The bytecode backend cannot meet REQ-LOW-codegen-055 yet, and lowering cannot
 fix that. The VM's pool of temporary buffers is sized once, by two container
@@ -1228,9 +1430,7 @@ data-region reference to the string's header
 and writes the string a reference refers to with `STR_LOAD_ARRAY_DEREF` and
 `STR_STORE_ARRAY_DEREF`: a string is the one element of a one-element array of
 the reference's capacity, and an element of an array of strings is reached
-with that array's descriptor. The route that reads the AST makes the same
-reference, and follows it with `LOAD_INDIRECT`, which takes only a variable
-reference, so a string read through a reference traps there (V9005).
+with that array's descriptor.
 
 ### 3.7 Statements
 
@@ -1292,9 +1492,8 @@ An instance assigned from another, `f := g`, lowers to a `Copy` of the whole
 instance, so `f` gets the values of `g`'s fields in storage of its own
 (REQ-LOW-codegen-165). The bytecode backend copies it field by field, with
 `FB_LOAD_PARAM` and `FB_STORE_PARAM`: every field of the block, including the
-ones a standard block keeps for itself, such as a timer's start time. This
-corrects the route that reads the AST, which stores `g`'s slot in `f`'s and so
-makes `f` an alias of `g`: a later call of `f` changes `g`.
+ones a standard block keeps for itself, such as a timer's start time. So
+`f` is not an alias of `g`: a later call of `f` leaves `g` as it was.
 
 An output of a function block type stored by a call, `g(ob => f)`, lowers to a
 `Copy` of the instance the field `ob` holds, as `f := g.ob` does.
@@ -1307,24 +1506,112 @@ holds. A `Copy` from or to such a field, `f := g.ob`, `g(ob => f)`,
 
 The layout reserves the fields of a held instance after those of the instance
 that holds it, to any depth, and the setup block stores their offset in the
-field's slot, so the field's slot holds what an instance's slot holds. This
-also changes the route that reads the AST, which shares the layout. Before, a
-field of a function block type held no instance: its slot held 0, the offset
-of whatever was laid out first, so after `g(ob => f)` a call of `f` wrote
-another instance's fields. That route still stores the field's slot in
-`f`'s, so `f` becomes an alias of the instance `g.ob` holds.
+field's slot, so the field's slot holds what an instance's slot holds.
 
 Inside a function, function block or method body, that backend's layout
-keeps no data region for the body's own structures and arrays, and calls no
-instance the body declares. Neither route reads inside such a variable
-there, or calls such an instance. So for a `Copy` to one, the bytecode
-backend stores the source's slot in the destination's, as the route that
-reads the AST does, and no program tells that from a copy. A field of the
-block that holds an instance is not such a variable: a caller copies from it
-(`g(ob => f)`). A `Copy` from one such field to another, `ob := loc`, copies
-the instance the source holds into the one the destination holds
-(REQ-LOW-codegen-196), and a `Copy` to one from anything else is not
-supported yet (P9999).
+gives a structure or array `VAR_INPUT`, `VAR` or `VAR_TEMP` of a function or
+method, and a structure or array `VAR_TEMP` of a function block, a data
+region of its own (REQ-LOW-codegen-206), so a `Copy` into or out of one moves
+its bytes, as for a program's variable. So does a structure or array field
+of the block (REQ-LOW-codegen-219), but one that holds a string, for which
+the layout keeps no data region yet. A string field of the block has a run
+of its own too (REQ-LOW-codegen-235). It calls an instance
+that a field of the block holds (REQ-LOW-codegen-221), but not one in its
+`VAR_TEMP`, which has no storage yet. The backend compiles no read inside a
+structure or array field that holds a string there, and no call of an
+instance in `VAR_TEMP`, and it makes no reference to such a field
+(REQ-LOW-codegen-240). So for a `Copy` to such a field, it stores the
+source's slot in the destination's, and no program tells that from a
+copy. A `Copy` from such a field into a variable that has a data region of
+its own, or the field passed as a structure or array input, is not supported
+yet (P9999). A field of the block that holds an instance is not such a
+variable: a caller copies from it (`g(ob => f)`). A `Copy` from one such
+field to another, `ob := loc`, copies the instance the source holds into the
+one the destination holds (REQ-LOW-codegen-196), and a `Copy` to one from
+anything else is not supported yet (P9999).
+
+**REQ-LOW-codegen-219** The bytecode backend gives each structure or array
+field of a function block instance that holds no string a run of the data
+region of its own, which the layout reserves after the instance's fields, as
+it reserves the fields of an instance a field holds (REQ-LOW-codegen-196),
+and whose offset the setup block stores in the field's slot
+([ADR-0068](../adrs/0068-a-bodys-structures-and-arrays-have-static-storage.md)).
+A call copies the slot into the block's copy slot and back, so the block's
+body and its methods read and write the field's fields and elements in the
+run of the instance they work on, as a program reads and writes its own
+structure or array. Each instance keeps its own run, and the run keeps its
+values from call to call.
+
+**REQ-LOW-codegen-240** The bytecode backend makes no reference to a
+structure or array field of the current function block instance that holds a
+string, which has no run of its own (REQ-LOW-codegen-219): `REF(names)` in
+the block's body, in a method of the block and in the body of a block that
+extends it, and the field bound to a `VAR_IN_OUT` of a call, `g(x := names)`,
+which assigns a `RefTo` of it (REQ-LOW-lowering-232), are not supported yet
+(P9999). A reference to a structure or an array names the variable's slot,
+and an access through the reference reads and writes the region whose offset
+the slot holds. The slot of such a field holds no offset of the field's own:
+it holds zero, where the data region starts, or the offset of the caller's
+variable, which a call stores there for an input. So an access through a
+reference to the field would read and write another variable. A reference to
+a structure or array field that has a run of its own, and to a structure or
+array in the block's `VAR_TEMP` (REQ-LOW-codegen-206), names that variable.
+
+**REQ-LOW-codegen-220** The bytecode backend copies a whole structure or
+array into or out of a structure or array field of an instance it calls as
+a variable that has a run of its own (REQ-LOW-codegen-219), `f.p := q`,
+`q := f.p`, `f(p := q)` and `f(p => q)`, with `COPY_REGION`: the field's
+offset is the one its slot holds, and the destination is named by a scratch
+slot of the scope, which first takes that offset. The layout gives the
+program, each function, each function block and each method one such slot
+when a reachable block has such a field. It passes such a field as a
+structure or array input of a function or method by that offset, which the
+callee's prologue copies in (REQ-LOW-codegen-206). A `Copy` of a whole
+instance copies the run each such field of the source holds into the run the
+destination's field holds, sized by the descriptor of the field's type, so
+`g := f` leaves `g` no alias of `f`. A field or element inside such a field
+of another instance, `f.p.a` or `f.d[i]`, is not reached from outside the
+block yet (P9999), except by `init` (REQ-LOW-codegen-227).
+
+**REQ-LOW-codegen-235** The bytecode backend gives each `STRING` or
+`WSTRING` field of a function block instance, of any section, a run of the
+data region of its own, sized by the field's capacity, which the layout
+reserves after the instance's fields, as it reserves the run of a structure
+or array field (REQ-LOW-codegen-219), and whose offset the setup block stores
+in the field's slot
+([ADR-0068](../adrs/0068-a-bodys-structures-and-arrays-have-static-storage.md)).
+The setup block writes the string's header there, empty, before any starting
+value is stored, for an instance the layout keeps as a variable and for each
+instance its fields hold, to any depth. The block's body and its methods
+reach the string at the offset the field's copy slot holds, as the one element
+of a one-element array of strings, with `STR_LOAD_ARRAY_ELEM` and
+`STR_STORE_ARRAY_ELEM`. Each instance keeps its own string, and the string
+keeps its value from call to call. A reference to the field taken in the body,
+`REF(t)`, refers to it through the copy slot, as a reference to any other
+field of the block does
+([ADR-0062](../adrs/0062-a-body-works-on-its-instances-fields-in-place.md)).
+
+**REQ-LOW-codegen-229** The bytecode backend reads and writes a string field
+of an instance it reaches, other than the current instance, `s := f.t`,
+`f.t := s`, `f(i := s)` and `f(t => s)`, at the offset the field's slot
+holds: it first stores that offset in the scope's region scratch slot
+(REQ-LOW-codegen-220), which the string instructions read it from. A string
+stored in the field keeps the code units its capacity holds
+(REQ-LOW-codegen-056). A `Copy` of a whole instance copies the run each
+string field of the source holds into the run the destination's field holds,
+with `COPY_REGION`, as it copies a structure or array field's.
+
+**REQ-LOW-codegen-227** The bytecode backend's `init` stores a starting
+value inside an instance that a field of the program instance holds, through
+any number of instances that fields hold (`f.i.x`), and into an element or
+field of a structure or array field of such an instance (`f.a[k]`,
+`f.i.s.x`), as the block's body reaches it: it first stores, in the block's
+copy slot for each field the place goes through, the data offset the layout
+gives the instance, structure or array that field holds, which it knows when
+it compiles. A copy slot holds what a call gave it only while the block's
+body runs, and `init` runs before any body, so this changes nothing a call
+sees. A run of stores through the same copy slots stores the offsets once,
+unless a store computes its value.
 
 **REQ-LOW-lowering-062** Every `Exit` and `Continue` names a `Loop` or `For`
 that encloses it.
@@ -1344,28 +1631,28 @@ they were. The value is a `BOOL` for one bit, a 32-bit integer for up to 32
 bits, and a 64-bit integer for more.
 
 An `AssignBits` reads the value at its place before it evaluates its value,
-as the route that reads the AST does, so a write the value makes to the
-place is lost: `w.3 := F(x := 1, n => w) > 0` replaces bit 3 of the value `w`
-had before the call, and the output `F` stores in `w` is overwritten.
+so a write the value makes to the place is lost: `w.3 := F(x := 1, n => w) >
+0` replaces bit 3 of the value `w` had before the call, and the output `F`
+stores in `w` is overwritten.
 
 **REQ-LOW-codegen-185** An `AssignBits` reads the value at its place before it
 evaluates its value, and stores that value with its bits replaced.
 
 The arms of a `Case` are tried in order and the first arm with a matching
-label runs, as `compile_case` does today.
+label runs.
 
 `AssignBits` is the one read-modify-write statement. It exists as a node, and is
 not desugared to an `Assign` of a masked `Read`, because that would name the
-place twice and so evaluate its subscripts twice. Codegen does exactly that
-today: `Place::emit_store` (`compile_place.rs`) emits a base's address again
-for the store, rather than reusing the one emitted for the load.
+place twice and so evaluate its subscripts twice. The bytecode backend emits
+the place's address once and keeps it for the store (`Place::emit_update` in
+`compile_place.rs`, REQ-LOW-codegen-121).
 
 `For` stays a node rather than becoming a `Loop`, so that its control
 variable, bounds and step stay visible: the bytecode backend uses them to fuse
 the loop test and to drop the control variable's truncation when the bounds
-prove it in range (`compile_loop.rs`), and a vectorizing pass would match them
-(see [Vectorized operations](#vectorized-operations)). Its meaning is what
-`compile_loop.rs` does today, stated here so that every backend does the same.
+prove it in range (`body/stmt.rs`), and a vectorizing pass would match them
+(see [Vectorized operations](#vectorized-operations)). Its meaning is stated
+here so that every backend does the same.
 
 **REQ-LOW-lowering-066** A `For` assigns `from` to `control` once and then
 repeats: it evaluates `to`; it leaves the loop when `control` is greater than
@@ -1380,6 +1667,15 @@ current instance, or what a reference variable refers to, as a function's or
 method's `VAR_OUTPUT` parameter does. A `FOR` whose step is not a constant,
 and one whose control variable is a `VAR_IN_OUT`, is reported as P9999, as it
 is today.
+
+**REQ-LOW-lowering-237** `control` may also be an element, by subscripts that
+are all constants, of an array that is a variable or a field of the current
+instance: a `FOR` that counts with an array element (under
+`--allow-array-element-for-control`) lowers to a `For` whose `control` is
+that element. The analyzer holds each such subscript to an integer literal
+(P4135), so the element is the same one on every iteration. An element of
+what a `VAR_IN_OUT` refers to is reported as P9999, as the `VAR_IN_OUT`
+itself is.
 
 The analyzer holds the control variable to an integer, `ANY_INT` or a subrange
 of one (P4091), so a `For` never counts with a real, a bit string, a duration,
@@ -1409,8 +1705,7 @@ ordinary `Assign`, `AssignStr` or `Copy`, and a `VAR_IN_OUT` input is an
 on the output itself: the value it stores, the call's output converted to the
 target's type ([Call Binding](call-binding.md)). Lowering lowers each output
 to the assignment of that value to its target, with the call's output a read
-of the instance's field, as the route that reads the AST compiles it
-(`compile_call_output.rs`). Every statement a call lowers to has the call's
+of the instance's field. Every statement a call lowers to has the call's
 span.
 
 **REQ-LOW-lowering-069** A function block call lowers to the assignments of
@@ -1418,12 +1713,34 @@ its inputs to the instance's fields, in the order of the call's normal form
 ([Call Binding](call-binding.md)), then an `FbCall`, then the assignments of
 its outputs from the instance's fields, in that order.
 
+**REQ-LOW-lowering-230** A call of an element of an array of function block
+instances (`arr[i](...)`, under `--allow-array-element-fb-call`) selects the
+element once, before its inputs: each subscript that is not a constant is
+assigned to a temporary first, in order, and the instance of every part of
+the call reads those temporaries. So the call's inputs, its `FbCall` and its
+outputs all act on that element, even when an input or output changes what
+a subscript reads (`arr[i](q => i)`).
+
 **REQ-LOW-ir-171** The instance of an `FbCall` is a place whose type is a
 function block, and its block is that type's body.
 
-Not lowered yet, so each stays on the route that reads the AST:
+A function block's `VAR_IN_OUT` is a field of its instance that holds a
+reference to the variable the call binds it to
+([VAR_IN_OUT Parameters](var-in-out-parameters.md#function-blocks)). Unlike a
+function's, the reference is nullable: the field is null until the first
+call binds it, and each call assigns it, which REQ-LOW-lowering-036 rules out
+for a non-null reference. The analyzer has every call bind every
+`VAR_IN_OUT` of the instance (P4061) and refuses one named from outside it
+(P4125), so the body never follows a null or an earlier call's reference.
 
-- a call that binds a `VAR_IN_OUT` of the block;
+**REQ-LOW-lowering-232** A function block's `VAR_IN_OUT` field has a
+nullable reference type to the type it is declared with, every access to it
+in the block's body or methods carries a `Deref`, the starting value of an
+instance stores `Null` in it, and a call that binds it assigns it a `RefTo`
+of the variable the call names, with the call's other inputs.
+
+Not lowered yet, and so reported as P9999:
+
 - a call whose input or output lowering does not store yet, such as a
   structure output.
 
@@ -1435,35 +1752,73 @@ block: it has no parts or body, and names the standard function block it is
 instance. That `FbCall` names a standard function block, which
 REQ-LOW-lowering-077 rules out once lowering generates them.
 
-While both routes exist, the bytecode backend emits the stores of a call's
-inputs and its `FbCall` as the route that reads the AST emits a call
-(`compile_fb_call.rs`): the instance pushed once, each input narrowed and
-stored in its field, then `FB_CALL` on the instance's slot. A call so
-compiles to the same instructions by either route, and the VM copies the
-instance's fields in and out around the body for every statement of it
-(see "One field model per body" under
-[Delivery Constraints](#delivery-constraints)). The backend reaches an
-instance by name, as the route that reads the AST does, so an instance that
-route cannot call, such as one declared inside a function block
-([issue 1553](https://github.com/ironplc/ironplc/issues/1553)) or reached
-through `VAR_EXTERNAL`
-([issue 1858](https://github.com/ironplc/ironplc/issues/1858)), stays on it.
+The bytecode backend emits the stores of a call's inputs and its `FbCall`
+together (`compile_fb_call.rs`): the instance pushed once, each input
+narrowed and stored in its field, then `FB_CALL` on the instance's slot. The
+VM copies the instance's fields in and out around the body for every
+statement of it (see "One field model per body" under
+[Delivery Constraints](#delivery-constraints)). The backend calls an
+instance its layout keeps as a variable, an element of an array of instances
+its layout keeps as a variable (REQ-LOW-codegen-231), and an instance, or an
+element of an array of instances, that a field of a function block holds, in
+the block's body and its methods (REQ-LOW-codegen-232). A call
+of any other instance, such as one reached through `VAR_EXTERNAL`
+([issue 1858](https://github.com/ironplc/ironplc/issues/1858)), is not
+supported yet (P9999).
 
-That backend's layout keeps no data region yet for a string, structure or
-array field of an instance it reaches by name. The route that reads the AST
-keeps in the field's slot the index of the temporary buffer that holds a
-string, or the region offset of a structure or an array, and the bytecode
-backend stores and loads the same, by `FB_STORE_PARAM` and `FB_LOAD_PARAM`,
-for a call's input or output and for a field read or written outside a call.
-So a string stored in such a field does not reach the block's body by either
-route ([issue 1753](https://github.com/ironplc/ironplc/issues/1753)). A `Copy`
-to a structure or array field shares the source's region rather than meeting
-REQ-LOW-codegen-165, but neither route compiles a read of what such a field
-holds, in the block's body, a method or a caller, so no program observes the
-difference. A `Copy` of an instance to a field of a function block type,
+**REQ-LOW-codegen-231** The bytecode backend keeps an array of function
+block instances that a program declares in `VAR` or `VAR_TEMP`, or that is
+a global, as one run of the data region: each element an instance, its
+fields and then the runs of what they hold, one after another at a fixed
+stride of a whole number of slots, at least one. The array's slot holds the
+data offset of the first element, and the setup stores the offsets each
+element's fields hold, as it does for an instance variable. An element
+(`arr[i]`) is the instance at that offset plus its position times the
+stride, the position checked against the array first (REQ-LOW-codegen-099);
+a call of the element, a read or write of one of its fields and a call of
+one of its methods push that offset where they push an instance variable's.
+An array in `VAR_TEMP` starts again on every scan, as an instance there does
+(REQ-LOW-codegen-202). A starting value of a field of an instance an element
+holds is stored at the data offset the element's constant subscripts give,
+by `init` and by a prologue, as a starting value of an instance of a body's
+own is; a string field of an element is reached through the element, as a
+string field of an instance variable is (REQ-LOW-codegen-229). An array of
+instances that a function or a method
+declares, or that a function block declares in `VAR_TEMP`, is not laid out
+yet (P9999).
+
+**REQ-LOW-codegen-232** An array of function block instances that a field
+of a function block holds is laid out in each instance of the block, as an
+instance a field holds is (REQ-LOW-codegen-196): its elements follow the
+instance's fields, one after another at the stride of REQ-LOW-codegen-231,
+and the setup stores the offset of the first element in the field, and what
+each element's fields hold in those fields. The block's body and methods
+reach an element through the field's copy slot, which holds that offset
+while they run (REQ-LOW-codegen-221), as REQ-LOW-codegen-231 reaches one
+through an array variable's slot; `init` fills in the copy slot to reach an
+element's fields (REQ-LOW-codegen-227). A copy of an instance of such a
+block is not compiled yet (P9999): copying the field's slot would make the
+destination's array the source's.
+
+**REQ-LOW-codegen-221** The bytecode backend calls an instance that a field
+of a user-defined function block holds, calls its methods, and reads and
+writes its fields, in the block's body and in the block's methods, through
+the field's copy slot. The slot holds the data region offset of the
+instance's fields while the body runs (REQ-LOW-codegen-196), as the slot of
+an instance the layout keeps as a variable does.
+
+That backend's layout keeps no data region yet for a structure or array
+field of an instance that holds a string. It keeps in the field's slot the
+region offset of the value last stored in it, and stores and loads it by
+`FB_STORE_PARAM` and `FB_LOAD_PARAM`, for a call's input or output and for a
+field read or written outside a call. A `Copy` to such a field shares the
+source's region rather than meeting REQ-LOW-codegen-165, but the backend
+compiles no read of what such a field holds, in the block's body, a method
+or a caller, so no program observes the difference. A string field has a run
+of its own (REQ-LOW-codegen-235, REQ-LOW-codegen-229). A `Copy` of an instance to a field of a function block type,
 `g(inner := f)` or `g.inner := f`, copies it into the instance the field
-holds (REQ-LOW-codegen-196), which neither route calls
-([issue 1553](https://github.com/ironplc/ironplc/issues/1553)).
+holds (REQ-LOW-codegen-196), which the block's body calls
+(REQ-LOW-codegen-221).
 
 The order of the inputs among themselves is the order of the call's normal
 form: the order the block declares them, whatever order the call writes them
@@ -1509,44 +1864,36 @@ the parameter has no array or structure storage, so reading an element or a
 field of it is reported as P9999 (`compile_array.rs`, `compile_struct.rs`).
 A call still passes one scalar value for the parameter
 (`ParamPassing::Value`), the offset of the argument's region, which is
-harmless only because a body that reads the parameter never compiles.
-Lowering passes such an input of a function or method as an `Arg::Copy`
-(REQ-LOW-lowering-075), and while both routes exist the bytecode backend
-emits it as that route does, the offset, so a call compiles to the same code
-by either route. The callee gets a copy of its own once a body that reads the
-parameter compiles, which it does on neither route yet.
+harmless only because a body that reads the parameter does not compile
+yet. Lowering passes such an input of a function or method as an `Arg::Copy`
+(REQ-LOW-lowering-075), and the bytecode backend passes that offset for it.
+The callee gets a copy of its own once a body that reads the parameter
+compiles.
 
 So too a method's input of a function block type, `b.Go(i := f)`, which a
 function cannot declare (P4054). The argument is an `Arg::Copy` of the
 instance, and the bytecode backend passes the instance's slot, which holds the
-data offset of its fields, as that route does. Neither route calls such an
-input in the method's body or reads its fields
+data offset of its fields. The backend does not call such an input in the
+method's body or read its fields yet
 ([issue 1553](https://github.com/ironplc/ironplc/issues/1553)). An argument
 that is a field of another function block instance, `b.Go(i := g.inner)` or
-`SUMP(q := g.p)`, is passed as the value that field's slot holds, as that
-route passes it.
+`SUMP(q := g.p)`, is passed as the value that field's slot holds.
 
 A string is passed by value too. The argument for a `VAR_INPUT` of a `STRING`
 or `WSTRING` type is a `Str` of the parameter's encoding, of any capacity
 (REQ-LOW-lowering-072). The callee's parameter is a variable of the
 parameter's string type, its own copy, and a value longer than its capacity
 keeps its first code units (REQ-LOW-codegen-056). A `VAR_IN_OUT` of a string
-type is not lowered yet: the route that reads the AST passes no string by
-reference (`compile_reference_arg`).
+type is not lowered yet (P9999).
 
-While both routes exist, the bytecode backend copies a string argument into
-the parameter's run of the callee's data region as the route that reads the
-AST copies it (`copy_string_arg` in `compile_user_call.rs`):
+The bytecode backend copies a string argument into the parameter's run of
+the callee's data region (`copy_string_arg` in `compile_user_call.rs`):
 
 1. `STR_INIT` of the parameter's header;
-2. the argument put in a slot, as that route puts it: a string variable is
-   its own slot, and any other string is computed into a temporary slot of
-   its capacity;
+2. the argument put in a slot: a string variable is its own slot, and any
+   other string is computed into a temporary slot of its capacity;
 3. the copy of the slot into the parameter;
 4. a dummy value for the slot `CALL` or `METHOD_CALL` pops.
-
-A call with a string argument so compiles to the same instructions by either
-route.
 
 A function whose result is a string or an aggregate returns it through a
 result parameter: a hidden parameter of non-null reference type, after a
@@ -1560,7 +1907,7 @@ call, the string the function wrote to the temporary
 structure is assigned whole to a structure, and is a `Call` statement whose
 temporary is then copied to the target. A scalar result stays the value of a
 `Call` expression, or of a scalar in-place call. A function whose result is
-an array is not lowered: the route that reads the AST does not compile one.
+an array is not lowered yet (P9999).
 
 The temporary is what keeps this safe. Passing the destination itself would
 let the callee write `s` while it still reads `s`, as `s := f(s)` does, and a
@@ -1603,16 +1950,42 @@ is a structure to a structure lowers to a `Call` statement passing a `Ref` to
 a new temporary for the result parameter, then the stores of its outputs, if
 any, then a `Copy` of the temporary to the target.
 
-While both routes exist, the bytecode backend emits these statements as the
-route that reads the AST emits the assignment (`compile_aggregate.rs`): the
+The bytecode backend emits these statements in this order: the
 inputs, `CALL`, which leaves the offset of the function's structure on the
 stack, the stores of the outputs, then `COPY_REGION` into the target, sized
 by the function's descriptor for its result. The temporary has no storage of
 its own: it is the structure the function's body writes, which that
 backend's layout keeps as the function's variable of the function's name, so
-the body's `result^` is that variable. A target that is an element of an
-array or a field of a structure is left to the route that reads the AST,
-which does not compile one either.
+the body's `result^` is that variable. A target that is a field of a
+structure is copied into as REQ-LOW-codegen-204 says, and one that is an
+element of an array of structures as REQ-LOW-codegen-205 says.
+
+A statement may call a function and discard its result,
+`F_T('x');` (REQ-CB-analyzer-071).
+
+**REQ-LOW-lowering-240** A statement that calls a user-defined function lowers
+to a `Call` statement, passing a `Ref` to a new temporary for the result
+parameter where the result is a string or a structure, then the stores of its
+outputs, if any. Nothing reads the result. A statement that calls a standard
+function lowers to no statement: the call computes a value and does nothing
+else. Where an argument of a standard function calls a user-defined function
+or a method, the statement is not supported yet (P9999).
+
+**REQ-LOW-codegen-224** The bytecode backend emits a `Call` statement of a
+function that no `Copy` of its result follows as the inputs, `CALL`, the
+stores of the outputs, then `POP` of the value, string buffer or structure
+offset that `CALL` leaves.
+
+A function declared without a return type (REQ-CB-analyzer-073) has no result.
+
+**REQ-LOW-lowering-226** A function declared without a return type lowers to a
+function with no result variable, and a statement that calls it to a `Call`
+statement with no result parameter, then the stores of its outputs, if any.
+
+**REQ-LOW-codegen-226** The bytecode backend gives a function with no result
+no result slot and ends its body, and an early `RETURN` in it, in `RET_VOID`.
+It emits a `Call` statement of such a function as the inputs, `CALL`, which
+leaves nothing, then the stores of the outputs, with no `POP`.
 
 A function or method may also declare `VAR_OUTPUT`, which a call assigns to a
 place with `=>`. An output is passed the same way as a result: the argument is
@@ -1648,9 +2021,8 @@ temporary. The expression goes on with the call's value where the source has
 the call. `r := F(a, q => x)` assigns `r` the in-place call of `F`, whose store
 moves `q` to `x`, converted as the analyzer recorded; `r := F(a, q => x) +
 F(b, q => y)` adds two in-place calls. A call in the arguments of another is
-in place in that argument, so it runs first. That is the order the route
-that reads the AST runs them in, so a variable that is both an output's
-target and `r` ends with the result.
+in place in that argument, so it runs first. A variable that is both an
+output's target and `r` ends with the result, since `r` is assigned last.
 
 **REQ-LOW-lowering-172** A call of a function or method with outputs, in an
 expression, lowers to a scalar in-place call: the call, passing a `Ref` to a
@@ -1666,10 +2038,9 @@ So `r := a + F(x := 1, n => a)` reads `a`, then calls `F` and stores its
 output in `a`, then adds: `r` is the old `a` plus the result. A call with
 outputs in a condition, a selector, a bound, a subscript or a function block
 call's input is in place there too. A call whose function has an in-out that
-is a string stays on the route that reads the AST. An input may be a string,
-passed as any input is, and so may an output, stored by an `AssignStr` from
-its temporary. The route that reads the AST does not read a string output,
-and reports one as P9999.
+is a string is not lowered yet (P9999). An input may be a string, passed as
+any input is, and so may an output, stored by an `AssignStr` from its
+temporary.
 
 #### In-place calls
 
@@ -1728,14 +2099,11 @@ before it are false; in a `WHILE` or `REPEAT` condition, or the `TO` of a
 only when the left operand does not decide the result; and in the value of
 an `AssignBits`, after the statement reads its place (REQ-LOW-codegen-185).
 
-The route that reads the AST evaluates a `CASE` selector once for each label
-it tests, so a call with a side effect in a selector runs once on the
-lowered route and again for each label on that route. That is the
-correction REQ-LOW-codegen-124 names.
+So a call in a `CASE` selector runs once, however many labels the `CASE`
+tests (REQ-LOW-codegen-124).
 
-While both routes exist, the bytecode backend emits an in-place call where
-its expression is evaluated, as the route that reads the AST emits the call
-(`compile_user_call.rs`, `compile_method.rs`):
+The bytecode backend emits an in-place call where its expression is
+evaluated (`compile_user_call.rs`, `compile_method.rs`):
 
 1. a method's instance, with `FB_LOAD_INSTANCE`;
 2. the inputs, a string copied into its parameter;
@@ -1743,29 +2111,39 @@ its expression is evaluated, as the route that reads the AST emits the call
 4. `CALL` or `METHOD_CALL`, which leaves the result on the stack: a value, or
    a string in a temporary buffer
    ([ADR-0052](../adrs/0052-temp-string-buffers-released-on-consume.md));
-5. each store, the output read from the callee's own variable;
+5. each store, the output read from the callee's own variable through a
+   reference to it;
 6. for a method, the instance beneath the result dropped.
 
 No temporary has storage. The result stays on the stack while the outputs
 are stored, and the backend's layout keeps each output in the callee's
 variable until the callee is called again (ADR-0046), so the call passes no
 reference for it. The operation that uses a string result consumes its
-buffer, as on the route that reads the AST: an `AssignStr` stores it, a
+buffer: an `AssignStr` stores it, a
 string function's operand is copied into a temporary slot, and a call's
 argument into its parameter. Inside a function's body, the result parameter
 reaches the string the backend keeps the result in
 (`UserFunctionInfo::return_string_info`), and an output is the function's
 own variable. The layout records where in the data region each `STRING` or
-`WSTRING` output is (`UserFunctionInfo::string_outputs`). Inside a function's
-body the VM reaches no variable of another function, so a function that
-reads the outputs of a function it calls traps (`InvalidVariableIndex`) on
-either route.
+`WSTRING` output is (`UserFunctionInfo::string_outputs`).
 
-**REQ-LOW-codegen-175** While both routes exist, the bytecode backend emits
-an in-place call where its expression is evaluated, as the route that reads
-the AST emits the call: its inputs, `STR_INIT` of a string result, `CALL` or
+The VM checks a `LOAD_VAR` against the scope of the body that runs it, and the
+scope of a function block, method or function covers only its own variables,
+not the callee's. A `LOAD_INDIRECT` is checked against the program instance's
+scope, which covers them, as it is for a `VAR_IN_OUT` argument. So a store
+reads a scalar output through a reference to the callee's variable, in every
+body, the program's included. A string output is in the data region, which
+has no scope, and is read directly.
+
+**REQ-LOW-codegen-175** The bytecode backend emits an in-place call where
+its expression is evaluated: its inputs, `STR_INIT` of a string result, `CALL` or
 `METHOD_CALL`, then each store, with the result on the stack throughout. It
 gives no result or output temporary storage of its own.
+
+**REQ-LOW-codegen-234** The bytecode backend reads a scalar output of a
+function or method, to store it, as `LOAD_CONST_I64` of the index of the
+callee's variable that holds it, then `LOAD_INDIRECT`, in the body of a
+program, function block, method or function alike.
 
 A method is called like a function whose first parameter is its instance, and
 the first argument of the call is a `Ref` to the receiver. `inst.m(a)` passes
@@ -1773,8 +2151,10 @@ the first argument of the call is a `Ref` to the receiver. `inst.m(a)` passes
 `SUPER^.m(a)` calls the base type's method with that same receiver. Each of
 these is resolved statically, as the first phase of
 [ADR-0041](../adrs/0041-staged-method-and-interface-dispatch.md) resolves
-`inst.m(a)` today. Analysis does not resolve a call through `THIS^` or
-`SUPER^` yet, and reports one as not implemented.
+`inst.m(a)`. A call through `THIS^` of a method that a block extending the
+calling block overrides would run the override on an instance of that
+block, which takes dynamic dispatch, so analysis reports it as not
+implemented (P9999).
 
 A property is sugar. Reading `inst.P` calls its `GET` accessor, and writing
 `inst.P := v` calls its `SET` accessor, each lowered as a method call on
@@ -1801,12 +2181,10 @@ declared without a result, and the variable named after it is a variable of
 its body. No call reads such a result: assigning one is P2037, so a call of
 the method is a statement, which discards it.
 
-While both routes exist, the bytecode backend calls such a method as the
-route that reads the AST does: `METHOD_CALL` returns the slot of the result
-variable, and the statement drops it with the instance
-(`compile_method_call_statement`). That route compiles no write or read
-inside the result in the method's body either, so neither route lets a
-program see the result.
+The bytecode backend calls such a method with `METHOD_CALL`, which returns
+the slot of the result variable, and the statement drops it with the
+instance. The backend compiles no write or read inside the result in the
+method's body either, so no program sees the result.
 
 **REQ-LOW-ir-173** A `Call` statement passes its callee one argument for
 each parameter, as a `Call` expression does, and discards the callee's
@@ -1815,36 +2193,31 @@ the function block the method belongs to, and a `Ref` to an instance of a
 block that extends it passes for it, as for any parameter that refers to a
 function block instance.
 
-Not lowered yet, so each stays on the route that reads the AST:
+Not lowered yet, and so reported as P9999:
 
-- a call through `THIS^` or `SUPER^`, which analysis does not resolve yet;
-- a call of a method the receiver's block inherits from a block its
-  lowered type does not extend, as one with a field (REQ-LOW-lowering-177);
 - a call of a method with an in-out that is a string or an aggregate, or
-  with a result that is a string (REQ-LOW-lowering-079). The route that reads
-  the AST reports a method whose result is a string as P9999. A method whose
-  result is an aggregate is lowered (REQ-LOW-lowering-187).
+  with a result that is a string (REQ-LOW-lowering-079). A method whose result
+  is an aggregate is lowered (REQ-LOW-lowering-187).
 
-While both routes exist, the bytecode backend emits a method's call as the
-route that reads the AST emits it (`compile_method.rs`): the receiver's
+The bytecode backend emits a method's call: the receiver's
 instance pushed with `FB_LOAD_INSTANCE`, each input, a string copied into
 the method's parameter as for a function, then `METHOD_CALL`,
 which copies the instance's fields in and out around the body. The call
 leaves the instance beneath the result, which the backend drops once the
-outputs are stored. It reaches the receiver by name, as that route does, so
-an instance it cannot reach, such as one declared inside a function block,
-stays on it. A method's outputs, strings included, are read from the
+outputs are stored. It calls a method only on a receiver its layout keeps
+as a variable, so a call on any other instance, such as one declared inside a
+function block, is not supported yet (P9999). A method's outputs, strings included, are read from the
 method's own variables, as a function's are, and a method's body is asked
 for its statements as any other body is.
 
 `FB_CALL` and `METHOD_CALL` count a block's fields by a byte, and
-`FB_LOAD_PARAM` and `FB_STORE_PARAM` name one by a byte. Both routes share the
-layout that lays out a block's fields, so a block with more fields than that
-is rejected there, whatever calls or reads it.
+`FB_LOAD_PARAM` and `FB_STORE_PARAM` name one by a byte. The layout that
+lays out a block's fields rejects a block with more fields than that,
+whatever calls or reads it.
 
 **REQ-LOW-codegen-191** The bytecode backend reports a function block with
 more than 255 fields, its inputs, outputs and internal variables together, as
-P9997, a limit of its format, on every route.
+P9997, a limit of its format.
 
 A call of a method the receiver's block inherits is a call of the method of
 the block that declares it, as the analyzer resolves it (ADR-0041), with a
@@ -1855,19 +2228,51 @@ parameter when the receiver's type extends it (REQ-LOW-ir-173).
 inherits from a block its lowered type extends is a `Call` of that block's
 method, with a `Ref` to the receiver first.
 
-While both routes exist, the bytecode backend finds an inherited method in
-the layout of the block that declares it, as the route that reads the AST
-does through `MethodOwners`, and pushes the derived instance. Its layout of
-a derived block holds none of the fields the block inherits
-([issue 1438](https://github.com/ironplc/ironplc/issues/1438)), so it calls
-the method only when the method's block declares none, and `METHOD_CALL`
-then copies no field. A call of a method of a block that declares fields
-stays on the route that reads the AST, which reports it as not implemented.
+The bytecode backend finds an inherited method in the layout of the block
+that declares it, and pushes the derived instance. Its layout of a block's
+fields, the copy slots `FB_CALL` and `METHOD_CALL` copy an instance through,
+puts its base's first, in the order the base's layout puts them, then its own
+inputs, outputs and locals. So the copy slots of the method's block are the
+first of the derived instance's, and `METHOD_CALL` copies the fields the
+method's block declares from the start of the derived instance, and back on
+return, leaving the fields the derived block declares as they were.
 
-**REQ-LOW-codegen-178** While both routes exist, the bytecode backend emits a
-call of a method a block inherits from a block that declares no fields as
-the route that reads the AST emits it, and leaves to that route a call of a
-method of a block that declares fields.
+**REQ-LOW-codegen-178** The bytecode backend emits a call of a method a block
+inherits, from a block that declares fields or from one that declares none,
+on an instance of the derived block.
+
+**REQ-LOW-lowering-221** A call through `THIS^` or `SUPER^` in the body of a
+function block or a method is a `Call` of the method it resolves to, with a
+`Ref` to the instance the body runs on first, `this^`. Through `THIS^` the
+method is the one the calling block declares, or else the nearest block it
+extends; through `SUPER^`, the one the block the calling block extends
+declares, or else the nearest block that one extends.
+
+The bytecode backend runs a body with its instance's fields in the copy
+slots of its block, and the instance in the data region holds them only
+once the body returns, so a call on the instance the body runs on copies no
+field: the method runs on the copy slots the body reads and writes. The VM
+lets a body reach the slots of its block's run of the variable table only,
+so the backend lays out each block's run to hold its copy slots, its
+`VAR_TEMP`, the slots of each of its methods, and a copy of each method it
+inherits that one of its bodies calls on the instance it runs on, and every
+body of the block spans the whole run. A copy of an inherited method is the
+method's body compiled against the inheriting block's slots: each field of
+the method's block is the inheriting block's copy slot at the same position,
+and the copy's own variables take slots, and its strings runs of the data
+region, of their own. The copy reaches whatever a field holds as the
+inheriting block's body does: an array, a structure, a string or an
+instance, through that block's copy slot of the field. It takes a scratch
+slot of its own where its method takes one (REQ-LOW-codegen-220). A copy
+calls the inheriting block's copies of the methods it calls on its instance,
+which are laid out too.
+
+**REQ-LOW-codegen-222** The bytecode backend emits a call on the instance
+the calling body runs on, of a method of the calling block or of its copy of
+a method it inherits, as `METHOD_CALL` of that method or copy that copies
+no field. A copy is laid out for a method whose variables and result are
+each an elementary value or a string; a call on the instance the calling
+body runs on of any other inherited method is not supported yet (P9999).
 
 #### Calls through an interface
 
@@ -1958,6 +2363,17 @@ one `Intrinsic` variant for its `BuiltinFunction` at the operand types the
 analyzer recorded, with a match that has no wildcard arm. A combination with no
 variant is P9999.
 
+**REQ-LOW-lowering-206** A call of the extensible `MIN` or `MAX` with three or
+more inputs lowers to its two-input `Intrinsic` folded from the left, each
+input at the type the call computes at, so `MAX(a, b, c)` is
+`max(max(a, b), c)`, as the function form of an operator folds.
+
+**REQ-LOW-lowering-209** A call of the extensible `CONCAT` with three or more
+inputs lowers to its two-input `Intrinsic` for the encoding of its strings,
+folded from the left, so `CONCAT(a, b, c)` is `concat(concat(a, b), c)`. Each
+call has room for every code unit of the strings it joins
+(REQ-LOW-lowering-167).
+
 **REQ-LOW-lowering-071** A call's arguments correspond one to one, in order, to
 the callee's parameters: its instance parameter, its result parameter and its
 declared parameters, each where it has one.
@@ -1973,15 +2389,61 @@ the reverse.
 structure or function block type is a `Copy`, and an argument for a
 `VAR_IN_OUT` parameter is a `Ref`.
 
+A scalar `VAR_INPUT` of a function or method is a variable of the callee,
+which the call stores its argument in. A value stored narrower than its
+operation width is narrowed to that width (REQ-LOW-lowering-046), and so is
+one passed for an input of such a type: the caller narrows it, unless it
+already fits. `F(i + 1)` of a function declaring `x : INT` passes
+`(truncate 16 (add i32s (read i32s v0) (const i32s 1)))`, and `F(i)` of an
+`INT` `i` passes `(read i32s v0)`. Narrowing in the caller, rather than in
+the callee as it starts, means a parameter never holds a value outside its
+type's range, which a store that reads it assumes (REQ-LOW-lowering-046),
+and leaves a backend nothing to narrow. A function block's input is a field
+of its instance, stored by an assignment before the call, so it is narrowed
+as any store is.
+
+**REQ-LOW-lowering-212** A `Value` argument for a parameter whose type is
+stored narrower than its operation width is a `Truncate` to that width, a
+`Const` within the parameter's range, or a `Read` of a place whose type's
+range lies within it.
+
+A formal call of a function may omit a `VAR_INPUT`, which starts from its
+initial value ([Call Binding](call-binding.md), "Omitted inputs"). The
+analyzer's normal form leaves the input out, and the call still passes an
+argument for every parameter: the constant the input's completed
+initializer gives, as the prologue reads a local's. A reference initialized
+to a variable is not lowered yet (P9999).
+
+**REQ-LOW-lowering-210** The argument for a `VAR_INPUT` a function call omits is a constant of the value its declaration starts with: `F(b := x)` of a function declaring `a : DINT := 7` and `b : DINT` passes `(const i32s 7)` for `a`, and one declaring `s : STRING := 'hi'` passes the string `'hi'` for `s`.
+
+An array, a structure or a function block instance is passed as a `Copy` of
+a place (REQ-LOW-lowering-075), and a call is an expression, which runs no
+statement before it. So an omitted input of one of those types is a copy of
+a variable of the calling body, which the body's prologue stores the value
+the input starts with in, as it stores a `VAR_TEMP`'s. Nothing else writes
+the variable, and the callee writes only its copy, so it holds that value at
+every call that copies it. An input of a standard function that `SEL` or
+`MUX` omits is stored where the selection stores the input it selects, by
+the arm that selects it, as an initial value is. A value that names a
+variable or holds an expression is not lowered yet (P9999): its names are
+those where the input is declared, not where the call is.
+
+**REQ-LOW-lowering-211** The argument for a `VAR_INPUT` of a structure type a function call omits is a `Copy` of a variable of the calling body, whose prologue stores the value the input's declaration starts with: `r := F(n := 2)` of a function declaring `p : Point := (y := 5)`, with `Point`'s `x` defaulting to 1, passes `(copy v5)`, and `main`'s prologue stores 1 in `v5.f0` and 5 in `v5.f1`.
+
 **REQ-LOW-lowering-073** A behaviour policy
 ([ADR-0049](../adrs/0049-behavior-policies-selected-at-compile-time.md))
-selects among `Intrinsic` variants during lowering; a backend receives no
-policy options.
+selects among `Intrinsic` variants, or among the variants of a standard
+function block, during lowering; a backend receives no policy options.
 
 An operation with a policy has one variant for each set of operand types,
 which carries the alternative lowering selected: `StringToI32(ParsePolicy)`
 reads a `DINT` as the `ParsePolicy` it names says, and a backend's match on it
-names every alternative.
+names every alternative; `BcdToIntU8(InvalidDigit)` and
+`IntToBcdU8(DigitOverflow)` carry the BCD policies the same way, and
+`ShrI32(NegativeShift)` that of a negative right shift. A standard
+function block with a policy carries the
+alternative the same way: `StandardFunctionBlock::FTrig(FirstCall)` says
+whether the block's first execution with `CLK` `FALSE` is an edge.
 
 **REQ-LOW-codegen-074** The bytecode backend maps `Intrinsic` to a `func_id`
 with a match that has no wildcard arm, so adding a variant fails to compile
@@ -2015,18 +2477,13 @@ program uses to a function block POU of the lowered program, and no node of
 the lowered program names a standard function block.
 
 The lowered blocks start from what the bytecode VM's intrinsics do today, so
-the move changes no program, with one exception. Each counter counts in its
-own width and saturates at its type's bounds ([Counter Widths](counter-widths.md)),
-except `CTU_INT`, `CTD_INT` and `CTUD_INT`, which the VM counts and saturates
-in 32 bits rather than at the bounds of `INT`. A lowered counter computes at
-its own width, so an `_INT` counter past the range of `INT` behaves
-differently. That is a correction, like those under
-[Backend Contract](#7-backend-contract).
+the move changes no program. Each counter counts in its own width and
+saturates at its type's bounds ([Counter Widths](counter-widths.md)), as a
+lowered counter, which computes at its own width, does.
 
 **REQ-LOW-codegen-078** For every standard function block, the block lowering
 generates leaves the instance's visible fields with the values the bytecode
-VM's intrinsic leaves, for the same inputs and round times, except where an
-`_INT` counter's value lies outside the range of `INT`.
+VM's intrinsic leaves, for the same inputs and round times.
 
 ### 3.9 Invariants by construction
 
@@ -2056,9 +2513,8 @@ REQ-LOW-lowering-062 holds by construction.
 over the lowered program deny `clippy::wildcard_enum_match_arm`, so a match over
 a lowered enum names every variant.
 
-A backend crate denies the lint at its root. `ironplc-codegen` denies it at the
-root of its bridge from the lowered program (`src/lowered/`), because its AST
-route predates the rule. The lint does not see a wildcard inside a tuple or
+A backend crate denies the lint at its root, as `ironplc-codegen` does in
+`src/lib.rs`. The lint does not see a wildcard inside a tuple or
 slice pattern, such as the last arm of `match (op, ty, width) { ..., _ => None }`.
 Such a match is split into one exhaustive match per enum, which leaves a
 wildcard only over a number or a slice length.
@@ -2099,8 +2555,20 @@ bits, and a change of signedness alone keeps the bits. A `Convert` from a
 then sign-extends them for a signed type and zero-extends them for an unsigned
 one (ADR-0001; narrowing wraps, ADR-0049).
 
-An explicit conversion from a real to a narrow integer type is a `Convert`
-followed by a `Truncate`, so `REAL_TO_INT(40000.0)` is -25536, as it is today.
+An explicit conversion from a real to a narrow integer type rounds the real
+(REQ-LOW-lowering-213), then is a `Convert` followed by a `Truncate`, so
+`REAL_TO_INT(40000.0)` is -25536, as it is today.
+
+**REQ-LOW-codegen-214** An explicit conversion from a real to a type that is
+not a real rounds to the nearest integer, and a value halfway between two
+integers to the even one, before it converts: `REAL_TO_INT(3.7)` is 4,
+`REAL_TO_INT(2.5)` is 2 and `REAL_TO_INT(-3.5)` is -4. IEC 61131-3:2003
+requires this of a conversion to a signed integer (Table 22, footnote b), and
+leaves a conversion to an unsigned integer, a bit string, a duration, a date
+or a time to the implementation; IronPLC rounds those the same way, so that
+`TRUNC`, which truncates toward zero (footnote c), is the one function that
+truncates. A NaN still converts to 0 and an out-of-range value still
+saturates, as REQ-LOW-codegen-086 says.
 
 **REQ-LOW-codegen-088** A place reached through a `Deref` of a nullable
 reference that holds `NULL` traps when it is evaluated, whether it is then
@@ -2120,6 +2588,12 @@ subscript against its own dimension at run time would catch the rest, and
 ADR-0023 leaves that as a future enhancement. An `Index` keeps one subscript
 per dimension, so the lowered program can express either check, and changing
 this requirement changes every backend at once.
+
+An array of arrays is checked as the array it flattens to (ADR-0023), so the
+same holds across its `Index` projections: `rows[1][4]` on `ARRAY[1..2] OF
+ARRAY[1..3] OF DINT` is `rows[2][1]`, as `m[1, 4]` on `ARRAY[1..2, 1..3] OF
+DINT` is `m[2, 1]`. A check of each subscript against its own dimension
+would catch both at once.
 
 How a backend turns subscripts into an address, through the flat position and
 the stride, is its own layout. That is what keeps the check safe: the
@@ -2166,8 +2640,8 @@ destination holds the value the same element or field of its source held
 before it, and the source is unchanged. The destination has storage of its
 own: a later store to it leaves the source as it is. A `Copy` of a place to
 itself changes nothing. The bytecode backend does not meet this yet for a
-structure or array field of a function block instance, or for a structure,
-array or function block variable of a function, function block or method
+structure or array field of a function block instance that holds a string,
+or for a function block variable of a function, function block or method
 body other than a field that holds an instance, which no program reads
 inside (see [Statements](#37-statements)).
 
@@ -2175,14 +2649,85 @@ inside (see [Statements](#37-statements)).
 structure into the one a reference refers to, `p^ := z`, with
 `COPY_REGION_DEREF` through the reference `p` holds. The destination is sized
 by the descriptor of the array or structure type `p` refers to, which `p`'s
-declaration registers. The route that reads the AST stores `z`'s data offset
-in the slot of the variable `p` refers to instead, which makes that variable
-an alias of `z`.
+declaration registers.
+
+**REQ-LOW-codegen-204** The bytecode backend copies a whole array or
+structure into or out of a structure or array field, to any depth of
+structure fields, of a structure its layout keeps as a region, `r.tl := q`
+and `q := r.br`, with `COPY_REGION`. The field is the run of the
+structure's region it takes: its offset is the structure's plus the
+field's, and the destination is named by the structure's scratch slot,
+which first takes the field's offset. The field is sized by the descriptor
+of its type, which the structure's declaration registers.
+
+**REQ-LOW-codegen-205** The bytecode backend copies a whole array or
+structure into or out of an element of an array of structures its layout
+keeps as a variable, or as a field of a structure it keeps as a region, or
+into or out of a structure or array field of such an element, to any depth
+of structure fields, `ps[i] := q`, `q := ps[i]` and `ps[i].tl := q`, with
+`COPY_REGION`. The element is the run of the array's slots its subscripts
+give: the flat index of the subscripts, counted in slots, is first checked
+to lie in the array, so a subscript outside it traps as an `Index` does
+(REQ-LOW-codegen-099) before anything is copied; its offset is then the
+array variable's plus the element's and the field's, and the destination
+is named by the scratch slot of the array's variable, which first takes
+that offset. The value is sized by the descriptor of its type, which the
+declaration of the array's variable registers. An element of an array of
+structures that an element of another holds, `qs[i].ps[j]`, is copied as
+REQ-LOW-codegen-218 says.
+
+An array of arrays, `rows : ARRAY[1..2] OF Row` where `Row` is
+`ARRAY[1..3] OF DINT`, is laid out as the array it flattens to, as
+ADR-0023 lays out a nested array: its dimensions are the outer array's
+followed by the inner array's, to any depth, and its element is the
+innermost element. A place in it carries one `Index` per array, outermost
+first, so `rows[1][2]` is two `Index` projections; the backend reads them
+together as the one position they give.
+
+**REQ-LOW-codegen-215** The bytecode backend lays out an array of arrays as
+the multi-dimensional array it flattens to
+([ADR-0023](../adrs/0023-array-bounds-safety.md)), and addresses an element
+of an inner array, `rows[i][j]`, by the subscripts of each of its `Index`
+projections together. The position they give is checked against the whole
+array, as REQ-LOW-codegen-099 says.
+
+**REQ-LOW-codegen-216** The bytecode backend copies a whole array into or
+out of an inner array of an array of arrays its layout keeps as a variable,
+or as a field of a structure it keeps as a region, `rows[i] := row`,
+`row := rows[i]` and `rows[i] := rows[j]`, with `COPY_REGION`. The inner
+array is the run of the array's elements its outer subscripts select: their
+flat index is first checked to lie in the array, so a subscript outside it
+traps before anything is copied, and the destination is named by the
+scratch slot of the array's variable, or of the structure that holds it,
+which first takes the inner array's offset. An inner array of STRING is the
+run of the strings they select, each string the size of its region
+([ADR-0054](../adrs/0054-explicit-element-stride-in-array-descriptors.md)),
+and any other inner array the run of the slots they select. The inner array
+is sized by the descriptor of its type, which the declaration registers.
+An inner array that an element of an array of structures holds,
+`recs[i].m[j]`, is copied as REQ-LOW-codegen-218 says.
+
+**REQ-LOW-codegen-218** The bytecode backend copies a whole array or
+structure into or out of one that its layout reaches through more than one
+array, to any depth, with `COPY_REGION`: an inner array of an array of
+arrays that an element of an array of structures holds,
+`recs[i].m[j] := row`, and an element of an array of structures that an
+element of another holds, `qs[i].ps[j] := p`. The variable whose region
+holds the outermost array holds the rest too, so the value is a run of
+that region: its offset is the variable's, plus the offset the subscripts
+of each array give and the offset of each field between them. The
+subscripts of each array are checked against that array before anything
+is copied, as each `Index` is (REQ-LOW-codegen-099): `recs[1].m[3]`, where
+`m` is `ARRAY[1..2] OF Row`, traps even though the position lies inside
+`recs`. The destination is named by the scratch slot of that variable, and
+the value is sized by the descriptor of its type, which the variable's
+declaration registers.
 
 **REQ-LOW-codegen-089** An `Intrinsic` means what the IEC 61131-3 standard
 function means, with these choices where the standard leaves room: the count
 of `SHL` and `SHR` is taken modulo the operation width, `SHR` fills with
-zeros, `EXPT` of a signed integer base by a negative exponent traps while
+zeros, except that of a negative signed integer does what the policy its
+variant names says (REQ-BS-codegen-002), `EXPT` of a signed integer base by a negative exponent traps while
 `EXPT` of unsigned integers reads its exponent as unsigned and never traps,
 `ABS` of the most negative value of its operation type wraps to that value, and
 `LIMIT(MN, IN, MX)` is `MIN(MAX(IN, MN), MX)`, so `MX` when `MN` is greater
@@ -2190,9 +2735,12 @@ than `MX`, and `MUX` clamps its selector to its inputs, so a selector below
 zero gives the first input and one past the last gives the last. Of reals,
 `MIN` and `MAX` give the other input when one is NaN, and `LIMIT` gives NaN
 when any input is. `BCD_TO_INT` decodes each four bits of its operand's width
-as a digit, four bits above 9 as 0, and `INT_TO_BCD` encodes its operand's
-bits of its width, read as an unsigned integer, modulo the power of ten its
-digits hold, so `INT_TO_BCD` of a `SINT` of -1 is `BYTE#16#55`. `LEN` counts
+as a digit, and `INT_TO_BCD` encodes its operand's bits of its width, read as
+an unsigned integer, so `INT_TO_BCD` of a `SINT` of -1 encodes 255; what each
+does with four bits above 9, or with more digits than the bit string holds, is
+the policy its variant names (see
+[behavior-policies.md](behavior-policies.md#third-application-bcd-conversions)).
+`LEN` counts
 the code units of its string, and `FIND` gives the 1-based position, in code
 units, of the first occurrence of its second string in its first, or 0 when
 there is none or the second string is empty. `CompareString` and
@@ -2206,13 +2754,35 @@ one of `INSERT` below 0 as 0, and a position past the end as the end. A
 conversion from a `STRING` reads a number as the policies its variant names
 say, and the number is one its target type holds; a conversion to a `STRING`
 writes an integer's decimal digits, after a `-` when it is negative, and a
-`REAL` as the shortest decimal that reads back as it, without an exponent.
+`REAL` or `LREAL` as the shortest decimal that reads back as it, without an
+exponent.
+
+**REQ-LOW-codegen-236** A conversion of a time or a date to a `STRING` writes
+its literal, the same under every profile: the short keyword (`T#`, `LTIME#`,
+`TOD#`, `D#`, `DT#`); for a duration, a `-` when it is negative, then each
+unit that is not zero, largest first and in lower case (`d`, `h`, `m`, `s`,
+`ms`, and `us` and `ns` for an `LTIME`), or `0ms` (`0ns`) when it is zero;
+`hh:mm:ss.sss` for a time of day; `yyyy-MM-dd` for a date; and
+`yyyy-MM-dd-hh:mm:ss` for a date and time. The text is the one
+[twincat-time-to-string.md](library-interfaces/twincat-time-to-string.md)
+establishes, which IEC 61131-3 allows; where that spec does not establish a
+case (zero units, zero, days in a `TIME`, `.000`), the text is IronPLC's
+choice.
+
+**REQ-LOW-codegen-233** A conversion to a `STRING` writes the whole text of
+its number into its result and cuts it only at the result's capacity: the
+text of an `LREAL` of 1e300 is 301 digits, and the result holds as many of
+them as its capacity does.
 
 A real function such as `SIN` or `EXP` is computed with the target's own
 primitive: Rust's `f64` methods on the bytecode VM (`vm/src/builtin.rs`), and
 an LLVM intrinsic or the platform's math library on a native target. Results
 can differ between targets in the last bits. So backends are compared with a
 near check for real values, not bit for bit (REQ-LOW-codegen-132).
+
+**REQ-LOW-codegen-217** A `Store` evaluates its value once, stores it in its
+variable, and is that value: a `Read` of the variable after it gives the same
+value, until something stores there again.
 
 **REQ-LOW-codegen-096** Every `RoundTime` evaluated during one round has the
 value the host gave that round.
@@ -2224,10 +2794,10 @@ task in the round runs, and the VM does not resume (`run_round`, `VmFaulted`).
 no program instance after it in the round runs.
 
 **REQ-LOW-codegen-098** Every trap is a division by zero, a negative exponent,
-a null dereference, a call through a null interface value, a subscript out of
+a right shift of a negative integer, a null dereference, a call through a null interface value, a subscript out of
 bounds, a string that does not convert or a watchdog timeout, and a backend
 reports each under the problem code the bytecode VM gives it (V4001 to V4006,
-and the code chosen for a call through a null interface value when the VM
+V4011, and the code chosen for a call through a null interface value when the VM
 implements one).
 
 After a trap, every variable keeps what was written to it before the trap,
@@ -2301,7 +2871,7 @@ today.
 | Operand type of a comparison | The analyzer ([Comparison Operand Type](comparison-operand-type.md)) | Its operands' conversions | A `Compare` at that type |
 | Argument order and count | `xform_bind_call_arguments` for every call ([Call Binding](call-binding.md)) | The call's normal form: named, in declaration order | `Vec<Arg>` matched to parameters |
 | Whether an interface value can hold only one concrete type | Not made; calls through an interface are not compiled | The concrete types the value can hold (REQ-LOW-analyzer-107) | A direct method call, or a `Callee::Interface` |
-| Capacity of a string declared without one | Codegen and `slot_count`, from `DEFAULT_STRING_MAX_LENGTH` | The string type's capacity (REQ-LOW-analyzer-053) | The capacity of its `StringShape` |
+| Capacity of a string declared without one | Codegen and `slot_count`, from the default string length policy | The string type's capacity (REQ-LOW-analyzer-053) | The capacity of its `StringShape` |
 | Enumeration ordinal | The analyzer, when the type enters the type environment (`EnumerationMembers`); codegen looks the ordinal up (`compile_enum.rs`) | Each member's ordinal, explicit (`GREEN := 5`) or counted on from the one before, and the type's default member, on `SemanticType::Enumeration` | `Const` |
 | Declaration a variable name refers to | The analyzer's `SymbolEnvironment::resolve_variable` ([Variable Binding](variable-binding.md)); codegen resolves names again, from tables of its own (`layout/names.rs`) | Not in the `Library`: the function answers from the `SemanticContext`, with a `DeclRef` that names the declaration by its scope and its name ([ADR-0066](../adrs/0066-name-resolution-is-an-analyzer-function.md)) | One `VarId` for each `DeclRef` (REQ-LOW-lowering-020, REQ-LOW-lowering-022) |
 
@@ -2398,7 +2968,7 @@ implements it.
 | Bit and partial write | `AssignBits` |
 | `p^ := v` | `Assign` to a place ending in `Deref` |
 | `REF(x)^`, and `ADR(x)^`, which the analyzer makes `REF(x)^` | A `Read` of `x` |
-| A subscript of a reference to an array, `r[i]` (a TwinCAT `REFERENCE TO`, or a `REF_TO` the analyzer lets a subscript follow without `^`) | The `Index` of the `Deref`, as `r^[i]`. This corrects the route that reads the AST, which indexes the reference's own slot as though it held the array's data |
+| A subscript of a reference to an array, `r[i]` (a TwinCAT `REFERENCE TO`, or a `REF_TO` the analyzer lets a subscript follow without `^`) | The `Index` of the `Deref`, as `r^[i]` |
 | `S=`, `R=` | `If` on the value around an `Assign` of `TRUE` or `FALSE` |
 | `REF=` | `Assign` of a `RefTo` (already the analyzer's view) |
 | Function block call with inputs and outputs | Assignments to the instance's fields, `FbCall`, assignments from them (REQ-LOW-lowering-069) |
@@ -2409,14 +2979,21 @@ implements it.
 | Negated duration `-t` | `Neg` of the signed integer the duration is stored as (ADR-0025), the milliseconds of a `TIME` at 32 bits and of an `LTIME` at 64 |
 | `DT_TO_DATE(x)` | `(x / 86400) * 86400`, which reads `x` once (REQ-LOW-lowering-165) |
 | `DT_TO_TOD(x)` | `(x MOD 86400) * 1000` |
-| Explicit conversion such as `REAL_TO_INT(x)` | A `Convert` where the operation type changes, then a `Truncate` where the storage narrows; a conversion to `BOOL` is a `Compare` with zero |
+| Explicit conversion such as `REAL_TO_INT(x)` | A `Convert` where the operation type changes, then a `Truncate` where the storage narrows; from a real to a type that is not a real, the `Convert` of the `Call` of the rounding `Intrinsic` (REQ-LOW-lowering-213); a conversion to `BOOL` is a `Compare` with zero |
 | `TRUNC(x)` | A `Convert` to the integer the analyzer recorded for the call, narrowed where it is stored, as an arithmetic result is |
 | Enumerated value | `Const` |
-| `MOVE(x)`, parenthesised expression | The operand |
+| `MOVE(x)`, parenthesised expression | The operand, whatever its type: the operand's `Expr`, `StrExpr` or `Place` (REQ-LOW-lowering-203) |
+| `SEL` and `MUX` of `BOOL`s | The selection at the signed 32-bit integer of each `BOOL` converted to it, compared with zero (REQ-LOW-lowering-239) |
+| `MIN`, `MAX` and `LIMIT` of `BOOL`s | The inputs joined from the left by `BoolAnd` for `MIN` and `BoolOr` for `MAX`, and `(MN OR IN) AND MX` for `LIMIT`, as `FALSE` is less than `TRUE` (REQ-LOW-lowering-207) |
+| `x := SEL(g, a, b)` and `x := MUX(k, a, b, ...)` of strings, arrays or structures | The `If` or `Case` whose arms store the input each selects at `x`, after the stores of the selector and each input in temporaries where the inputs need them (REQ-LOW-lowering-204) |
+| `x := MIN(a, b, ...)`, `x := MAX(a, b, ...)` and `x := LIMIT(mn, in, mx)` of strings | The chain of `If`s whose conditions compare the inputs as a comparison of strings does, and whose arms store the input each selects at `x`, after the stores of each input in temporaries where the inputs need them (REQ-LOW-lowering-208) |
 | Comparison of strings, such as `s < t` | A `Compare` with zero of the `Call` of the `Intrinsic` that orders two strings of their encoding (REQ-LOW-lowering-169) |
 | Conversion from a `STRING`, such as `STRING_TO_DINT(s)` | `Call` of the `Intrinsic` that reads a number of the call's type, a bit string as the unsigned integer of its width, carrying the parse policy (REQ-LOW-lowering-073) |
 | Conversion to a `STRING`, such as `DINT_TO_STRING(n)` | A `StrExpr` `Call` of the `Intrinsic` that writes a number of its operation type, of the default capacity (REQ-LOW-lowering-168) |
 | Standard string function, such as `LEN(s)` or `CONCAT(s, t)` | `Call` of its `Intrinsic` for the encoding of its strings: an `Expr` for `LEN` and `FIND`, and a `StrExpr` with room for every code unit of its strings for one that yields a string (REQ-LOW-lowering-167) |
+| `CONCAT(a, b, c, ...)` | The two-input `CONCAT` `Intrinsic` folded from the left, `concat(concat(a, b), c)` (REQ-LOW-lowering-209) |
+| `GT(a, b, c, ...)`, and `GE`, `EQ`, `LE` and `LT` of three or more inputs | The `Compare` of each input with the next, joined from the left by `BoolAnd`, `(a > b) AND (b > c)`, each input evaluated once (REQ-LOW-lowering-218) |
+| `LEN(s)` of a string no run can change: a literal, a constant string variable, or `MOVE` or `CONCAT` of such strings | A `Const` of its length in code units (REQ-LOW-lowering-205) |
 | Named argument | Positional `Arg` |
 | `SIZEOF(x)` | A `Const`: the bytes of `x`'s storage width, or the element bytes times the element count for an array |
 | Standard function block (`TON`, `CTU_DINT`, ...) | A function block POU of the lowered program, generated by lowering (REQ-LOW-lowering-077) |
@@ -2438,7 +3015,23 @@ language's storage widths, never from a backend's layout, with the sizes
 CODESYS, TwinCAT and RuSTy give: a `BOOL` takes a byte, a `STRING[n]` `n + 1`
 bytes and a `WSTRING[n]` `2 * (n + 1)`, an enumeration its underlying type's
 size (REQ-LOW-lowering-190), and an array its element's size for each element.
-For a type whose size only a layout gives, such as a structure, it is P9999.
+For a variable whose size only a layout gives, such as a structure, it is
+P9999.
+The operand may be the name of a type (`SIZEOF(LREAL)`, `SIZEOF(ST_Rec)`). Its
+size is the one the analyzer gives the type, a structure included
+([adr-and-pointer-to.md](adr-and-pointer-to.md), REQ-PTR-analyzer-423).
+
+**REQ-LOW-lowering-205** `LEN` of a string whose length no run can change
+lowers to a `Const` of that length in code units, at the type `LEN` yields:
+of a string literal; of a variable the analyzer records a value for
+([Constant Variable Inference](constant-variable-inference.md),
+REQ-CVI-analyzer-060), as many code units of the value as the variable's
+capacity holds; and of `MOVE` of such a string or `CONCAT` of two or more.
+`LEN` of any other string is the `Call` of its `Intrinsic`.
+
+Evaluating such a string has no effect and cannot trap, so `LEN` computes the
+same without evaluating it, and no backend computes a string only to measure
+it.
 
 **REQ-LOW-lowering-165** A desugaring evaluates each argument of the call it
 stands for once: `DT_TO_DATE(x)` is `(x / 86400) * 86400` rather than
@@ -2450,9 +3043,133 @@ follows from the units of the types the analyzer recorded rather than from the
 overload's name: `dt + t`, `ADD(dt, t)` and `ADD_DT_TIME(dt, t)` lower to
 `dt + t / 1000`.
 
+**REQ-LOW-lowering-213** An explicit conversion from a real to a type that is
+not a real lowers to the `Convert` of the `Call` of `RoundEvenF32` or
+`RoundEvenF64`, at the real's type: `i := REAL_TO_INT(r)` lowers to
+`(truncate 16 (convert i32s (call round_even_f32 f32 r)))`. The intrinsic
+rounds to the nearest integer, half to even, and keeps the real type, so the
+`Convert`, which truncates toward zero (REQ-LOW-codegen-086), has nothing left
+to truncate. `TRUNC` and the time arithmetic that scales a duration by a real
+convert without it.
+
+**REQ-LOW-lowering-220** A typed BCD conversion of IEC 61131-3:2003 Table 22,
+features 3 and 4, lowers to the BCD `Intrinsic` of `BCD_TO_INT` or
+`INT_TO_BCD`, under the same policies, at the types its name fixes:
+`WORD_BCD_TO_UINT(w)` decodes the `WORD` and narrows the result to the
+`UINT`'s storage as `WORD_TO_UINT` does, and `UINT_TO_BCD_WORD(n)` encodes the
+`UINT` read as an unsigned integer with `IntToBcdU16`, the encoding as wide as
+the `WORD`, not as its input. `ULINT_TO_BCD_BYTE(u)` so encodes with
+`IntToBcdU8`, whose overflow policy decides a value above 99.
+
 **REQ-LOW-lowering-169** A comparison of two strings compares with zero the
 order the `Intrinsic` of their encoding gives them: `s < t` lowers to
 `(lt (call compare_string i32s s t) (const i32s 0))`.
+
+IEC 61131-3 declares `GT`, `GE`, `EQ`, `LE` and `LT` extensible, each input
+compared with the next ([Keyword Function Forms](keyword-function-forms.md)).
+An input between two others is in two comparisons but is evaluated once, as a
+call evaluates each input once (REQ-LOW-lowering-165).
+
+**REQ-LOW-lowering-218** A call of `GT`, `GE`, `EQ`, `LE` or `LT` with three or
+more inputs lowers to the `Compare` of each input with the next, in order,
+joined from the left by `BoolAnd`, which evaluates both its operands as the
+call evaluates every input. Each input between two others is evaluated once:
+a `Const`, or a `Read` of a place with no subscript, is read again; any other
+is the `Store` of its value in a temporary in its first comparison and a
+`Read` of the temporary in its second. `x := LT(1, a + b, 8)` on `DINT`s lowers
+to `(bool_and bool (lt (const i32s 1) (store i32s t (add i32s a b))) (lt (read
+i32s t) (const i32s 8)))`. A string between two others is read again when it
+is a literal or a variable whose evaluation has no effect and cannot trap, as a
+selection's input is (REQ-LOW-lowering-204); any other string there is P9999.
+
+No `Intrinsic` selects between `BOOL`s. A `BOOL` converts to the integer 1 or
+0, as `BOOL_TO_DINT` converts it, and back by a comparison with zero, so
+lowering selects between the integers, and no backend implements a selection
+of `BOOL`s.
+
+**REQ-LOW-lowering-239** `SEL` and `MUX` of `BOOL`s lower to the `Call` of
+`SelI32` or `MuxI32` with each `BOOL` they select between converted to the
+signed 32-bit integer, its selector as it is, compared with zero: `x := SEL(g,
+a, b)` on `BOOL`s lowers to `(ne (call sel_i32 i32s g (convert i32s a)
+(convert i32s b)) (const i32s 0))`.
+
+`FALSE` is less than `TRUE`, so the least of `BOOL`s is their `AND` and the
+greatest their `OR`, and `LIMIT(MN, IN, MX)`, which is `MIN(MAX(IN, MN), MX)`,
+is `(MN OR IN) AND MX`. These need no `Intrinsic`, and the logical operators
+of `BOOL`s evaluate both operands, as a call evaluates every input.
+
+**REQ-LOW-lowering-207** `MIN`, `MAX` and `LIMIT` of `BOOL`s lower to their
+inputs joined from the left by `BoolAnd` for `MIN` and `BoolOr` for `MAX`, in
+the order of their parameters, and `LIMIT(mn, in, mx)` to `BoolAnd` of
+`BoolOr` of `mn` and `in`, and `mx`: `x := MIN(a, b, c)` on `BOOL`s lowers to
+`(bool_and bool (bool_and bool a b) c)`, and `x := LIMIT(a, b, TRUE)` to
+`(bool_and bool (bool_or bool a b) (const bool true))`.
+
+A string is a `StrExpr` and an array, a structure or a function block instance
+a `Place`, not an `Expr`, so `MOVE` of one is the operand where the operand is
+read: the `StrExpr` a string assignment or argument reads, and the place a
+copy copies from.
+
+**REQ-LOW-lowering-203** `MOVE(x)` lowers to what `x` lowers to, whatever its
+type and through any number of `MOVE`s: `s := MOVE(t)`, `s := CONCAT(MOVE(t),
+t)`, `p := MOVE(q)`, `n := f(MOVE(q))` and `b(v := MOVE(q))` on strings and
+structures lower as `s := t`, `s := CONCAT(t, t)`, `p := q`, `n := f(q)` and
+`b(v := q)` do.
+
+`SEL` and `MUX` of a string, an array or a structure have no expression to
+lower to either, so they lower where their value is stored: an assignment, a
+function block input and a starting value. A selection evaluates its
+selector and then every input, in the order of its parameters, as a call of
+any function does and as the selection of a number does, so an input that is
+not selected still runs its calls and still traps on a subscript out of
+range. When every input is a literal or a variable reached through fields,
+constant subscripts and references that are never null, evaluating an input
+has no effect and cannot trap, and its value is the one it had when the
+selector was evaluated, so each arm stores its input itself. Otherwise the
+selector, unless it is a constant, and then each input but a literal are
+stored in temporaries of their own types first, in order.
+
+**REQ-LOW-lowering-204** `x := SEL(g, a, b)` and `x := MUX(k, a, b, ...)` of
+strings, arrays or structures lower to the `If` on `g`, or the `Case` on `k`
+with the labels `..0`, `1`, ... and an `else` for the last input, whose arms
+store the input each selects at `x`. When an input calls, computes a
+subscript or goes through a reference that may be null, the `If` or `Case`
+follows the store of `g` or `k` in a temporary, unless it is a constant, and
+then of each input but a literal in a temporary of its type, in order, and
+its arms store the temporaries: `s := SEL(g, names[i], 'none')` stores `g`
+and `names[i]` in temporaries, then stores `'none'` or the temporary. Each
+temporary is a `VAR_TEMP` of the body (REQ-LOW-lowering-219). A
+selection inside an expression, such as an argument of `CONCAT` or of a
+function, and an input that is a call of a function whose result is a
+structure, are not lowered yet (P9999).
+
+`MIN`, `MAX` and `LIMIT` of strings select one of their inputs too, by the
+order of their inputs rather than by a selector, so they lower where their
+value is stored as `SEL` and `MUX` of strings do. Their inputs are stored in
+temporaries, or not, as a selection's are. Every condition is evaluated
+before an arm stores, so the value stored may be an input:
+`a := MIN(b, a)` compares `b` with `a` and then stores one of them at `a`.
+
+**REQ-LOW-lowering-208** `x := MIN(a, b, ...)`, `x := MAX(a, b, ...)` and
+`x := LIMIT(mn, in, mx)` of strings lower to the chain of `If`s whose
+conditions compare the inputs as a comparison of strings does
+(REQ-LOW-lowering-169), each of whose arms stores at `x` the input it
+selects, and whose last `else` stores the input selected when no condition
+holds. `MIN` stores the first input that is at most every later one, and
+`MAX` the first that is at least every later one, else the last: `s :=
+MAX(a, b, c)` lowers to the `If` on `a >= b AND a >= c` storing `a`, whose
+`else` is the `If` on `b >= c` storing `b` or `c`. `LIMIT(mn, in, mx)` stores
+`mx` when `mx < in OR mx < mn`, else `mn` when `in < mn`, else `in`, as
+`MIN(MAX(in, mn), mx)` selects. When an input calls, computes a subscript or
+goes through a reference that may be null, the chain follows the store of
+each input but a literal in a temporary of its type, in order, and its
+conditions and arms read the temporaries, as REQ-LOW-lowering-204 says of a
+selection. One inside an expression, such as an argument of `CONCAT`, is not
+lowered yet (P9999).
+
+The bytecode backend gives a compiler-provided temporary no storage of its
+own (see [In-place calls](#in-place-calls)), so it compiles a selection whose
+inputs need no temporaries, and reports one that needs them as P9999.
 
 Codegen has already folded the cross product of access kind and base shape
 into one addressing path (`compile_place.rs`) and one bit write
@@ -2484,7 +3201,7 @@ reported nothing.
 
 Arithmetic on a reference or pointer means something different on each
 target: the bytecode VM's reference is a variable-table index
-(`vm/src/value.rs`) and `ADR(x)` is `REF(x)` there, while a native target's is
+(`container/src/slot.rs`) and `ADR(x)` is `REF(x)` there, while a native target's is
 a byte address. Analysis rejects it (P2033) unless `--allow-ref-arithmetic` is
 set, and codegen has no support for it either way. Lowering reports it as
 P9999 whatever the options allow, until a design gives it one meaning.
@@ -2529,16 +3246,18 @@ emission.
 **REQ-LOW-codegen-124** The bytecode backend evaluates the selector of a `Case`
 once.
 
-REQ-LOW-codegen-121 and REQ-LOW-codegen-124 change what the compiler does
-today. `compile_case` compiles the selector expression again for every label it
-is compared against, and a bit or partial write to an array element emits the
-subscripts twice. Neither is visible unless the expression has a side effect,
-such as a call to a function that writes a global. Both are corrections rather
-than behaviour-preserving steps. The lowered program makes both by
+**REQ-LOW-codegen-228** The bytecode backend reserves an operand stack as deep
+as the heaviest path of calls from the program's body: the program body's own
+depth, then each function block body on the path its own. A function or method
+adds nothing to the path, since `CALL` and `METHOD_CALL` already add its depth
+to the caller's at the call site, and `FB_CALL` adds nothing there.
+
+The lowered program meets REQ-LOW-codegen-121 and REQ-LOW-codegen-124 by
 construction: a `Case` names its selector once, and an `AssignBits` names its
-place once. While both routes exist (see
-[Delivery Constraints](#delivery-constraints)), the two routes disagree only on
-a program whose selector or subscript has a side effect.
+place once. Either is visible only when the expression has a side effect,
+such as a call to a function that writes a global. (Earlier releases
+evaluated a `CASE` selector again for every label, and the subscripts of a
+bit or partial write to an array element twice.)
 
 How the three targets are expected to realise the same node:
 
@@ -2558,7 +3277,7 @@ How the three targets are expected to realise the same node:
 | `Callee::User` | `CALL` of the function, which stores the arguments in its parameters' slots | `call` | `call` |
 | `Intrinsic` | `BUILTIN func_id` (ADR-0008) | A call to a runtime function, or inline instructions | An LLVM intrinsic such as `llvm.sqrt`, or a call to a runtime function |
 | `Callee::Interface` | As pull request 1870 decides; it proposes a table of instances read by `LOAD_INSTANCE`, then a branch to a `METHOD_CALL` per implementer | `br_table` or a branch over the implementers | A `switch` over the implementers, or a call through a table of functions |
-| `RoundTime` | The `uptime_us` of `run_round` | A value the host passes in | A global the runtime writes before each round |
+| `RoundTime` | The `uptime` of `run_round` | A value the host passes in | A global the runtime writes before each round |
 
 ## 8. Existing Structures
 
@@ -2571,7 +3290,7 @@ Nothing is deleted before its last reader has moved to the lowered program.
 | `SemanticContext` | Keep | None. It is lowering's input. |
 | `TypeEnvironment`, `TypeId` | Keep | Lowering builds the lowered program's type table from it. |
 | `SemanticType` (formerly `IntermediateType`) | Keep | Lowering reads it and does not carry `slot_count` into the lowered program. `slot_count` moves to the bytecode backend: it sizes strings with the container's `string_region_size`, which is VM layout. The byte offsets, sizes and alignments it once computed for fields are removed: nothing read them. |
-| `xform_insert_implicit_conversions` | Keep | Records every implicit conversion and the type of every untyped literal (ADR-0056), in every context but a directly represented variable, which no route compiles yet. It is the recording pass (see [Names](#names)). |
+| `xform_insert_implicit_conversions` | Keep | Records every implicit conversion and the type of every untyped literal (ADR-0056), in every context but a directly represented variable, which the backend does not compile yet (P9999). It is the recording pass (see [Names](#names)). |
 | `rule_constant_range` | Keep | It runs after the recording pass. It checks a literal against its recorded type, and reads through a conversion to check against the operand types as written (see [Decisions](#4-decisions)). |
 | `intermediates/` | Keep | Its signatures carry the `BuiltinFunction` identity. |
 | `FunctionEnvironment` | Keep | Signatures of built-in functions name their `BuiltinFunction` (REQ-LOW-analyzer-070). |
@@ -2595,11 +3314,10 @@ Nothing is deleted before its last reader has moved to the lowered program.
 **REQ-LOW-codegen-199** The bytecode backend compiles a program's bodies
 against the layout it builds from the lowered declarations. A declaration
 lowering does not express yet is not supported yet (P9999), at the POU that
-declares it. Until the stages that replace them, the walk of the AST
-declarations still gives the entries the lowered layout does not hold: a
-structure's and an array of structures' analyzer types, and the array
-descriptors it adds to the container. The debug entries of the variables,
-the strings and the enumeration types are the lowered layout's.
+declares it. A structure's and an array of structures' entry names its
+lowered type, and the array descriptors the backend adds to the container
+and the debug entries of the variables, the strings and the enumeration
+types come from the same declarations.
 
 ### Other codegen types
 
@@ -2611,7 +3329,7 @@ the strings and the enumeration types are the lowered layout's.
 | `InitialValue` (`initial_value.rs`) | Dissolves. The completed initializer becomes statements in `init`. |
 | `Place` (`compile_place.rs`), `ResolvedAccess` | Keep in the bytecode backend. They are that backend's addressing: the result of asking its layout how to reach a lowered `Place`. |
 | `ParamPassing` | Dissolves into `Arg`, which adds the by-value aggregate mode `ParamPassing` lacks. |
-| `Scope` (formerly `SavedFbScope`) | Absorbed into the bytecode backend's layout. Ids do not collide across scopes, and a function block's variables are fields of its instance. While both routes exist it is how a lowered statement finds its variables' storage (see [Delivery Constraints](#delivery-constraints)). |
+| `Scope` (formerly `SavedFbScope`) | Absorbed into the bytecode backend's layout, which records each variable's storage by its id, under the scope that declares it (`layout/names.rs`). A lowered statement finds its variables' storage there by id (REQ-LOW-codegen-123). Ids do not collide across scopes, and a function block's variables are fields of its instance. |
 | `type_info.rs` | Move into lowering. |
 | `string_width.rs` | Deleted: the capacity of a string value is the `StringShape` of its `StrExpr`. |
 | `TimeArith`, `StringConversion`, `ShortCircuitOp` | Become desugarings, `Intrinsic` variants and an `ExprKind` respectively. |
@@ -2681,14 +3399,6 @@ So the tests say nothing about how the compiler is structured, and they hold
 across this change without edits. A step that needs one edited is not
 behaviour preserving.
 
-**REQ-LOW-codegen-198** While the bytecode backend builds its layout both
-from the AST and from the lowered declarations, the end-to-end helpers have
-it check the two equal for every program they compile, and an entry either
-records differently, such as a slot's number, the type it is operated at, a
-string's run of the data region or an array descriptor, fails the
-compilation. The backend now builds its layout only from the lowered
-declarations, so there is no second layout to check against.
-
 **Lowering is tested on the tree.** A decision in
 [Decisions](#4-decisions) is asserted by lowering a small program and
 inspecting the node: a literal lowers to a `Const` of the type the analyzer
@@ -2713,8 +3423,7 @@ of a NaN, and `SHL` by 33, and every backend runs the same programs.
 **Structure is tested mechanically.** REQ-LOW-codegen-002 is a test over the
 crate manifest, the workspace's backend boundary guard
 (`compiler/test/tests/backend_boundary_guard.rs`). REQ-LOW-lowering-082 is enforced by clippy; its conformance
-test asserts that each crate root, or for `ironplc-codegen` the root of its
-lowered bridge, carries the `deny` attribute, since a test cannot observe a
+test asserts that each crate root carries the `deny` attribute, since a test cannot observe a
 lint that is not configured.
 
 **Standard function blocks are tested against the VM.** REQ-LOW-codegen-078
@@ -2734,10 +3443,6 @@ helpers state, and every other value must be equal.
 real value passes when it lies within the helpers' stated tolerance of the
 other backend's value, and every other value passes only when it is equal.
 
-Every end-to-end test that passes before the bytecode backend consumes the
-lowered program passes after, with its source and assertions unchanged. This is
-a delivery constraint rather than a requirement: it says how the work is done,
-and no single test can check it.
 
 ## 10. Optimization
 
@@ -2749,7 +3454,11 @@ The compiler optimizes in two places, and this design keeps both.
 | Target specific | The backend's own form | The backend | The bytecode peephole optimizer (`optimize/`, [Bytecode Peephole Optimizer](bytecode-peephole-optimizer.md)), the fused compare and branch of `ClassifiedCmp`, dropping a `FOR` control variable's truncation |
 
 A target-neutral pass runs once and benefits every backend, so an optimization
-belongs there unless it depends on the target's instructions. The analyzer's
+belongs there unless it depends on the target's instructions. Lowering
+itself folds `LEN` of a string no run can change (REQ-LOW-lowering-205),
+because which strings those are is a fact the analysis records and the
+lowered program does not carry: the value a constant holds. Like `SIZEOF`,
+that fold is part of lowering and cannot be turned off. The analyzer's
 constant folding (`xform_fold_constant_expressions`) is not an optimization in
 this sense: it decides values the language requires to be constant, such as
 array bounds, and stays in the analyzer.
@@ -2800,8 +3509,9 @@ Two constraints follow for whoever adds one:
 The compiler cannot compile any of these languages today:
 
 - **Sequential function charts (SFC)** have an AST (`ironplc_dsl::sfc`), which
-  the parser and the PLCopen XML importer produce and analysis accepts. Codegen
-  refuses it with P9999 (`compile_stmt.rs`).
+  the parser and the PLCopen XML importer produce and analysis accepts.
+  Lowering does not express it yet, and reports it as P9999
+  (`lowering/src/program.rs`).
 - **Ladder diagrams (LD), function block diagrams (FBD) and instruction lists
   (IL)** have no AST. The XML importer rejects their bodies with P9003.
 
@@ -2933,6 +3643,44 @@ return an error beside their result, a stated result for each error (what
 **REQ-LOW-lowering-160** A call with `EN` lowers to an `If` on `EN` around the
 call; `ENO` is `TRUE` after the call runs and `FALSE` when `EN` is `FALSE`.
 
+#### A function block's own EN and ENO
+
+A function block may declare `EN` and `ENO` itself (IEC 61131-3 Edition 2,
+2.5.2.1a): a `BOOL` input `EN`, a `BOOL` output `ENO`, or both. Under the
+`execution-control` alternative of `--policy-en-eno`
+([Behavior Policies](behavior-policies.md)), lowering writes their meaning
+into the block's body, as it writes the meaning of an edge input
+([Edge inputs](#edge-inputs)): when `EN` is `FALSE` the body sets `ENO` to
+`FALSE` and returns, and otherwise it sets `ENO` to `TRUE` and runs. Under
+`ordinary` they are fields like any other. The statements are written only
+for a block that declares them, so a block that does not pays nothing.
+
+**REQ-LOW-lowering-234** Under `execution-control`, the statements of the body
+of a function block that declares an `EN` input begin with an `If` on `EN`
+whose `otherwise` branch assigns `FALSE` to the block's `ENO` output, when it
+declares one, and returns.
+
+**REQ-LOW-lowering-235** Under `execution-control`, the statements of the body
+of a function block that declares an `ENO` output go on, after the statement
+of REQ-LOW-lowering-234 if there is one, with an `Assign` of `TRUE` to `ENO`.
+Both come before the triggers of the block's edge inputs
+(REQ-LOW-lowering-223) and its own statements, so a call that `EN` skips runs
+no trigger, and a statement of the body may assign `ENO` again.
+
+**REQ-LOW-lowering-236** Under `ordinary`, the statements of a function
+block's body begin with no statement for its `EN` or `ENO`.
+
+The caller assigns the inputs it names before the body runs, `EN` among them,
+and reads the outputs after; a call that `EN` skips therefore still assigns
+the other inputs (which IEC 61131-3 leaves to the implementer), and its
+outputs, `ENO` aside, keep the values the last execution left them.
+
+Under `execution-control`, a function block that inherits an `EN` input or an
+`ENO` output through `EXTENDS`, and a function or a method that declares one,
+are not lowered yet (P9999), and an `EN` or `ENO` that is not `BOOL` is an
+error (P4127). A program's `EN` and `ENO` are variables like any other under
+both alternatives.
+
 ### Debugging
 
 The line map is keyed by spans (REQ-LOW-lowering-063). A span into a PLCopen
@@ -2947,7 +3695,8 @@ debugging. That is out of scope (see [Scope](#scope)).
 
 ## Delivery Constraints
 
-This section constrains the order of work; it is not a work breakdown.
+This section constrains the order of work on lowering and its backends; it
+is not a work breakdown.
 
 **Before lowering covers a construct**
 
@@ -2961,9 +3710,9 @@ This section constrains the order of work; it is not a work breakdown.
   loop bounds, the results of calls and dereferences, conditions, subscripts,
   shift counts, string positions, the outputs a call stores and the types of
   literals. The one context it does not record, a directly represented
-  variable, is one no route compiles yet (P9999). A statement that needs a
-  decision the analyzer does not record yet stays on the route that reads the
-  AST.
+  variable, is one the backend does not compile yet (P9999). A statement that
+  needs a decision the analyzer does not record yet is not lowered yet
+  (P9999).
 - **P9998 only once unreachable.** An error path of codegen becomes a P9998 in
   lowering only once it is shown unreachable from a program analysis accepts
   (see [The Clean-Analysis Gate](#2-the-clean-analysis-gate)).
@@ -2971,113 +3720,38 @@ This section constrains the order of work; it is not a work breakdown.
   (REQ-LOW-lowering-011), and codegen's takes the lowered program lowering
   gives (REQ-LOW-codegen-003).
 
-**Growing one statement at a time**
+**While lowering does not cover every construct**
 
-- **The unit of migration.** Places and expressions refer to each other (an
-  `Index` holds expressions and a `Read` holds a place), and so do statements
-  and expressions. So the lowered program cannot grow one node kind at a time
-  while codegen reads the AST for the rest. It grows one top-level statement
-  at a time instead:
-  1. Before codegen emits anything, lowering lowers the whole library in one
-     walk, and keeps what each top-level statement of each body lowered to,
-     together with every statement and expression inside it.
-  2. While codegen compiles a body, it reads each top-level statement's
-     result, by the body's POU and the statement's index. If lowering
-     supported all of it, codegen emits the lowered statement.
-  3. If not, the result says the statement is unsupported. While both
-     routes existed, codegen compiled that statement from the AST. Now that
-     the route that compiled statements from the AST is deleted, it is a
-     P9999.
-
-  Both routes emitted into the same body through the same emitter. A POU was
-  not the unit: most POUs mix constructs, so a POU would have taken the new
-  route only once nearly all of lowering existed.
+- **One path.** Before codegen emits anything, lowering lowers the whole
+  library in one walk (`ironplc_lowering::lower`), and the backend compiles
+  each body from what it lowered to. There is no other path: a construct
+  lowering does not express yet, and a lowered statement the bytecode
+  backend does not emit yet, are each a P9999.
 - **Unsupported is not a defect.** The walk tells a statement lowering does
   not support yet apart from a broken invariant. An unsupported statement is
   a P9999, labelled at the statement. A broken invariant is a P9998, as
   always, and fails the compilation wherever the walk meets it.
-- **Storage found by name at first.** A lowered variable carries its name and
-  its owning POU (REQ-LOW-lowering-006). So while both routes exist, the
-  bytecode backend finds a lowered variable's storage in the layout codegen
-  builds today: in the current body's scope (`layout/names.rs`), by name. A
-  field of the current instance is found the same way. While the VM copies
-  fields, that is the slot holding the copy (see
-  [Instance fields](#instance-fields)). The
-  function a `Callee::User` calls is found by the name its POU carries, as
-  the function the route that reads the AST compiled.
-  REQ-LOW-codegen-122 and REQ-LOW-codegen-123 are met later. Once a POU's
-  statements all lower, the backend builds its layout from the POU's lowered
-  declarations, keyed by id and complete before emission. Both requirements
-  hold when the route that reads the AST is deleted.
 - **One field model per body.** Every statement of a body reaches its
   instance's fields the same way. The bytecode backend keeps the VM's copy of
-  the fields for every statement, from either route, until every statement of
-  a function block type's bodies takes the lowered route. Only then can it
-  switch that type to fields in place
+  the fields (see [Instance fields](#instance-fields)) for every statement of
+  every body until it switches function block types to fields in place
   ([issue 2120](https://github.com/ironplc/ironplc/issues/2120)). No stop-gap
   is planned for the ways the copy differs from REQ-LOW-codegen-037 and
-  REQ-LOW-codegen-038: keeping it changes nothing the refactor relies on, and
-  both routes behave as today.
-- **A route switch, now removed.** While both routes existed, an option
-  chose the route each statement took: every statement from the AST, the
-  lowered statement where lowering supported it, or the lowered statement
-  with an unsupported one an error. Once every statement of the end-to-end
-  programs lowered, the lowered route became the only one, and the option
-  and the code that compiled statements from the AST were deleted. The code
-  that compiles expressions from the AST remains for what still reads it:
-  an initial value that is an expression, and the layout found by name.
+  REQ-LOW-codegen-038.
+- **New work goes into lowering.** A construct the compiler does not support
+  yet is added to lowering, and a backend compiles it from the lowered
+  program. No backend reads the AST (REQ-LOW-codegen-002).
 
-**Checking the new route**
+**Checking the work**
 
-- **The routes check each other.** While both routes existed, the end-to-end
-  helpers compiled each program both ways and compared the values of its
-  variables by name (REQ-LOW-codegen-131). A disagreement failed the test.
-  The helpers now compare every backend the same way
-  ([End-to-End Test Observation](end-to-end-test-observation.md#backends)).
-  The
-  corrections named under [Backend Contract](#7-backend-contract) and the
-  width of the `_INT` counters
-  ([Standard function blocks](#standard-function-blocks)) are the exception:
-  they differed only for a selector or subscript with a side effect, or an
-  `_INT` counter past the range of `INT`, and the programs that showed them
-  were listed as known differences. So was a program that reads a function's
-  or a method's string output, which only the lowered route compiled
-  (REQ-LOW-lowering-172), and one that reads a program's `VAR_TEMP` before
-  it writes it, in a scan after the first: the lowered route starts it again
-  at the head of every scan (REQ-LOW-lowering-201), where the route that read
-  the AST gave it its value once, in `init`.
-- **The layouts checked each other.** While both layout builders existed,
-  the one from the lowered declarations was checked equal to the one from
-  the AST for every end-to-end program (REQ-LOW-codegen-198), before the
-  bodies were compiled against it (REQ-LOW-codegen-199). The builder that
-  read the AST is deleted; each declaration is checked within the limits
-  of the bytecode format before the layout is built, as that builder
-  checked it.
-- **Progress could not fall.** While both routes existed, CI reported how
-  many top-level statements of the end-to-end programs took the lowered
-  route, and the number did not fall.
-- **The IR is readable from its first commit.** `ironplc-ir` writes a lowered
-  program as text from its first commit, and lowering's tests compare against
-  that text.
-- **Behaviour preserving.** Each stage is behaviour preserving and is
-  delivered as a prefactor, apart from the two corrections named under
-  [Backend Contract](#7-backend-contract), the order of a function block's
-  inputs, the width of the `_INT` counters, and a program's `VAR_TEMP`,
-  which starts again at the head of every scan.
-  The lowered route makes those corrections by construction.
-- **Target neutrality shown early.** A minimal WebAssembly path (one
-  `PROGRAM`, integer arithmetic, assignment) is built as soon as a program of
-  that shape lowers. Its purpose is to show that nothing in the lowered
-  program assumes the bytecode VM, before the rest of codegen migrates onto it.
-
-**Retiring the old route**
-
-- **Delete as you go.** Once a construct lowers across the end-to-end
-  suite, the code that compiles it from the AST is deleted. New work on a construct that lowering covers goes into lowering
-  only.
-- **Dependencies dropped last.** `ironplc-codegen` dropped its dependencies
-  on `ironplc-analyzer`, `ironplc-parser`, `ironplc-lowering` and
-  `ironplc-dsl` last, once the route that read the AST was deleted.
+- **The IR is readable.** `ironplc-ir` writes a lowered program as text, and
+  lowering's tests compare against that text.
+- **Backends are compared by value.** The end-to-end helpers compare every
+  backend by the values of its variables, by name (REQ-LOW-codegen-131,
+  [End-to-End Test Observation](end-to-end-test-observation.md#backends)).
+- **Target neutrality.** Nothing in the lowered program assumes the bytecode
+  VM. A minimal WebAssembly path (one `PROGRAM`, integer arithmetic,
+  assignment) is to show it; it is not built yet.
 
 ## Alternatives Considered
 

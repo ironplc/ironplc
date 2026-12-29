@@ -42,7 +42,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use ironplc_container::debug_section::{FuncNameEntry, StringLayoutEntry, VarNameEntry};
+use ironplc_container::debug_section::FuncNameEntry;
 use ironplc_container::{
     CharWidth, Container, ContainerBuilder, FbTypeId, FunctionId, UserFbDescriptor, VarIndex,
 };
@@ -56,12 +56,9 @@ use ironplc_ir::{Diagnostic, Label};
 
 use crate::access::{Named, Stored};
 use crate::emit::Emitter;
-use crate::held_instances::{HeldField, HeldInstance};
+use crate::held_instances::{HeldField, HeldInstance, HeldSlot, RegionField, StringField};
+use crate::instance_arrays::FbArrayInfo;
 use crate::layout::names::{ScopeId, Scoped};
-
-use super::compile_fn::{compile_user_function, compile_user_function_block};
-use super::compile_method::compile_user_method;
-use super::layout::BlockLayout;
 
 /// The native operation width used for arithmetic and comparisons.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -190,8 +187,9 @@ pub(crate) fn emit_string_literal_load(
 /// from a program, so no other is in the container.
 ///
 /// Returns an error if the model asks for more than the VM supports (see
-/// [`crate::execution`]), or if the program holds a construct this backend
-/// does not compile yet (P9999).
+/// [`crate::execution`]), if the program holds a construct this backend
+/// does not compile yet (P9999), or if the debug section would hold a name
+/// too long for it (P9997, [`crate::debug_names`]).
 pub fn compile(
     program: &Program,
     sources: &dyn ironplc_ir::source::SourceLookup,
@@ -203,8 +201,13 @@ pub fn compile(
     if runnable.has_system_uptime {
         container.header.flags |= ironplc_container::FLAG_HAS_SYSTEM_UPTIME;
     }
+    if runnable.has_system_time_of_day {
+        container.header.flags |= ironplc_container::FLAG_HAS_SYSTEM_TIME_OF_DAY;
+    }
 
     crate::execution::apply_task_schedule(&mut container, runnable.schedule);
+    crate::execution::apply_task_name(&mut container, runnable.task_name);
+    crate::debug_names::check(&container)?;
 
     Ok(container)
 }
@@ -297,10 +300,9 @@ pub(crate) struct FinalizedFunction {
     /// many times its string operations execute.
     pub(crate) max_temp_depth: u16,
     /// Per-statement line-map entries with `bytecode_offset` already
-    /// remapped through the optimizer's old→new offset table. Entries
-    /// whose pre-optimization offset fell on an instruction that was
-    /// elided snap forward to the next surviving instruction; entries
-    /// past the new end-of-function are dropped.
+    /// remapped through the optimizer's old→new offset table by
+    /// [`remap_line_map`](crate::optimize::remap_line_map), which says
+    /// which entries it drops.
     pub(crate) line_map: Vec<crate::emit::EmittedLineMapEntry>,
 }
 
@@ -352,7 +354,7 @@ fn compile_program(
     let mut builder = ContainerBuilder::new();
 
     // Register every top-level POU's source file with the debug
-    // section's SOURCE_FILE_TABLE. Each statement's `compile_statement`
+    // section's SOURCE_FILE_TABLE. Each statement's `record_position`
     // call later looks up the resulting `SourceFileId` via
     // `ctx.debug_source_files.get(&span.file_id)` and pairs it with the
     // statement's (line, column) for the LineMapEntry. The
@@ -360,50 +362,65 @@ fn compile_program(
     // bodies) determines the `file_id` numbering, which appears in
     // the on-disk container.
     // The lowered program names the POUs and their spans.
-    let pou_spans = crate::layout::lowered::source_spans(program, main)?;
+    let pou_spans = crate::layout::pous::source_spans(program, main)?;
     for span in &pou_spans {
         register_pou_source_file(&mut ctx, span, sources);
     }
 
     // Lay out every declaration from the lowered program before any body is
-    // compiled against it; then compile the functions' bodies, then each
-    // FB's body followed by its METHODs'. The functions' bodies come before the FB bodies so that an
-    // FB body finds each callee's stack depth; per IEC 61131-3 functions
-    // cannot instantiate FBs, so they don't require FB bodies to have been
-    // compiled first.
-    let layout = crate::layout::lowered::Layout::of(program, main, &ctx.standard_blocks)?;
+    // compiled against it; then compile the bodies of the functions, the
+    // function blocks and their methods, each after every function and
+    // method it calls, so that it finds each callee's stack depth
+    // (`body_order.rs`).
+    let layout = crate::layout::declarations::Layout::of(program, main, &ctx.standard_blocks)?;
     let bodies = layout.install(&mut ctx, &mut builder)?;
     let program_var_count = bodies.program_slots;
-    let mut compiled_functions = Vec::new();
-    for layout in bodies.functions {
-        compiled_functions.push(compile_user_function(layout, &mut ctx)?);
-    }
-    let mut compiled_fb_bodies: Vec<CompiledFunction> = Vec::new();
-    let mut compiled_methods: Vec<CompiledFunction> = Vec::new();
-    for layout in bodies.blocks {
-        let BlockLayout {
-            function_id,
-            scope,
-            num_locals,
-            methods,
-        } = layout;
-        compiled_fb_bodies.push(compile_user_function_block(
-            function_id,
-            scope,
-            num_locals,
-            &mut ctx,
-        )?);
-        for layout in methods {
-            compiled_methods.push(compile_user_method(layout, &mut ctx)?);
-        }
-    }
+    // The templates of the instances that start again on every call take
+    // the function ids after every POU's, and runs after the data region
+    // laid out so far (`body/template.rs`).
+    let last_function_id = bodies
+        .functions
+        .iter()
+        .map(|function| function.function_id)
+        .chain(bodies.blocks.iter().flat_map(|block| {
+            core::iter::once(block.function_id)
+                .chain(block.methods.iter().map(|method| method.function_id))
+        }))
+        .chain([FunctionId::INIT, FunctionId::SCAN])
+        .map(|id| id.raw())
+        .max()
+        .unwrap_or(FunctionId::SCAN.raw());
+    let first_template_id = last_function_id
+        .checked_add(1)
+        .ok_or_else(Diagnostic::internal_error)?;
+    crate::body::plan_templates(
+        &mut ctx,
+        |element_type, elements| builder.add_array_descriptor(element_type, elements, 0),
+        first_template_id,
+    )?;
+    let template_functions = crate::body::compile_template_functions(&mut ctx)?;
+    let crate::body_order::CompiledBodies {
+        functions: compiled_functions,
+        blocks: compiled_fb_bodies,
+        methods: compiled_methods,
+    } = crate::body_order::compile_bodies(program, bodies.functions, bodies.blocks, &mut ctx)?;
 
     let total_variables = bodies.slots;
 
     // Emit bytecode for variable initial values into the init emitter, from
     // the lowered program.
     let mut init_emitter = Emitter::new();
-    crate::lowered::emit_init(&mut init_emitter, &mut ctx)?;
+    // Each template takes its state once, before anything else starts.
+    for (function_id, compiled) in &template_functions {
+        init_emitter.emit_call(
+            *function_id,
+            0,
+            VarIndex::new(0),
+            false,
+            compiled.max_stack_depth,
+        );
+    }
+    crate::body::emit_init(&mut init_emitter, &mut ctx)?;
     init_emitter.emit_ret_void();
 
     // Compile the program body into the scan emitter. Mark
@@ -413,10 +430,10 @@ fn compile_program(
     ctx.current_function_id = Some(FunctionId::SCAN);
     // A `VAR_TEMP` starts again at the head of every scan, from the lowered
     // program.
-    if crate::lowered::restarts(&ctx)? {
-        crate::lowered::emit_prologue(&mut scan_emitter, &mut ctx)?;
+    if crate::body::restarts(&ctx)? {
+        crate::body::emit_prologue(&mut scan_emitter, &mut ctx)?;
     }
-    crate::lowered::emit_body(&mut scan_emitter, &mut ctx)?;
+    crate::body::emit_body(&mut scan_emitter, &mut ctx)?;
     ctx.current_function_id = None;
     scan_emitter.emit_ret_void();
 
@@ -427,17 +444,6 @@ fn compile_program(
     if ctx.data_region_offset > 0 {
         builder = builder.data_region_bytes(ctx.data_region_offset);
     }
-
-    // Compute the max stack depth needed by any user-defined FB body or
-    // METHOD. The scan function's reported max_stack_depth must include
-    // it because FB_CALL / METHOD_CALL recursively enter execute() on
-    // the shared stack.
-    let max_fb_body_stack: u16 = compiled_fb_bodies
-        .iter()
-        .chain(compiled_methods.iter())
-        .map(|c| c.max_stack_depth)
-        .max()
-        .unwrap_or(0);
 
     // Function 0: init, Function 1: scan
     let init = finalize_function(&mut init_emitter, &mut ctx)?;
@@ -469,6 +475,23 @@ fn compile_program(
     })?
     .max(init.max_temp_depth);
 
+    // Size the operand stack (REQ-LOW-codegen-228). The VM runs every body
+    // on one shared stack, so a callee's slots sit on top of its caller's.
+    // `CALL` and `METHOD_CALL` already fold the callee's depth into the
+    // caller's at the call site, so a function or method weighs nothing
+    // here; `FB_CALL` folds nothing in, so each block body weighs its own
+    // depth. The bound is the heaviest path through the call graph, which
+    // covers block calls nested to any level, including through a method.
+    let block_stack_depths: HashMap<FunctionId, u16> = compiled_fb_bodies
+        .iter()
+        .map(|c| (c.function_id, c.max_stack_depth))
+        .chain(core::iter::once((FunctionId::SCAN, scan.max_stack_depth)))
+        .collect();
+    let scan_stack_depth =
+        crate::call_graph::longest_path(&ctx.call_graph, FunctionId::SCAN, |f| {
+            block_stack_depths.get(&f).copied().unwrap_or(0)
+        })?;
+
     if ctx.data_region_offset > 0 && num_temp_bufs > 0 {
         // Temp-buffer slots are uniform. When any wide string exists, size
         // each slot in wide bytes so an intermediate WSTRING value of up to
@@ -488,10 +511,7 @@ fn compile_program(
     builder = builder.add_function(
         FunctionId::SCAN,
         &scan.bytecode,
-        // FB_CALL recursively enters execute() on the shared stack, so the
-        // scan function's reported stack depth must include the deepest FB
-        // body's depth.
-        scan.max_stack_depth + max_fb_body_stack,
+        scan_stack_depth,
         program_var_count,
         0,
     );
@@ -552,6 +572,17 @@ fn compile_program(
         builder = add_line_map_entries(builder, compiled.function_id, &compiled.line_map);
     }
 
+    // Add the functions of the templates, whose ids follow the methods'.
+    for (function_id, compiled) in &template_functions {
+        builder = builder.add_function(
+            *function_id,
+            &compiled.bytecode,
+            compiled.max_stack_depth,
+            0,
+            0,
+        );
+    }
+
     // Add the SOURCE_FILE_TABLE (tag 6). `ctx.debug_source_files`
     // accumulated one entry per POU source file; insertion order is
     // the file's SourceFileId, which the line-map entries above
@@ -567,8 +598,12 @@ fn compile_program(
     // (Trap::ProgramExceedsCallDepth). Cycles should already be
     // rejected by semantic analysis (Problem::RecursiveCycle); the DFS
     // is a defensive backstop that surfaces an internal error.
-    let max_call_depth =
+    let mut max_call_depth =
         crate::call_graph::compute_max_call_depth(&ctx.call_graph, FunctionId::SCAN)?;
+    // `init` calls the function of each template, one frame deep.
+    if !template_functions.is_empty() {
+        max_call_depth = max_call_depth.max(2);
+    }
 
     builder = builder
         .init_function_id(FunctionId::INIT)
@@ -577,7 +612,7 @@ fn compile_program(
         .max_call_depth(max_call_depth);
 
     // Add debug info, named as the lowered program names each POU.
-    let program_name = crate::lowered::pou_name(&ctx, ctx.scope)?;
+    let program_name = crate::body::pou_name(&ctx, ctx.scope)?;
     builder = builder
         .add_func_name(FuncNameEntry {
             function_id: FunctionId::INIT,
@@ -606,16 +641,6 @@ fn compile_program(
             name: compiled.name.clone(),
         });
     }
-    for entry in ctx.debug_var_names {
-        builder = builder.add_var_name(entry);
-    }
-    for entry in ctx.debug_string_layouts {
-        builder = builder.add_string_layout(entry);
-    }
-    // By type name, for the same reason as the user FB type descriptors.
-    for entry in std::mem::take(&mut ctx.debug_enum_defs) {
-        builder = builder.add_enum_def(entry);
-    }
 
     // Add constants to the pool.
     //
@@ -637,6 +662,10 @@ fn compile_program(
     }
 
     let container = builder.build();
+
+    // The verifier finds each function by its id, so the directory is
+    // checked before it (REQ-CF-codegen-036).
+    crate::function_directory::verify_function_directory(&container)?;
 
     // Verify operand-stack discipline before the container escapes codegen.
     // See `crate::stack_balance` for why this is a hard error and
@@ -708,6 +737,9 @@ pub(crate) struct UserFunctionInfo {
     /// whole variable (`s := f()`) needs it to emit `COPY_REGION`, whose
     /// source size comes from the descriptor rather than an operand.
     pub(crate) return_struct_desc_index: Option<u16>,
+    /// Whether the function returns a value: `false` for a function
+    /// declared without a return type, whose `CALL` leaves nothing.
+    pub(crate) has_return_value: bool,
     /// The slot of each `VAR_OUTPUT`, by its lowered variable, which a call
     /// reads its outputs from after the function returns.
     pub(crate) outputs: HashMap<VarId, VarIndex>,
@@ -727,14 +759,21 @@ pub(crate) struct FbInstanceInfo {
     pub(crate) type_id: FbTypeId,
     /// Data region byte offset where this instance's fields start.
     pub(crate) data_offset: u32,
+    /// How many slots its fields and those of the instances they hold take,
+    /// one after another from `data_offset` on.
+    pub(crate) slots: u32,
+    /// How many bytes its run of the data region takes: its fields, then the
+    /// runs of the instances, strings, structures and arrays they hold.
+    pub(crate) bytes: u32,
     /// The index of each field of its block's lowered type that it keeps.
     pub(crate) field_indices: HashMap<FieldIdx, FbFieldIndex>,
     /// The declared type of each field of its block's lowered type that it
     /// keeps: the operation type a value stored in the field or read from
     /// it is compiled at, and the width a store narrows it to.
     pub(crate) field_types: HashMap<FieldIdx, VarTypeInfo>,
-    /// The instances its fields hold, and theirs, whose offsets the setup
-    /// block stores in the fields that hold them (`held_instances.rs`).
+    /// The instances, structures and arrays its fields hold, and theirs,
+    /// whose offsets the setup block stores in the fields that hold them
+    /// (`held_instances.rs`).
     pub(crate) held: Vec<HeldInstance>,
 }
 
@@ -765,6 +804,12 @@ pub(crate) struct UserFbTypeInfo {
     pub(crate) field_types: HashMap<FieldIdx, VarTypeInfo>,
     /// The fields that hold an instance of a block (`held_instances.rs`).
     pub(crate) held_fields: Vec<HeldField>,
+    /// The fields that hold a structure or an array in a run of the data
+    /// region of their own (`held_instances.rs`).
+    pub(crate) region_fields: Vec<RegionField>,
+    /// The fields that hold an array of function block instances
+    /// (`instance_arrays.rs`).
+    pub(crate) array_fields: Vec<FbFieldIndex>,
     /// What a call of each of the block's methods needs, by the method's
     /// lowered POU (OOP extension, ADR-0041 Phase 1).
     pub(crate) methods: HashMap<PouId, UserMethodInfo>,
@@ -818,6 +863,15 @@ pub(crate) struct CompileContext<'p> {
     pub(crate) string_vars: Scoped<StringVarInfo>,
     /// The layout of each FB instance variable.
     pub(crate) fb_instances: Scoped<FbInstanceInfo>,
+    /// The layout of each array of FB instances (`instance_arrays.rs`).
+    pub(crate) fb_arrays: Scoped<FbArrayInfo>,
+    /// The copy slot of each field of a user-defined function block that
+    /// holds an instance (`held_instances.rs`).
+    pub(crate) held_slots: Scoped<HeldSlot>,
+    /// The copy slot of each string field of a user-defined function block,
+    /// which holds the offset of the instance's run for it
+    /// (`held_instances.rs`).
+    pub(crate) string_fields: Scoped<StringField>,
     /// The layout of each array variable.
     pub(crate) array_vars: Scoped<crate::compile_array::ArrayVarInfo>,
     /// The layout of each structure variable.
@@ -833,20 +887,18 @@ pub(crate) struct CompileContext<'p> {
     pub(crate) region_refs: Scoped<u16>,
     /// Next available byte offset in the data region.
     pub(crate) data_region_offset: u32,
+    /// The templates of the initial state of the instances that start again
+    /// on every call, and the instances that start from each
+    /// (`body/template.rs`).
+    pub(crate) templates: crate::body::Templates<'p>,
     /// Maximum string capacity across all STRING variables (for temp buffer sizing).
     pub(crate) max_string_capacity: u16,
     /// True when any WSTRING (wide) string is declared. Temp buffers are then
     /// sized in wide bytes so an intermediate wide value fits (ADR-0035).
     pub(crate) has_wide_string: bool,
-    /// Debug info: variable name entries collected during assign_variables.
-    pub(crate) debug_var_names: Vec<VarNameEntry>,
-    /// Debug info: STRING variable data-region layouts collected during assign_variables.
-    pub(crate) debug_string_layouts: Vec<StringLayoutEntry>,
-    /// Debug info: the ENUM_DEF entries of the lowered program.
-    pub(crate) debug_enum_defs: Vec<ironplc_container::debug_section::EnumDefEntry>,
     /// Debug info: registry mapping each referenced source `FileId` to its
     /// `SourceFileId` (debug section SOURCE_FILE_TABLE index) plus cached
-    /// source bytes for (line, column) conversion in `compile_statement`.
+    /// source bytes for (line, column) conversion in `record_position`.
     pub(crate) debug_source_files: crate::source_lookup::SourceFileRegistry,
     /// What a call of each user-defined function needs, by its lowered POU.
     pub(crate) user_functions: HashMap<PouId, UserFunctionInfo>,
@@ -864,6 +916,10 @@ pub(crate) struct CompileContext<'p> {
     /// early `RETURN` statement should produce the return value before the
     /// `RET` opcode. `None` for programs and FBs (RETURN emits `RET_VOID`).
     pub(crate) current_function_return: Option<CurrentFunctionReturn>,
+    /// The copy of an inherited method whose body is being compiled, which
+    /// keeps what the body names where its relocation says; `None` for any
+    /// other body (REQ-LOW-codegen-222).
+    pub(crate) copy: Option<crate::layout::MethodCopy>,
     /// Function whose body is currently being emitted; `None` outside any
     /// body. Set by the body-compilation entry points (SCAN, user
     /// functions, user-FB bodies) so [`record_call_edge`] knows who the
@@ -888,6 +944,12 @@ pub(crate) struct CompileContext<'p> {
     /// [`in_out_ref_slot`]: CompileContext::in_out_ref_slot
     /// [`var_index`]: CompileContext::var_index
     pub(crate) in_out_params: Scoped<()>,
+    /// The slot of each scope that a copy into the structure or array a
+    /// field of a function block instance holds takes the field's data
+    /// offset in, since `COPY_REGION` names its destination by a slot. The
+    /// layout gives every scope one when a reachable block has such a field
+    /// (`held_instances.rs`), and none otherwise.
+    pub(crate) region_scratch: HashMap<ScopeId, VarIndex>,
 }
 
 /// Describes how a `RETURN` statement should yield the function's value.
@@ -913,24 +975,27 @@ impl<'p> CompileContext<'p> {
             constants: Vec::new(),
             string_vars: Scoped::default(),
             fb_instances: Scoped::default(),
+            fb_arrays: Scoped::default(),
+            held_slots: Scoped::default(),
+            string_fields: Scoped::default(),
             array_vars: Scoped::default(),
             struct_vars: Scoped::default(),
             struct_array_vars: Scoped::default(),
             string_refs: Scoped::default(),
             region_refs: Scoped::default(),
             in_out_params: Scoped::default(),
+            region_scratch: HashMap::new(),
             data_region_offset: 0,
+            templates: crate::body::Templates::default(),
             max_string_capacity: 0,
             has_wide_string: false,
-            debug_var_names: Vec::new(),
-            debug_string_layouts: Vec::new(),
-            debug_enum_defs: Vec::new(),
             debug_source_files: crate::source_lookup::SourceFileRegistry::new(),
             user_functions: HashMap::new(),
             function_stack_depths: HashMap::new(),
             user_fb_types: HashMap::new(),
             standard_blocks: HashMap::new(),
             current_function_return: None,
+            copy: None,
             current_function_id: None,
             call_graph: HashMap::new(),
         }
@@ -983,6 +1048,18 @@ impl<'p> CompileContext<'p> {
         })
     }
 
+    /// The slot of the scope being compiled that a copy into the structure or
+    /// array a field of a function block instance holds takes the field's
+    /// data offset in, when the layout gives it one. A copy of an inherited
+    /// method has its own: its scope is the method's, whose slot is out of
+    /// the copy's reach (REQ-LOW-codegen-222).
+    pub(crate) fn region_scratch(&self) -> Option<VarIndex> {
+        match &self.copy {
+            Some(copy) => copy.relocation.region_scratch,
+            None => self.region_scratch.get(&self.scope).copied(),
+        }
+    }
+
     /// Returns the slot holding the reference when `name` is a `VAR_IN_OUT`
     /// parameter of the function being compiled, or `None` for any other
     /// variable.
@@ -993,9 +1070,33 @@ impl<'p> CompileContext<'p> {
         self.slot(name)
     }
 
+    /// What the layout keeps `name` under for the body being compiled:
+    /// `name` itself, but in a copy of an inherited method, where the body
+    /// names a field of the method's block, the same field of the block the
+    /// copy runs for. The layout keeps what that block's field holds in
+    /// slots of that block's run, the only ones the VM lets the copy reach
+    /// (REQ-LOW-codegen-222).
+    ///
+    /// Every lookup of what the layout keeps for a name goes through here.
+    /// One that does not answers for the method's block in a copy, with a
+    /// slot outside the copy's reach, which stops the program with V9005.
+    fn key(&self, name: &Named) -> Stored {
+        let relocated = self
+            .copy
+            .as_ref()
+            .and_then(|copy| copy.relocation.fields.get(&name.stored));
+        relocated.copied().unwrap_or(name.stored)
+    }
+
     /// The slot of the variable `name`.
     fn slot(&self, name: &Named) -> Option<VarIndex> {
-        self.variables.get(&name.stored).copied()
+        let relocated = self
+            .copy
+            .as_ref()
+            .and_then(|copy| copy.relocation.slots.get(&name.stored));
+        relocated
+            .or_else(|| self.variables.get(&self.key(name)))
+            .copied()
     }
 
     /// Whether `name` has a slot in the variable table, a `VAR_IN_OUT`'s
@@ -1011,12 +1112,16 @@ impl<'p> CompileContext<'p> {
 
     /// Whether `name` is a `VAR_IN_OUT` of the body being compiled.
     pub(crate) fn is_in_out(&self, name: &Named) -> bool {
-        self.in_out_params.get(&name.stored).is_some()
+        self.in_out_params.get(&self.key(name)).is_some()
     }
 
     /// Where the string variable `name` is held; `None` when it is no string.
     pub(crate) fn string_var(&self, name: &Named) -> Option<&StringVarInfo> {
-        self.string_vars.get(&name.stored)
+        let relocated = self
+            .copy
+            .as_ref()
+            .and_then(|copy| copy.relocation.strings.get(&name.stored));
+        relocated.or_else(|| self.string_vars.get(&self.key(name)))
     }
 
     /// How the strings the reference variable `name` refers to are reached
@@ -1025,24 +1130,24 @@ impl<'p> CompileContext<'p> {
         &self,
         name: &Named,
     ) -> Option<&crate::compile_reference::StringRefInfo> {
-        self.string_refs.get(&name.stored)
+        self.string_refs.get(&self.key(name))
     }
 
     /// The descriptor that sizes the whole array or structure the reference
     /// variable `name` refers to; `None` when it refers to no such target.
     pub(crate) fn region_ref(&self, name: &Named) -> Option<u16> {
-        self.region_refs.get(&name.stored).copied()
+        self.region_refs.get(&self.key(name)).copied()
     }
 
     /// The layout of the array variable `name`; `None` when it is no array.
     pub(crate) fn array_var(&self, name: &Named) -> Option<&crate::compile_array::ArrayVarInfo> {
-        self.array_vars.get(&name.stored)
+        self.array_vars.get(&self.key(name))
     }
 
     /// The layout of the structure variable `name`; `None` when it is no
     /// structure.
     pub(crate) fn struct_var(&self, name: &Named) -> Option<&crate::compile_struct::StructVarInfo> {
-        self.struct_vars.get(&name.stored)
+        self.struct_vars.get(&self.key(name))
     }
 
     /// The layout of the variable `name`, an array of structures; `None`
@@ -1051,13 +1156,32 @@ impl<'p> CompileContext<'p> {
         &self,
         name: &Named,
     ) -> Option<&crate::compile_array_struct::StructArrayVarInfo> {
-        self.struct_array_vars.get(&name.stored)
+        self.struct_array_vars.get(&self.key(name))
     }
 
     /// The layout of the function block instance `name`; `None` when it is
     /// no instance.
     pub(crate) fn fb_instance(&self, name: &Named) -> Option<&FbInstanceInfo> {
-        self.fb_instances.get(&name.stored)
+        self.fb_instances.get(&self.key(name))
+    }
+
+    /// The layout of the array of function block instances `name`; `None`
+    /// when it is no such array.
+    pub(crate) fn fb_array(&self, name: &Named) -> Option<&FbArrayInfo> {
+        self.fb_arrays.get(&self.key(name))
+    }
+
+    /// The copy slot through which the body being compiled reaches the
+    /// instance the field `name` of its block holds; `None` when it is no
+    /// such field.
+    pub(crate) fn held_slot(&self, name: &Named) -> Option<&HeldSlot> {
+        self.held_slots.get(&self.key(name))
+    }
+
+    /// How the body being compiled reaches the string the field `name` of
+    /// its block holds; `None` when it is no such field.
+    pub(crate) fn string_field(&self, name: &Named) -> Option<&StringField> {
+        self.string_fields.get(&self.key(name))
     }
 
     /// The user-defined function `pou`.
@@ -1093,7 +1217,7 @@ impl<'p> CompileContext<'p> {
 
     /// Looks up type information for a variable by identifier.
     pub(crate) fn var_type_info(&self, name: &Named) -> Option<VarTypeInfo> {
-        self.var_types.get(&name.stored).copied()
+        self.var_types.get(&self.key(name)).copied()
     }
 
     /// Returns the index of an existing constant matching `matches`, or

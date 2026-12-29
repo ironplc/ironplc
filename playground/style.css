@@ -105,7 +105,8 @@ main {
 }
 
 #examples-select,
-#dialect-select {
+#profile-select,
+#base-set-select {
   background: var(--surface);
   color: var(--text);
   border: 1px solid var(--border);
@@ -116,11 +117,12 @@ main {
 }
 
 #examples-select:hover,
-#dialect-select:hover {
+#profile-select:hover,
+#base-set-select:hover {
   border-color: var(--accent);
 }
 
-.dialect-badge {
+.profile-badge {
   display: none;
   font-size: 0.75rem;
   color: var(--accent);
@@ -130,11 +132,11 @@ main {
   white-space: nowrap;
 }
 
-.dialect-badge.visible {
+.profile-badge.visible {
   display: inline-block;
 }
 
-.dialect-badge[title] {
+.profile-badge[title] {
   cursor: help;
 }
 
@@ -432,7 +434,8 @@ body.embed header,
 body.embed footer,
 body.embed #pause-btn,
 body.embed #examples-select,
-body.embed #dialect-select {
+body.embed #profile-select,
+body.embed #base-set-select {
   display: none;
 }
 

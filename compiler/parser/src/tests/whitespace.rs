@@ -151,6 +151,20 @@ fn in_program(body: &str) -> String {
     wrap_program(body)
 }
 
+fn opts_with_var_inst() -> CompilerOptions {
+    CompilerOptions {
+        allow_var_inst: true,
+        ..opts_with_fb_inheritance()
+    }
+}
+
+fn opts_with_var_stat() -> CompilerOptions {
+    CompilerOptions {
+        allow_var_stat: true,
+        ..CompilerOptions::default()
+    }
+}
+
 /// A statement in a method body, where `THIS^`/`SUPER^` are meaningful. Same
 /// shape as `parse_in_method` in `this_super.rs`.
 fn in_method(body: &str) -> String {
@@ -211,12 +225,32 @@ END_CONFIGURATION"
     verbatim,
     CompilerOptions::default
 )]
+#[case::variable_length_array(
+    "FUNCTION F : INT VAR_IN_OUT a : ARRAY[·*·,·*·] OF INT; END_VAR F := 1; END_FUNCTION",
+    verbatim,
+    CompilerOptions::default
+)]
 #[case::array_dimensions(
     "TYPE A : ARRAY[0..3·,·0..3] OF INT; END_TYPE",
     verbatim,
     CompilerOptions::default
 )]
+#[case::array_bound_expression(
+    "TYPE A : ARRAY[N - 1·..·N + 1·,·0·..·N·] OF INT; END_TYPE",
+    verbatim,
+    CompilerOptions::default
+)]
+#[case::subrange_bound_through_gvl(
+    "TYPE T : UINT(1·..·GVL·.·cLimit); END_TYPE",
+    verbatim,
+    CompilerOptions::default
+)]
 #[case::string_length("TYPE S : STRING·[·10·]; END_TYPE", verbatim, CompilerOptions::default)]
+#[case::string_length_expression(
+    "PROGRAM main VAR s·:·STRING·[·N·*·2·]·; END_VAR s := 'a'; END_PROGRAM",
+    verbatim,
+    CompilerOptions::default
+)]
 #[case::array_element_string_length(
     "TYPE A : ARRAY[0..3] OF STRING·[·10·]; END_TYPE",
     verbatim,
@@ -227,15 +261,51 @@ END_CONFIGURATION"
     verbatim,
     opts_with_paren_string_length
 )]
+#[case::array_element_subrange(
+    "TYPE A : ARRAY[0..3] OF UINT·(·1·..·10·); END_TYPE",
+    verbatim,
+    CompilerOptions::default
+)]
 #[case::enumeration_values(
     "TYPE E : (·RED·,·GREEN·); END_TYPE",
     verbatim,
     CompilerOptions::default
 )]
+// A keyword cannot touch the next word, so each gap follows the space
+// that separates them and adds a newline or a comment to it.
+#[case::in_out_constant_declaration(
+    "FUNCTION F : INT VAR_IN_OUT ·CONSTANT ·x : INT; END_VAR F := x; END_FUNCTION",
+    verbatim,
+    CompilerOptions::default
+)]
+#[case::input_constant_declaration(
+    "FUNCTION F : INT VAR_INPUT ·CONSTANT ·x : INT; END_VAR F := x; END_FUNCTION",
+    verbatim,
+    CompilerOptions::default
+)]
+#[case::edge_declaration(
+    "FUNCTION_BLOCK F VAR_INPUT r·,·s·:·BOOL R_EDGE; END_VAR END_FUNCTION_BLOCK",
+    verbatim,
+    CompilerOptions::default
+)]
+#[case::union_declaration(
+    "TYPE U :·UNION i : INT;·r : REAL;·END_UNION; END_TYPE",
+    verbatim,
+    opts_with_union
+)]
 #[case::subscript_interior("v := grid[·1·,·2·];", in_program, CompilerOptions::default)]
+#[case::array_element_for_control(
+    "FOR o·[·1·]·:=·0 TO 3 DO v := 1; END_FOR;",
+    in_program,
+    CompilerOptions::default
+)]
+#[case::array_element_fb_call("t·[·1·]·(·IN·:=·TRUE·)·;", in_program, CompilerOptions::default)]
+#[case::deref_fb_call("p·^·^·(·IN·:=·TRUE·)·;", in_program, CompilerOptions::default)]
 #[case::function_arguments("v := ADD(·1·,·2·);", in_program, CompilerOptions::default)]
+#[case::sizeof_type_name("v := SIZEOF·(·BOOL·);", in_program, CompilerOptions::default)]
 #[case::assignment("v·:=·1;", in_program, CompilerOptions::default)]
 #[case::unary_operator("v := -·10;", in_program, CompilerOptions::default)]
+#[case::unary_plus("v := +·v;", in_program, CompilerOptions::default)]
 #[case::binary_operator("v := 1·+·2;", in_program, CompilerOptions::default)]
 #[case::statement_separator("v := 1·;·b := 2;", in_program, CompilerOptions::default)]
 #[case::if_statement(
@@ -243,6 +313,12 @@ END_CONFIGURATION"
     in_program,
     CompilerOptions::default
 )]
+#[case::typed_case_labels(
+    "CASE v· OF INT#1·..·INT#3·,·INT#5·:·b := 1; END_CASE;",
+    in_program,
+    CompilerOptions::default
+)]
+#[case::conditional_return("RETURN·(·r·)·;", in_program, opts_with_conditional_return)]
 #[case::for_statement(
     "FOR v·:=·0· TO 3· DO b := 1;· END_FOR;",
     in_program,
@@ -255,6 +331,21 @@ END_CONFIGURATION"
 )]
 #[case::var_declaration(
     "PROGRAM main VAR x·:·INT·:=·1·; END_VAR x := 2; END_PROGRAM",
+    verbatim,
+    CompilerOptions::default
+)]
+#[case::var_declaration_inline_subrange(
+    "PROGRAM main VAR x·:·INT·(·0·..·15·)·:=·3·; END_VAR x := 2; END_PROGRAM",
+    verbatim,
+    CompilerOptions::default
+)]
+#[case::global_declaration_inline_subrange(
+    "CONFIGURATION config VAR_GLOBAL g·:·INT·(·0·..·15·)·:=·3·; END_VAR RESOURCE res ON PLC PROGRAM p : main; END_RESOURCE END_CONFIGURATION",
+    verbatim,
+    CompilerOptions::default
+)]
+#[case::external_declaration_inline_subrange(
+    "PROGRAM main VAR_EXTERNAL g·:·INT·(·0·..·15·)·; END_VAR g := 2; END_PROGRAM",
     verbatim,
     CompilerOptions::default
 )]
@@ -273,21 +364,50 @@ END_CONFIGURATION"
     verbatim,
     CompilerOptions::default
 )]
+#[case::var_declaration_named_array_initializer(
+    "TYPE Triple : ARRAY[1..3] OF DINT; END_TYPE PROGRAM main VAR x·:·Triple·:=·[1, 2]·; END_VAR x[1] := 2; END_PROGRAM",
+    verbatim,
+    CompilerOptions::default
+)]
 // `this_super.rs` also spells out THIS/space/comment before the caret, but
 // asserts the AST *shape* (that the head is a SelfRef). This row asserts
 // invariance instead. It is the one gap in the #1437 family that `self_ref`
 // already permitted -- `self_ref_chain` below covers the rest of the same
 // construct.
+#[case::structure_member_address(
+    "TYPE A : STRUCT x AT·%I*·:·BOOL·;· END_STRUCT; END_TYPE",
+    verbatim,
+    CompilerOptions::default
+)]
+#[case::typed_subrange_default(
+    "TYPE A : INT·(·0·..·15·)·:=·INT#3·; END_TYPE",
+    verbatim,
+    CompilerOptions::default
+)]
 #[case::self_ref_caret("THIS·^.count := 1;", in_method, opts_with_fb_inheritance)]
+#[case::this_pointer_value("p·:=·THIS·;", in_method, opts_with_fb_inheritance)]
 #[case::method_call_expression(
     "count := THIS^·.·Get·(·1·,·2·)·;",
     in_method,
     opts_with_fb_inheritance
 )]
+// Issue #2579: `base_body_call` reuses `super_ref`, so the gap before the
+// caret comes from the same rule as in `super_ref_chain`.
+#[case::base_body_call("SUPER·^·(·)·;", in_method, opts_with_fb_inheritance)]
 #[case::property_declaration(
     "FUNCTION_BLOCK FB VAR v : INT; END_VAR PROPERTY P·:·INT GET P := v;·END_GET SET v := P;·END_SET END_PROPERTY END_FUNCTION_BLOCK",
     verbatim,
     opts_with_fb_inheritance
+)]
+#[case::var_inst_section(
+    "FUNCTION_BLOCK FB METHOD M VAR_INST x·:·INT;·END_VAR END_METHOD END_FUNCTION_BLOCK",
+    verbatim,
+    opts_with_var_inst
+)]
+#[case::var_stat_section(
+    "FUNCTION F : INT VAR_STAT x·:·INT;·END_VAR F := x; END_FUNCTION",
+    verbatim,
+    opts_with_var_stat
 )]
 #[case::interface_method_prototype(
     "INTERFACE I METHOD M·:·BOOL VAR_INPUT x·:·INT;·END_VAR END_METHOD END_INTERFACE",
@@ -341,6 +461,75 @@ END_CONFIGURATION"
 #[case::step_association(
     "INITIAL_STEP Start: END_STEP STEP Idle·:·DoIt(N)·;·END_STEP",
     in_sfc,
+    CompilerOptions::default
+)]
+// ---------------------------------------------------------------------
+// Issue #1913: a located `VAR_GLOBAL` declaration was a syntax error. The
+// gap between the name and `AT` is required, not optional, so it is not
+// marked; the gaps after it are.
+// ---------------------------------------------------------------------
+#[case::global_var_located(
+    "CONFIGURATION config VAR_GLOBAL lamp AT·%QX0.0·:·BOOL·:=·TRUE·; END_VAR RESOURCE r1 ON PLC PROGRAM a : p; END_RESOURCE END_CONFIGURATION",
+    verbatim,
+    CompilerOptions::default
+)]
+// ---------------------------------------------------------------------
+// The `;` after a POU header (`--allow-pou-header-semicolon`), on each side
+// of the `;` and inside the VAR lookahead.
+// ---------------------------------------------------------------------
+#[case::program_header_semicolon(
+    "PROGRAM main·;·VAR v : INT; END_VAR v := 1; END_PROGRAM",
+    verbatim,
+    opts_with_pou_header_semicolon
+)]
+#[case::function_header_semicolon(
+    "FUNCTION F : INT·;·VAR_INPUT a : INT; END_VAR F := a; END_FUNCTION",
+    verbatim,
+    opts_with_pou_header_semicolon
+)]
+// The return type is optional, so its `:` and both gaps around it sit in
+// an optional group of `function_declaration`.
+#[case::function_return_type(
+    "FUNCTION F·:·INT VAR_INPUT a : INT; END_VAR F := a; END_FUNCTION",
+    verbatim,
+    CompilerOptions::default
+)]
+#[case::function_block_header_semicolon(
+    "FUNCTION_BLOCK FB_B END_FUNCTION_BLOCK FUNCTION_BLOCK FB EXTENDS FB_B·;·VAR_INPUT a : INT; END_VAR END_FUNCTION_BLOCK",
+    verbatim,
+    opts_with_pou_header_semicolon
+)]
+#[case::method_header_semicolon(
+    "FUNCTION_BLOCK FB METHOD M : INT·;·VAR_INPUT a : INT; END_VAR M := a; END_METHOD END_FUNCTION_BLOCK",
+    verbatim,
+    opts_with_pou_header_semicolon
+)]
+// ---------------------------------------------------------------------
+// An enumerated value written `Type.value` (`--allow-dotted-enum-value`),
+// on each side of the `.`.
+// ---------------------------------------------------------------------
+#[case::dotted_enumerated_value_initial_value(
+    "TYPE E : (a, b); END_TYPE PROGRAM main VAR e : E := E·.·b; END_VAR END_PROGRAM",
+    verbatim,
+    CompilerOptions::default
+)]
+#[case::dotted_enumerated_value_case_label(
+    "TYPE E : (a, b); END_TYPE PROGRAM main VAR e : E; x : INT; END_VAR CASE e OF E·.·b: x := 1; END_CASE; END_PROGRAM",
+    verbatim,
+    CompilerOptions::default
+)]
+// ---------------------------------------------------------------------
+// A library prefix on a type name (`--allow-qualified-names`), on each
+// side of its `.`, in a variable type and before a `Type.value`.
+// ---------------------------------------------------------------------
+#[case::qualified_type_name(
+    "PROGRAM main VAR x : Lib·.·FB_B; END_VAR END_PROGRAM",
+    verbatim,
+    CompilerOptions::default
+)]
+#[case::qualified_dotted_enumerated_value(
+    "TYPE E : (a, b); END_TYPE PROGRAM main VAR e : E := Lib·.·E·.·b; END_VAR END_PROGRAM",
+    verbatim,
     CompilerOptions::default
 )]
 fn parse_when_gap_filled_then_same_ast(

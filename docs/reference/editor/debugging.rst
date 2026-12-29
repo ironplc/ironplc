@@ -111,7 +111,10 @@ single file:
 
 Produce the container with the :doc:`build task <build-tasks>` or with
 :program:`ironplcc compile . -o myproject.iplc`. Breakpoints still bind to
-your source files: the container records which file each line came from.
+your source files: the container records which file each line came from. Set
+them in the files you built the container from. A copy in another folder does
+not count as the same file while the original exists. See
+:doc:`/reference/runtime/ironplcvmd` for how files are matched.
 
 Rebuild the container after changing the source. The debugger launches the
 container as it finds it and does not recompile it.
@@ -149,9 +152,10 @@ Breakpoints bind to lines that generate code. A breakpoint on a blank line, a
 comment, or a declaration moves down to the next line that does, and the dot
 in the gutter moves with it to show where the breakpoint actually bound.
 
-A breakpoint that cannot bind --- on ``END_IF``, on ``END_PROGRAM``, or past
-the end of the code --- stays unverified, and the editor shows it as a hollow
-dot. The session still runs; that breakpoint never pauses it.
+A breakpoint that cannot bind --- on ``END_PROGRAM``, past the end of the code,
+or in a file that is not part of the program --- stays unverified, and the
+editor shows it as a hollow dot. The session still runs; that breakpoint never
+pauses it, and breakpoints in other files still do.
 
 A breakpoint in a scan-cycle program pauses *every* scan, not once. Continuing
 from a breakpoint runs to the same breakpoint on the next cycle.
@@ -195,6 +199,16 @@ While the program is paused:
      - :kbd:`Shift+F5`
      - End the session.
 
+Stepping from a ``CASE`` line goes to the first statement of the branch that
+runs. It does not stop on the labels.
+
+When an ``IF``, a ``CASE``, or a loop is the last statement of a POU, a step out
+of it stops on the line that closes it, such as ``END_CASE``. When another
+statement follows, the step usually goes straight to that statement.
+
+A step that reaches the end of the program stops on its first line, in the next
+scan cycle.
+
 Scan Stepping
 -------------
 
@@ -216,23 +230,61 @@ cycle.
 If the cycle you step is the last one allowed by ``scanLimit``, the session
 ends rather than stopping again.
 
+.. _debugging-inspecting-variables:
+
 Inspecting Variables
 ====================
 
-The :guilabel:`Variables` view shows two scopes while the program is paused.
+While the program is paused, the :guilabel:`Variables` view shows the
+variables of the frame selected in the :guilabel:`Call Stack` view, the global
+variables, and the state of the virtual machine. Values refresh at every stop.
 
-Program
--------
+Variables by Kind
+-----------------
 
-The variables your program declares, by name and type:
+Variables are grouped by the section that declares them. A group with nothing
+in it is not shown.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 80
+
+   * - Group
+     - Contents
+   * - :guilabel:`Locals`
+     - ``VAR`` and ``VAR_TEMP``.
+   * - :guilabel:`Inputs`
+     - ``VAR_INPUT``.
+   * - :guilabel:`Outputs`
+     - ``VAR_OUTPUT``, and the result of a function or method under the name
+       of the function or method.
+   * - :guilabel:`In/Out`
+     - ``VAR_IN_OUT``.
+   * - :guilabel:`Globals`
+     - ``VAR_GLOBAL``, in every frame. A variable declared ``VAR_EXTERNAL``
+       is the global it refers to, and appears here.
+
+For example, paused in a function block that counts up:
 
 .. code-block:: text
 
-   Counter : DINT = 42
-   Running : BOOL = TRUE
-   Label   : STRING = 'ready'
+   Locals
+     last : INT = 10
+   Inputs
+     inc : INT = 10
+   Outputs
+     total : INT = 30
+   Runtime
+     scanCount : ULINT = 2
+     systemUptime : LINT = 200
 
-Values refresh at every stop.
+To see the variables of a caller, select its frame in the
+:guilabel:`Call Stack` view. Inside a function block, the values are those of
+the instance being called. A function or function block that is not on the call
+stack has no current values, so its variables are not shown.
+
+Inside a method, the view shows the variables the method declares, but not
+those of the function block instance it runs on.
 
 Runtime
 -------
@@ -253,9 +305,10 @@ State the virtual machine owns rather than your program:
    * - ``systemUptime``
      - ``LINT``
      - The virtual machine's monotonic clock, in milliseconds, as of the start
-       of the scan cycle you are paused in. This is the value a program reads
-       from ``__SYSTEM_UP_LTIME``, and the debugger shows it whether or not the
-       program was compiled with ``--allow-system-uptime-global``.
+       of the scan cycle you are paused in. This is the time a program reads
+       from ``__SYSTEM_UP_LTIME``, which counts it in nanoseconds, and the
+       debugger shows it whether or not the program was compiled with
+       ``--allow-system-uptime-global``.
 
 .. note::
 
@@ -275,8 +328,14 @@ When the Program Traps
 ======================
 
 A runtime error --- a division by zero, an out-of-range array index --- stops
-the program at the failing instruction and reports the problem code. The
-session stays open so you can inspect the state that caused it: the
+the program at the failing line. The editor shows the problem code and message
+at that line, and the :guilabel:`Debug Console` keeps a copy:
+
+.. code-block:: text
+
+   V4001 - runtime error: divide by zero (task 0, instance 0)
+
+The session stays open so you can inspect the state that caused it: the
 :guilabel:`Variables` and :guilabel:`Call Stack` views still work. Execution
 cannot resume from a trap; stop the session and launch again.
 

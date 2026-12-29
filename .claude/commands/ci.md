@@ -35,5 +35,5 @@ cd compiler && cargo clippy && cargo fmt --all -- --check
 
 - **VS Code Extension**: `cd integrations/vscode && just ci`
 - **Documentation**: `cd docs && just`
-- **Playground**: `cd playground && just`
+- **Playground**: `cd playground && just ci`
 - **All components smoke test**: `just devenv-smoke`

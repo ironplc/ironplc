@@ -1,18 +1,22 @@
 use core::time::Duration;
 use ironplc_container::{
-    reference, ArrayDescriptor, CharWidth, ConstantIndex, Container, FbTypeId, FunctionId,
-    InstanceId, TaskId, TaskType, VarIndex, STRING_HEADER_BYTES,
+    ArrayDescriptor, CharWidth, ConstantIndex, Container, FbTypeId, FunctionId, InstanceId, TaskId,
+    TaskType, VarIndex, STRING_HEADER_BYTES,
 };
 
 use crate::buffers::VmBuffers;
 use crate::builtin;
-use crate::clock::Clock;
+use crate::clock::{whole_micros, Clock};
 use crate::debug::PauseReason;
 use crate::debug_hook::{DebugHook, HookAction, NoopDebugHook};
 use crate::error::Trap;
 use crate::frame_stack::{FbCallReturn, Frame, FrameStack};
+use crate::fuel::FuelTank;
+use crate::indirect;
 use crate::intrinsic;
 use crate::intrinsic_id::Intrinsic;
+use crate::load_check;
+use crate::num_to_str::num_to_str;
 #[cfg(feature = "profiling")]
 use crate::profile::InstructionProfile;
 use crate::region;
@@ -21,10 +25,18 @@ use crate::stack::OperandStack;
 use crate::str_to_num;
 use crate::string_array;
 use crate::string_ops;
-use crate::value::Slot;
+use crate::temporal_to_str::temporal_text;
 use crate::variable_table::{VariableScope, VariableTable};
-use core::fmt::Write as FmtWrite;
 use ironplc_container::opcode;
+use ironplc_container::Slot;
+
+mod advance;
+mod run_task;
+mod system_globals;
+mod write_string;
+
+pub use advance::{AdvanceError, AdvanceOutcome};
+pub use run_task::{RunTaskError, TaskInfo, TaskStatus};
 
 /// Context for a fault that occurred during task execution.
 #[derive(Debug)]
@@ -52,8 +64,10 @@ impl Vm {
     /// Consumes the empty VM and returns a ready VM.
     ///
     /// Returns `Err(Trap)` if the container's declared call depth is invalid
-    /// or exceeds the frame buffer, or if it declares the system uptime
-    /// variables without slots to hold them. The checks run here, before
+    /// or exceeds the frame buffer, if it declares the system variables
+    /// without slots to hold them, if an `FB_CALL` in its code
+    /// names no function block the VM can run, or if its object table does
+    /// not describe storage it has. The checks run here, before
     /// either entry path ([`start`](VmReady::start) or
     /// [`resume`](VmReady::resume)), and before any buffer is written. The
     /// error is a bare [`Trap`] rather than a [`FaultContext`] because it
@@ -64,7 +78,9 @@ impl Vm {
         bufs: &'a mut VmBuffers,
     ) -> Result<VmReady<'a>, Trap> {
         validate_call_depth(container, bufs.frames.len())?;
-        validate_system_uptime(container, bufs.vars.len())?;
+        system_globals::validate(container, bufs.vars.len())?;
+        load_check::validate_fb_call_types(container)?;
+        load_check::validate_object_table(container)?;
 
         // Populate task_states from the container's task table.
         for (i, t) in container.task_table.tasks.iter().enumerate() {
@@ -114,6 +130,7 @@ impl Vm {
             program_instances: &mut bufs.programs,
             ready_buf: &mut bufs.ready,
             frames: &mut bufs.frames,
+            fuel: FuelTank::default(),
             #[cfg(feature = "profiling")]
             profile: InstructionProfile::new(),
         })
@@ -141,36 +158,6 @@ fn validate_call_depth(container: &Container, capacity: usize) -> Result<(), Tra
     Ok(())
 }
 
-/// The number of variable slots the system uptime variables occupy:
-/// `__SYSTEM_UP_TIME` at index 0 and `__SYSTEM_UP_LTIME` at index 1.
-const SYSTEM_UPTIME_VARIABLE_COUNT: u16 = 2;
-
-/// Validates that a container declaring the system uptime variables has
-/// slots for them.
-///
-/// `FLAG_HAS_SYSTEM_UPTIME` promises that the uptime variables occupy the
-/// first two variable slots, which every scan writes before running tasks.
-/// The flag is read from the container file, so nothing else guarantees the
-/// promise holds. Both the declared variable count and the embedder's buffer
-/// backing the variables must hold the two slots; the scan writes to the
-/// buffer.
-fn validate_system_uptime(container: &Container, var_capacity: usize) -> Result<(), Trap> {
-    if container.header.flags & ironplc_container::FLAG_HAS_SYSTEM_UPTIME == 0 {
-        return Ok(());
-    }
-    let available = container
-        .header
-        .num_variables
-        .min(var_capacity.min(u16::MAX as usize) as u16);
-    if available < SYSTEM_UPTIME_VARIABLE_COUNT {
-        return Err(Trap::VariableTableTooSmall {
-            required: SYSTEM_UPTIME_VARIABLE_COUNT,
-            available,
-        });
-    }
-    Ok(())
-}
-
 impl Default for Vm {
     fn default() -> Self {
         Self::new()
@@ -191,6 +178,7 @@ pub struct VmReady<'a> {
     program_instances: &'a mut [ProgramInstanceState],
     ready_buf: &'a mut [usize],
     frames: &'a mut [Frame],
+    fuel: FuelTank,
     #[cfg(feature = "profiling")]
     profile: InstructionProfile,
 }
@@ -203,6 +191,21 @@ impl<'a> VmReady<'a> {
     /// value means an init function leaked operand slots.
     pub fn operand_stack_depth(&self) -> usize {
         self.stack.len()
+    }
+
+    /// Sets the fuel the VM may still spend, replacing what remained; `None`
+    /// turns the limit off. Each taken jump and each call spends one unit, and
+    /// one that finds none left traps with [`Trap::OutOfFuel`]
+    /// instead. The init functions [`start`](Self::start) runs spend from it,
+    /// and what remains carries into the running VM. See
+    /// `specs/design/vm-instruction-budget.md`.
+    pub fn set_fuel(&mut self, remaining: Option<u64>) {
+        self.fuel.set(remaining);
+    }
+
+    /// The fuel that remains, or `None` when the limit is off.
+    pub fn fuel(&self) -> Option<u64> {
+        self.fuel.remaining()
     }
 
     /// Starts the VM for scan execution.
@@ -231,7 +234,8 @@ impl<'a> VmReady<'a> {
                 instance_count: var_table_count,
             };
 
-            execute(
+            let mut fuel = self.fuel.counter();
+            let result = execute(
                 self.container,
                 &mut self.stack,
                 &mut self.variables,
@@ -242,10 +246,12 @@ impl<'a> VmReady<'a> {
                 &scope,
                 0, // init functions don't need real time
                 init_fn,
+                &mut fuel,
                 #[cfg(feature = "profiling")]
                 &mut self.profile,
-            )
-            .map_err(|trap| FaultContext {
+            );
+            self.fuel.settle(fuel);
+            result.map_err(|trap| FaultContext {
                 trap,
                 task_id,
                 instance_id,
@@ -266,10 +272,13 @@ impl<'a> VmReady<'a> {
             shared_globals_size,
             scan_count: 0,
             uptime: Duration::ZERO,
+            start_time_of_day_us: 0,
+            time_us: 0,
             stop_requested: false,
             phase: Phase::Ready,
             debug_frame_count: 0,
             debug_temp_alloc_next: 0,
+            fuel: self.fuel,
             #[cfg(feature = "profiling")]
             profile: self.profile,
         })
@@ -297,10 +306,13 @@ impl<'a> VmReady<'a> {
             shared_globals_size,
             scan_count: initial_scan_count,
             uptime: Duration::ZERO,
+            start_time_of_day_us: 0,
+            time_us: 0,
             stop_requested: false,
             phase: Phase::Ready,
             debug_frame_count: 0,
             debug_temp_alloc_next: 0,
+            fuel: self.fuel,
             #[cfg(feature = "profiling")]
             profile: self.profile,
         }
@@ -345,12 +357,12 @@ pub enum Phase {
 pub enum RoundOutcome {
     /// The scan completed; call again to run the next scan.
     Completed,
-    /// A scan step ran the cycle out: the scan completed (outputs flushed,
+    /// A step ran the cycle out: the scan completed (outputs flushed,
     /// `scan_count` advanced) and stopped there because the hook reported
-    /// [`DebugHook::stepping_scan`](crate::debug_hook::DebugHook::stepping_scan).
+    /// [`DebugHook::step_in_flight`](crate::debug_hook::DebugHook::step_in_flight).
     ///
     /// The frame stack has drained at this boundary, so there is nothing to
-    /// inspect *at* it; a driver presenting a scan step to a user runs one more
+    /// inspect *at* it; a driver presenting the step to a user runs one more
     /// round with the landing armed (`DebuggerHook::land_scan_step`) to stop at
     /// the first instruction of the new scan. Intra-scan stops report
     /// [`RoundOutcome::Paused`] instead.
@@ -382,6 +394,12 @@ pub struct VmRunning<'a> {
     /// globals, so an observer (the debugger) can read the time even for a
     /// program compiled without them.
     uptime: Duration,
+    /// The time of day at uptime zero, in microseconds since midnight (see
+    /// [`set_start_time_of_day`](VmRunning::set_start_time_of_day)).
+    start_time_of_day_us: u64,
+    /// The time the host has advanced the VM to, in microseconds (see
+    /// [`time`](VmRunning::time)). Only the host moves it.
+    time_us: u64,
     stop_requested: bool,
     /// Debug driver phase. `Ready` for the non-debug path.
     phase: Phase,
@@ -389,6 +407,7 @@ pub struct VmRunning<'a> {
     debug_frame_count: usize,
     /// Temp-buffer allocator bump position preserved across a debug pause.
     debug_temp_alloc_next: u16,
+    fuel: FuelTank,
     #[cfg(feature = "profiling")]
     profile: InstructionProfile,
 }
@@ -397,8 +416,10 @@ impl<'a> VmRunning<'a> {
     /// Executes one scheduling round: collects ready tasks, executes them
     /// in priority order, and updates timing.
     ///
-    /// The caller provides `uptime_us` (microseconds since VM start), the
-    /// PLC's time, which it may simulate. It also provides the `clock` that
+    /// The caller provides `uptime` (the time since VM start), the PLC's
+    /// time, which it may simulate. The scheduler counts whole microseconds,
+    /// so a fraction of a microsecond is dropped and a time past `u64::MAX`
+    /// microseconds is taken as `u64::MAX` microseconds. It also provides the `clock` that
     /// measures how long each task actually executes, for the watchdog and
     /// the task's execution statistics (see [`Clock`]).
     /// Sleep logic is the caller's responsibility.
@@ -408,9 +429,12 @@ impl<'a> VmRunning<'a> {
     /// `VmFaulted` on trap.
     pub fn run_round<C: Clock>(
         &mut self,
-        uptime_us: u64,
+        uptime: Duration,
         clock: &mut C,
     ) -> Result<(), FaultContext> {
+        let uptime_us = whole_micros(uptime);
+        self.time_us = self.time_us.max(uptime_us);
+
         // Build a scheduler temporarily borrowing task_states.
         // We need to collect ready task indices into ready_buf, then drop the scheduler
         // before iterating, so we can mutably borrow task_states during record_execution.
@@ -433,51 +457,8 @@ impl<'a> VmRunning<'a> {
 
         for ri in 0..ready_count {
             let task_idx = self.ready_buf[ri];
-            let task_id = self.task_states[task_idx].task_id;
-
-            let start_us = clock.now_us();
-            let mut last_instance_id = InstanceId::DEFAULT;
-
-            // Iterate over program instances for this task.
-            for pi in 0..self.program_instances.len() {
-                if self.program_instances[pi].task_id != task_id {
-                    continue;
-                }
-                let instance_id = self.program_instances[pi].instance_id;
-                last_instance_id = instance_id;
-
-                // Production scan: run the instance to completion with the
-                // zero-cost hook and fresh (non-resumable) frame state.
-                let (outcome, _, _) = self
-                    .run_instance(pi, uptime_us, 0, 0, &mut NoopDebugHook)
-                    .map_err(|trap| FaultContext {
-                        trap,
-                        task_id,
-                        instance_id,
-                    })?;
-                // `NoopDebugHook` cannot pause: its pause type is uninhabited.
-                match outcome {
-                    ExecuteOutcome::Completed => {}
-                    ExecuteOutcome::Paused(never) => match never {},
-                }
-            }
-
-            // A clock that went backwards measures zero rather than wrapping.
-            let elapsed_us = clock.now_us().saturating_sub(start_us);
-
-            // Watchdog check: if the task has a watchdog configured and
-            // execution exceeded the timeout, trap.
-            let watchdog_us = self.task_states[task_idx].watchdog_us;
-            if watchdog_us > 0 && elapsed_us > watchdog_us {
-                return Err(FaultContext {
-                    trap: Trap::WatchdogTimeout(task_id),
-                    task_id,
-                    instance_id: last_instance_id,
-                });
-            }
-
-            let mut scheduler = TaskScheduler::new(self.task_states);
-            scheduler.record_execution(task_idx, elapsed_us, uptime_us);
+            self.execute_task(task_idx, uptime_us, clock)?;
+            TaskScheduler::new(self.task_states).advance_schedule(task_idx, uptime_us);
         }
 
         // Stub: OUTPUT_FLUSH (no-op)
@@ -516,8 +497,9 @@ impl<'a> VmRunning<'a> {
     /// paused instance from exactly where it stopped.
     ///
     /// A trap still surfaces through the fault path: the method returns
-    /// `Err(FaultContext)` and sets the phase to [`Phase::Faulted`], exactly
-    /// as `run_round` does.
+    /// `Err(FaultContext)`, as `run_round` does, and sets the phase to
+    /// [`Phase::Faulted`]. The frames live at the trap stay readable through
+    /// [`debug_frames`](Self::debug_frames).
     ///
     /// **Intentionally bypasses the scheduler and watchdog.** `run_round`
     /// consults the [`TaskScheduler`] to pick ready tasks, records execution
@@ -530,13 +512,16 @@ impl<'a> VmRunning<'a> {
     /// scheduling/lifecycle policy around it differs between the two drivers.
     pub fn run_round_debug<H>(
         &mut self,
-        uptime_us: u64,
+        uptime: Duration,
         hook: &mut H,
     ) -> Result<RoundOutcome, FaultContext>
     where
         H: DebugHook,
         H::Pause: Into<PauseReason>,
     {
+        let uptime_us = whole_micros(uptime);
+        self.time_us = self.time_us.max(uptime_us);
+
         // No program instance → nothing to debug; the scan is a no-op.
         if self.program_instances.is_empty() {
             self.phase = Phase::CompletedScan;
@@ -564,18 +549,19 @@ impl<'a> VmRunning<'a> {
 
         let frame_count_in = self.debug_frame_count;
         let temp_alloc_next_in = self.debug_temp_alloc_next;
-        let (outcome, frame_count, temp_alloc_next) = self
-            .run_instance(0, uptime_us, frame_count_in, temp_alloc_next_in, hook)
-            .map_err(|trap| {
-                self.phase = Phase::Faulted;
-                FaultContext {
-                    trap,
-                    task_id,
-                    instance_id,
-                }
-            })?;
-        self.debug_frame_count = frame_count;
-        self.debug_temp_alloc_next = temp_alloc_next;
+        let run = self.run_instance(0, uptime_us, frame_count_in, temp_alloc_next_in, hook);
+        // Stored before a trap propagates, so `debug_frames` shows the call
+        // stack the program trapped in.
+        self.debug_frame_count = run.frame_count;
+        self.debug_temp_alloc_next = run.temp_alloc_next;
+        let outcome = run.outcome.map_err(|trap| {
+            self.phase = Phase::Faulted;
+            FaultContext {
+                trap,
+                task_id,
+                instance_id,
+            }
+        })?;
 
         match outcome {
             ExecuteOutcome::Paused(reason) => {
@@ -586,12 +572,12 @@ impl<'a> VmRunning<'a> {
             ExecuteOutcome::Completed => {
                 self.scan_count = self.scan_count.saturating_add(1);
                 self.phase = Phase::CompletedScan;
-                // A scan step's landing is this boundary, which no
-                // per-instruction hook can see; ask the hook whether one is in
-                // flight and report it here. The phase stays `CompletedScan`
+                // A step that reaches this boundary has no instruction left to
+                // land on, and no per-instruction hook can see the boundary;
+                // ask the hook whether one is in flight and report it here. The phase stays `CompletedScan`
                 // either way: the cycle really did finish, so the next call
                 // starts a fresh scan rather than resuming this one.
-                if hook.stepping_scan() {
+                if hook.step_in_flight() {
                     Ok(RoundOutcome::PausedAfterScan)
                 } else {
                     Ok(RoundOutcome::Completed)
@@ -600,32 +586,66 @@ impl<'a> VmRunning<'a> {
         }
     }
 
-    /// Records the uptime this scan cycle runs against and, if the loaded
-    /// container declares the uptime system variables, writes them before task
-    /// execution. Shared by [`run_round`] and [`run_round_debug`] so both the
-    /// recording and the injection live in exactly one place.
+    /// Runs every program instance of the task at `task_idx` in the task
+    /// table once, in declaration order, against `uptime_us`. Times the
+    /// instances with `clock`, traps on a watchdog overrun, and records the
+    /// scan in the task's statistics.
     ///
-    /// The recording happens before the flag check: the program only *sees* the
-    /// uptime when it was compiled with the globals, but the VM knows it either
-    /// way, which is what [`uptime`](Self::uptime) reports.
-    fn set_uptime(&mut self, uptime_us: u64) {
-        self.uptime = Duration::from_micros(uptime_us);
-        if self.container.header.flags & ironplc_container::FLAG_HAS_SYSTEM_UPTIME == 0 {
-            return;
+    /// This is the EXECUTE phase for one task. The caller owns the rest of
+    /// the round: recording the uptime, the INPUT_FREEZE and OUTPUT_FLUSH
+    /// phases, the round counter and the task's schedule.
+    fn execute_task<C: Clock>(
+        &mut self,
+        task_idx: usize,
+        uptime_us: u64,
+        clock: &mut C,
+    ) -> Result<(), FaultContext> {
+        let task_id = self.task_states[task_idx].task_id;
+
+        let start = clock.now();
+        let mut last_instance_id = InstanceId::DEFAULT;
+
+        // Iterate over program instances for this task.
+        for pi in 0..self.program_instances.len() {
+            if self.program_instances[pi].task_id != task_id {
+                continue;
+            }
+            let instance_id = self.program_instances[pi].instance_id;
+            last_instance_id = instance_id;
+
+            // Production scan: run the instance to completion with the
+            // zero-cost hook and fresh (non-resumable) frame state.
+            let outcome = self
+                .run_instance(pi, uptime_us, 0, 0, &mut NoopDebugHook)
+                .outcome
+                .map_err(|trap| FaultContext {
+                    trap,
+                    task_id,
+                    instance_id,
+                })?;
+            // `NoopDebugHook` cannot pause: its pause type is uninhabited.
+            match outcome {
+                ExecuteOutcome::Completed => {}
+                ExecuteOutcome::Paused(never) => match never {},
+            }
         }
-        let time_ms = (uptime_us / 1000) as i64;
-        // `Vm::load` rejected any container whose variable buffer cannot hold
-        // both slots (`validate_system_uptime`), so neither store can fail;
-        // the results are discarded rather than unwrapped so this path has no
-        // panic.
-        // __SYSTEM_UP_TIME at VarIndex(0): i32 milliseconds (wrapping)
-        let _ = self
-            .variables
-            .store(VarIndex::new(0), Slot::from_i32(time_ms as i32));
-        // __SYSTEM_UP_LTIME at VarIndex(1): i64 milliseconds (non-wrapping)
-        let _ = self
-            .variables
-            .store(VarIndex::new(1), Slot::from_i64(time_ms));
+
+        // A clock that went backwards measures zero rather than wrapping.
+        let elapsed_us = whole_micros(clock.now().saturating_sub(start));
+
+        // Watchdog check: if the task has a watchdog configured and
+        // execution exceeded the timeout, trap.
+        let watchdog_us = self.task_states[task_idx].watchdog_us;
+        if watchdog_us > 0 && elapsed_us > watchdog_us {
+            return Err(FaultContext {
+                trap: Trap::WatchdogTimeout(task_id),
+                task_id,
+                instance_id: last_instance_id,
+            });
+        }
+
+        TaskScheduler::new(self.task_states).record_scan(task_idx, elapsed_us);
+        Ok(())
     }
 
     /// Runs one program instance's entry function through the shared dispatch
@@ -642,8 +662,8 @@ impl<'a> VmRunning<'a> {
     /// The caller owns all scheduling, watchdog, and instance-selection
     /// policy; this method only builds the instance's [`VariableScope`] and
     /// runs it. `frame_count` / `temp_alloc_next` are the resume state on
-    /// entry; the returned pair is the state after this run (advanced only
-    /// when the run paused mid-instance).
+    /// entry; the returned [`InstanceRun`] carries the state after this run,
+    /// whether it completed, paused or trapped.
     fn run_instance<H: DebugHook>(
         &mut self,
         instance_index: usize,
@@ -651,7 +671,7 @@ impl<'a> VmRunning<'a> {
         frame_count: usize,
         temp_alloc_next: u16,
         hook: &mut H,
-    ) -> Result<(ExecuteOutcome<H::Pause>, usize, u16), Trap> {
+    ) -> InstanceRun<H::Pause> {
         let entry_function_id = self.program_instances[instance_index].entry_function_id;
         let var_table_offset = self.program_instances[instance_index].var_table_offset;
         let var_table_count = self.program_instances[instance_index].var_table_count;
@@ -662,8 +682,18 @@ impl<'a> VmRunning<'a> {
             instance_count: var_table_count,
         };
 
-        let mut frame_count = frame_count;
+        let mut frame_stack = match FrameStack::resume(self.frames, frame_count) {
+            Ok(frame_stack) => frame_stack,
+            Err(trap) => {
+                return InstanceRun {
+                    outcome: Err(trap),
+                    frame_count: 0,
+                    temp_alloc_next,
+                }
+            }
+        };
         let mut temp_alloc_next = temp_alloc_next;
+        let mut fuel = self.fuel.counter();
         let outcome = execute_with_hook(
             self.container,
             &mut self.stack,
@@ -671,17 +701,25 @@ impl<'a> VmRunning<'a> {
             self.data_region,
             self.temp_buf,
             self.max_temp_buf_bytes,
-            self.frames,
+            &mut frame_stack,
             &scope,
             uptime_us,
             entry_function_id,
-            &mut frame_count,
             &mut temp_alloc_next,
+            &mut fuel,
             #[cfg(feature = "profiling")]
             &mut self.profile,
             hook,
-        )?;
-        Ok((outcome, frame_count, temp_alloc_next))
+        );
+        // Settle whether or not the run trapped, so a faulted VM reports the
+        // fuel that remained when it trapped.
+        let frame_count = frame_stack.len();
+        self.fuel.settle(fuel);
+        InstanceRun {
+            outcome,
+            frame_count,
+            temp_alloc_next,
+        }
     }
 
     /// Number of values currently on the operand stack.
@@ -704,11 +742,16 @@ impl<'a> VmRunning<'a> {
         self.phase
     }
 
-    /// The live call frames of a paused instance, outermost first.
+    /// The live call frames of a paused or trapped instance, outermost first.
     ///
-    /// Empty unless the VM is paused ([`Phase::PausedAt`]). Lets a debugger
-    /// walk the stack — each [`Frame`] carries its `function_id` and `pc`
-    /// so `(function_id, pc)` pairs can be resolved against debug info.
+    /// Empty unless [`run_round_debug`](Self::run_round_debug) left the VM
+    /// paused ([`Phase::PausedAt`]) or trapped ([`Phase::Faulted`]). Lets a
+    /// debugger walk the stack — each [`Frame`] carries its `function_id` and
+    /// `pc` so `(function_id, pc)` pairs can be resolved against debug info.
+    ///
+    /// The last frame's `pc` is the instruction the VM stopped at: the next to
+    /// execute after a pause, the one that failed after a trap. Every other
+    /// frame's `pc` is its return address, *past* the call it is waiting on.
     pub fn debug_frames(&self) -> &[Frame] {
         &self.frames[..self.debug_frame_count]
     }
@@ -765,7 +808,7 @@ impl<'a> VmRunning<'a> {
     /// Returns how long the VM has been running as of the most recently started
     /// scan cycle.
     ///
-    /// In milliseconds this is the number the program reads from
+    /// In nanoseconds this is the number the program reads from
     /// `__SYSTEM_UP_LTIME`, and it is tracked whether or not the container
     /// declares those globals — the VM always knows how long it has run, so a
     /// debugger can show time for a program compiled without
@@ -777,14 +820,28 @@ impl<'a> VmRunning<'a> {
         self.uptime
     }
 
-    /// Returns the earliest `next_due_us` across all enabled cyclic tasks,
-    /// or `None` if no cyclic tasks exist (e.g. freewheeling only).
-    pub fn next_due_us(&self) -> Option<u64> {
+    /// Returns the time the host has advanced the VM to.
+    ///
+    /// It starts at zero. [`advance_to`](Self::advance_to) moves it to the
+    /// time it is given, and [`run_round`](Self::run_round) and
+    /// [`run_round_debug`](Self::run_round_debug) move it forward to the
+    /// uptime they are given. Unlike [`uptime`](Self::uptime), which is the
+    /// time of the most recently started scan, it can be later than any scan
+    /// that has run. It is a whole number of microseconds. See
+    /// `specs/design/vm-advance-to.md`.
+    pub fn time(&self) -> Duration {
+        Duration::from_micros(self.time_us)
+    }
+
+    /// Returns the earliest time any enabled cyclic task is next due, or
+    /// `None` if no cyclic tasks exist (e.g. freewheeling only).
+    pub fn next_due(&self) -> Option<Duration> {
         self.task_states
             .iter()
             .filter(|t| t.enabled && t.task_type == TaskType::Cyclic)
             .map(|t| t.next_due_us)
             .min()
+            .map(Duration::from_micros)
     }
 
     /// Requests the VM to stop after the current round.
@@ -795,6 +852,21 @@ impl<'a> VmRunning<'a> {
     /// Returns true if a stop has been requested.
     pub fn stop_requested(&self) -> bool {
         self.stop_requested
+    }
+
+    /// Sets the fuel the VM may still spend, replacing what remained; `None`
+    /// turns the limit off. Each taken jump and each call spends one unit, and
+    /// one that finds none left traps with [`Trap::OutOfFuel`] instead. The
+    /// fuel is one total that every later round, task and program instance
+    /// spends from; the VM never refills it. See
+    /// `specs/design/vm-instruction-budget.md`.
+    pub fn set_fuel(&mut self, remaining: Option<u64>) {
+        self.fuel.set(remaining);
+    }
+
+    /// The fuel that remains, or `None` when the limit is off.
+    pub fn fuel(&self) -> Option<u64> {
+        self.fuel.remaining()
     }
 
     /// Returns a reference to the instruction profile.
@@ -809,6 +881,7 @@ impl<'a> VmRunning<'a> {
             variables: self.variables,
             data_region: self.data_region,
             scan_count: self.scan_count,
+            fuel: self.fuel,
             #[cfg(feature = "profiling")]
             profile: self.profile,
         }
@@ -822,6 +895,7 @@ impl<'a> VmRunning<'a> {
             instance_id: ctx.instance_id,
             variables: self.variables,
             data_region: self.data_region,
+            fuel: self.fuel,
             #[cfg(feature = "profiling")]
             profile: self.profile,
         }
@@ -896,6 +970,7 @@ pub struct VmStopped<'a> {
     variables: VariableTable<'a>,
     data_region: &'a [u8],
     scan_count: u64,
+    fuel: FuelTank,
     #[cfg(feature = "profiling")]
     profile: InstructionProfile,
 }
@@ -932,6 +1007,12 @@ impl<'a> VmStopped<'a> {
         self.scan_count
     }
 
+    /// The fuel that remained when the VM stopped, or `None` when the host
+    /// set no limit (see `specs/design/vm-instruction-budget.md`).
+    pub fn fuel(&self) -> Option<u64> {
+        self.fuel.remaining()
+    }
+
     /// Returns a reference to the instruction profile.
     #[cfg(feature = "profiling")]
     pub fn profile(&self) -> &InstructionProfile {
@@ -946,6 +1027,7 @@ pub struct VmFaulted<'a> {
     instance_id: InstanceId,
     variables: VariableTable<'a>,
     data_region: &'a [u8],
+    fuel: FuelTank,
     #[cfg(feature = "profiling")]
     profile: InstructionProfile,
 }
@@ -964,6 +1046,12 @@ impl<'a> VmFaulted<'a> {
     /// Returns the program instance that was executing when the trap occurred.
     pub fn instance_id(&self) -> InstanceId {
         self.instance_id
+    }
+
+    /// The fuel that remained when the VM trapped, or `None` when the host
+    /// set no limit (see `specs/design/vm-instruction-budget.md`).
+    pub fn fuel(&self) -> Option<u64> {
+        self.fuel.remaining()
     }
 
     /// Reads a variable value as an i32.
@@ -1069,13 +1157,14 @@ fn execute(
     entry_scope: &VariableScope,
     uptime_us: u64,
     entry_function_id: FunctionId,
+    fuel: &mut u64,
     #[cfg(feature = "profiling")] profile: &mut InstructionProfile,
 ) -> Result<(), Trap> {
     let mut hook = NoopDebugHook;
     // Fresh, non-resumable run: the frame stack starts empty (so the entry
     // frame is pushed) and no temp-buffer allocations carry over. The noop
     // hook's pause type is uninhabited, so `Completed` is the only outcome.
-    let mut frame_count = 0usize;
+    let mut frame_stack = FrameStack::new(frames);
     let mut temp_alloc_next = 0u16;
     match execute_with_hook(
         container,
@@ -1084,12 +1173,12 @@ fn execute(
         data_region,
         temp_buf,
         max_temp_buf_bytes,
-        frames,
+        &mut frame_stack,
         entry_scope,
         uptime_us,
         entry_function_id,
-        &mut frame_count,
         &mut temp_alloc_next,
+        fuel,
         #[cfg(feature = "profiling")]
         profile,
         &mut hook,
@@ -1097,6 +1186,19 @@ fn execute(
         ExecuteOutcome::Completed => Ok(()),
         ExecuteOutcome::Paused(never) => match never {},
     }
+}
+
+/// What one [`VmRunning::run_instance`] call left behind.
+///
+/// The resume state sits beside the outcome, not inside its `Ok`, because a
+/// trap leaves frames too: they are where the program failed.
+struct InstanceRun<P> {
+    /// How the run ended, or the trap that ended it.
+    outcome: Result<ExecuteOutcome<P>, Trap>,
+    /// Frames still live. After a trap, the call stack that trapped.
+    frame_count: usize,
+    /// Temp-buffer allocator position to resume from after a pause.
+    temp_alloc_next: u16,
 }
 
 /// Outcome of an [`execute_with_hook`] invocation.
@@ -1130,6 +1232,15 @@ pub enum ExecuteOutcome<P = PauseReason> {
 /// carries its own function id so `hook.before_instruction` can resolve
 /// `(function_id, pc)` pairs across nested frames.
 ///
+/// `frame_stack` holds the frames to resume from, or none for a fresh run. It
+/// is the caller's so that the frames live at a trap outlast the call: the top
+/// frame's `pc` is then the instruction that trapped (see the dispatch-loop
+/// invariant in the body).
+///
+/// `fuel` is the fuel for this run: each taken jump and each call spends one
+/// (see [`spend_fuel`]). The caller stores what is left whether the run
+/// completes, pauses or traps.
+///
 /// It is generic over the hook type so that the noop hook monomorphizes
 /// to identical code as before; only callers that supply a real hook
 /// pay any runtime cost.
@@ -1141,12 +1252,12 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
     data_region: &mut [u8],
     temp_buf: &mut [u8],
     max_temp_buf_bytes: usize,
-    frames: &mut [Frame],
+    frame_stack: &mut FrameStack,
     entry_scope: &VariableScope,
     uptime_us: u64,
     entry_function_id: FunctionId,
-    frame_count: &mut usize,
     temp_alloc_next: &mut u16,
+    fuel: &mut u64,
     #[cfg(feature = "profiling")] profile: &mut InstructionProfile,
     hook: &mut H,
 ) -> Result<ExecuteOutcome<H::Pause>, Trap> {
@@ -1154,7 +1265,6 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
     // Restore the temp-buffer bump position captured at the last pause. On a
     // fresh run this is 0 (nothing allocated yet).
     temp_alloc.rewind_to(*temp_alloc_next);
-    let mut frame_stack = FrameStack::resume(frames, *frame_count)?;
     if frame_stack.is_empty() {
         // Fresh run: push the entry frame. When resuming a paused instance
         // the frame stack is non-empty and the entry frame (plus any deeper
@@ -1183,14 +1293,18 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
     // invariant:
     //   1. Normal opcodes: `pc_dirty` stays true, so the end-of-iteration
     //      writeback stores `pc` into the (unchanged) top frame.
-    //   2. CALL / FB_CALL: manually store the caller's advanced `pc`, push the
-    //      callee frame with `pc: 0`, then clear `pc_dirty` — the top frame is
-    //      no longer the one we snapshotted, so the default writeback must not
-    //      run.
+    //   2. CALL / FB_CALL: `push_callee` stores the caller's advanced `pc` and
+    //      pushes the callee frame with `pc: 0`; then clear `pc_dirty` — the
+    //      top frame is no longer the one we snapshotted, so the default
+    //      writeback must not run.
     //   3. RET / RET_VOID / fall-off-end: pop via `handle_frame_return` (the
     //      revealed caller's `pc` is already correct), then clear `pc_dirty`.
     //   4. Pause: store the *un-advanced* `pc` so the paused opcode re-executes
     //      on resume, then return `Paused` without reaching the writeback.
+    //
+    // A trap reconciles nothing, on purpose: the frame's stale `pc` is still
+    // the offset of the opcode that trapped, which is what a debugger reports.
+    // So a fallible step must not run after `pc` is committed.
     while let Some(top) = frame_stack.top() {
         // Snapshot the top frame's authoritative `pc` into the working copy.
         // The fields are copied out so the borrow of `frame_stack` ends here.
@@ -1206,13 +1320,7 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
             // checks this point as a return site, and codegen runs it over
             // every container it emits, so an emitted body cannot reach here
             // with a non-empty operand stack.
-            handle_frame_return(
-                &mut temp_alloc,
-                &mut frame_stack,
-                data_region,
-                variables,
-                hook,
-            )?;
+            handle_frame_return(&mut temp_alloc, frame_stack, data_region, variables, hook)?;
             continue;
         }
 
@@ -1227,8 +1335,7 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                 // not yet run `pc += 1`), so the paused opcode re-executes on
                 // resume. The frame stack and temp-allocator position are
                 // preserved so the caller can resume this instance later.
-                commit_pc(&mut frame_stack, pc)?;
-                *frame_count = frame_stack.len();
+                commit_pc(frame_stack, pc)?;
                 *temp_alloc_next = temp_alloc.next();
                 return Ok(ExecuteOutcome::Paused(reason));
             }
@@ -1287,34 +1394,24 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
             }
             // --- Indirect load/store (reference dereference) ---
             //
-            // The target is checked against the program instance's scope,
-            // not the current frame's: a reference (a VAR_IN_OUT argument,
-            // or a REF_TO passed down) names a variable in a caller's frame,
-            // which the callee's own scope does not cover. Another program
-            // instance's partition is still out of reach.
+            // A variable reference is checked against the program
+            // instance's scope, not the current frame's: a reference (a
+            // VAR_IN_OUT argument, or a REF_TO passed down) names a variable
+            // in a caller's frame, which the callee's own scope does not
+            // cover. Another program instance's partition is still out of
+            // reach. A data-region reference, to an element or a field, is
+            // checked against the data region. Any value of neither form (bits
+            // a punned program wrote) traps instead of naming the variable at
+            // `value & 0xFFFF` (`indirect.rs`).
             opcode::LOAD_INDIRECT => {
                 let ref_slot = stack.pop()?;
-                if ref_slot.is_null_ref() {
-                    return Err(Trap::NullDereference);
-                }
-                let target_index = ref_slot
-                    .as_var_index()
-                    .ok_or(Trap::InvalidVariableIndex(VarIndex::new(u16::MAX)))?;
-                entry_scope.check_access(target_index)?;
-                let value = variables.load(target_index)?;
+                let value = indirect::load(entry_scope, variables, data_region, ref_slot)?;
                 stack.push(value)?;
             }
             opcode::STORE_INDIRECT => {
                 let ref_slot = stack.pop()?;
-                if ref_slot.is_null_ref() {
-                    return Err(Trap::NullDereference);
-                }
-                let target_index = ref_slot
-                    .as_var_index()
-                    .ok_or(Trap::InvalidVariableIndex(VarIndex::new(u16::MAX)))?;
-                entry_scope.check_access(target_index)?;
                 let value = stack.pop()?;
-                variables.store(target_index, value)?;
+                indirect::store(entry_scope, variables, data_region, ref_slot, value)?;
             }
             // --- Integer arithmetic (wrapping) ---
             opcode::ADD_I32 => binop!(stack, as_i32, from_i32, a, b, a.wrapping_add(b)),
@@ -1445,12 +1542,14 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
             // --- Control flow ---
             opcode::JMP => {
                 let offset = read_i16_le(bytecode, &mut pc)?;
+                spend_fuel(fuel)?;
                 pc = (pc as isize + offset as isize) as usize;
             }
             opcode::JMP_IF_NOT => {
                 let offset = read_i16_le(bytecode, &mut pc)?;
                 let cond = stack.pop()?.as_i32();
                 if cond == 0 {
+                    spend_fuel(fuel)?;
                     pc = (pc as isize + offset as isize) as usize;
                 }
             }
@@ -1492,6 +1591,7 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                     }
                 };
                 if truth {
+                    spend_fuel(fuel)?;
                     pc = (pc as isize + offset as isize) as usize;
                 }
             }
@@ -1504,93 +1604,45 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                     // because they need access to temp_buf and data_region.
                     opcode::builtin::CONV_I32_TO_STR => {
                         let val = stack.pop()?.as_i32();
-                        let mut fmt_buf = StackFmtBuf::new();
-                        let _ = write!(fmt_buf, "{}", val);
-                        let bytes = fmt_buf.as_bytes();
-                        // Numeric formatting always produces ASCII (narrow).
-                        let (buf_idx, buf_start) = {
-                            let slot = temp_alloc.alloc(temp_buf.len(), CharWidth::Narrow)?;
-                            (slot.buf_idx as usize, slot.buf_start)
-                        };
-                        let max_len = (max_temp_buf_bytes - STRING_HEADER_BYTES) as u16;
-                        let cur_len = (bytes.len() as u16).min(max_len);
-                        string_ops::str_write_header(
-                            temp_buf,
-                            buf_start,
-                            max_len,
-                            cur_len,
-                            CharWidth::Narrow,
-                        );
-                        temp_buf[buf_start + STRING_HEADER_BYTES
-                            ..buf_start + STRING_HEADER_BYTES + cur_len as usize]
-                            .copy_from_slice(&bytes[..cur_len as usize]);
-                        stack.push(Slot::from_i32(buf_idx as i32))?;
+                        let slot = num_to_str(val, &mut temp_alloc, temp_buf, max_temp_buf_bytes)?;
+                        stack.push(slot)?;
                     }
                     opcode::builtin::CONV_U32_TO_STR => {
                         let val = stack.pop()?.as_i32() as u32;
-                        let mut fmt_buf = StackFmtBuf::new();
-                        let _ = write!(fmt_buf, "{}", val);
-                        let bytes = fmt_buf.as_bytes();
-                        // Numeric formatting always produces ASCII (narrow).
-                        let (buf_idx, buf_start) = {
-                            let slot = temp_alloc.alloc(temp_buf.len(), CharWidth::Narrow)?;
-                            (slot.buf_idx as usize, slot.buf_start)
-                        };
-                        let max_len = (max_temp_buf_bytes - STRING_HEADER_BYTES) as u16;
-                        let cur_len = (bytes.len() as u16).min(max_len);
-                        string_ops::str_write_header(
-                            temp_buf,
-                            buf_start,
-                            max_len,
-                            cur_len,
-                            CharWidth::Narrow,
-                        );
-                        temp_buf[buf_start + STRING_HEADER_BYTES
-                            ..buf_start + STRING_HEADER_BYTES + cur_len as usize]
-                            .copy_from_slice(&bytes[..cur_len as usize]);
-                        stack.push(Slot::from_i32(buf_idx as i32))?;
+                        let slot = num_to_str(val, &mut temp_alloc, temp_buf, max_temp_buf_bytes)?;
+                        stack.push(slot)?;
                     }
                     opcode::builtin::CONV_F32_TO_STR => {
                         let val = stack.pop()?.as_f32();
-                        let mut fmt_buf = StackFmtBuf::new();
-                        let _ = write!(fmt_buf, "{}", val);
-                        let bytes = fmt_buf.as_bytes();
-                        // Numeric formatting always produces ASCII (narrow).
-                        let (buf_idx, buf_start) = {
-                            let slot = temp_alloc.alloc(temp_buf.len(), CharWidth::Narrow)?;
-                            (slot.buf_idx as usize, slot.buf_start)
-                        };
-                        let max_len = (max_temp_buf_bytes - STRING_HEADER_BYTES) as u16;
-                        let cur_len = (bytes.len() as u16).min(max_len);
-                        string_ops::str_write_header(
-                            temp_buf,
-                            buf_start,
-                            max_len,
-                            cur_len,
-                            CharWidth::Narrow,
-                        );
-                        temp_buf[buf_start + STRING_HEADER_BYTES
-                            ..buf_start + STRING_HEADER_BYTES + cur_len as usize]
-                            .copy_from_slice(&bytes[..cur_len as usize]);
-                        stack.push(Slot::from_i32(buf_idx as i32))?;
+                        let slot = num_to_str(val, &mut temp_alloc, temp_buf, max_temp_buf_bytes)?;
+                        stack.push(slot)?;
                     }
-                    opcode::builtin::CONV_STR_TO_I32 => {
-                        let data_offset = stack.pop()?.as_i32() as usize;
-                        let bytes = string_ops::narrow_str_bytes(data_region, data_offset)?;
-                        let result = core::str::from_utf8(bytes)
-                            .ok()
-                            .and_then(|s| s.trim().parse::<i32>().ok())
-                            .unwrap_or(0);
-                        stack.push(Slot::from_i32(result))?;
+                    opcode::builtin::CONV_I64_TO_STR => {
+                        let val = stack.pop()?.as_i64();
+                        let slot = num_to_str(val, &mut temp_alloc, temp_buf, max_temp_buf_bytes)?;
+                        stack.push(slot)?;
                     }
-                    opcode::builtin::CONV_STR_TO_F32 => {
-                        let data_offset = stack.pop()?.as_i32() as usize;
-                        let bytes = string_ops::narrow_str_bytes(data_region, data_offset)?;
-                        let result = core::str::from_utf8(bytes)
-                            .ok()
-                            .and_then(|s| s.trim().parse::<f32>().ok())
-                            .unwrap_or(0.0);
-                        stack.push(Slot::from_f32(result))?;
+                    opcode::builtin::CONV_U64_TO_STR => {
+                        let val = stack.pop()?.as_i64() as u64;
+                        let slot = num_to_str(val, &mut temp_alloc, temp_buf, max_temp_buf_bytes)?;
+                        stack.push(slot)?;
+                    }
+                    opcode::builtin::CONV_F64_TO_STR => {
+                        let val = stack.pop()?.as_f64();
+                        let slot = num_to_str(val, &mut temp_alloc, temp_buf, max_temp_buf_bytes)?;
+                        stack.push(slot)?;
+                    }
+                    opcode::builtin::CONV_TIME_TO_STR
+                    | opcode::builtin::CONV_UTIME_TO_STR
+                    | opcode::builtin::CONV_LTIME_TO_STR
+                    | opcode::builtin::CONV_ULTIME_TO_STR
+                    | opcode::builtin::CONV_TOD_TO_STR
+                    | opcode::builtin::CONV_DATE_TO_STR
+                    | opcode::builtin::CONV_DT_TO_STR => {
+                        let text = temporal_text(func_id, stack.pop()?)
+                            .ok_or(Trap::InvalidBuiltinFunction(FunctionId::new(func_id)))?;
+                        let slot = num_to_str(text, &mut temp_alloc, temp_buf, max_temp_buf_bytes)?;
+                        stack.push(slot)?;
                     }
                     opcode::builtin::CMP_STR => {
                         let right_offset = stack.pop()?.as_i32() as usize;
@@ -1645,6 +1697,7 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                 }
             }
             opcode::CALL => {
+                spend_fuel(fuel)?;
                 let func_id_raw = read_u16_le(bytecode, &mut pc)?;
                 let var_offset = read_u16_le(bytecode, &mut pc)?;
                 let func_id = FunctionId::new(func_id_raw);
@@ -1668,19 +1721,18 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                 }
 
                 // Save the caller's pc (already advanced past the CALL's
-                // operand bytes) on its frame, then push the callee's frame.
-                // `FrameStack::push` returns Trap::CallStackOverflow on
-                // capacity overflow — same trap as the old depth-counter
-                // check.
-                commit_pc(&mut frame_stack, pc)?;
+                // operand bytes) on its frame and push the callee's frame.
                 hook.before_call(func_id);
-                frame_stack.push(Frame {
-                    function_id: func_id,
-                    pc: 0,
-                    scope: func_scope,
-                    temp_alloc_mark: temp_alloc.next(),
-                    fb_return: None,
-                })?;
+                frame_stack.push_callee(
+                    pc,
+                    Frame {
+                        function_id: func_id,
+                        pc: 0,
+                        scope: func_scope,
+                        temp_alloc_mark: temp_alloc.next(),
+                        fb_return: None,
+                    },
+                )?;
                 // Reconcile #2: caller pc stored above, callee pushed with
                 // pc: 0 — the snapshotted frame is no longer on top.
                 pc_dirty = false;
@@ -1689,13 +1741,7 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                 // Return value is already on the operand stack; just unwind
                 // this frame and let the caller frame (or outer-loop exit)
                 // resume.
-                handle_frame_return(
-                    &mut temp_alloc,
-                    &mut frame_stack,
-                    data_region,
-                    variables,
-                    hook,
-                )?;
+                handle_frame_return(&mut temp_alloc, frame_stack, data_region, variables, hook)?;
                 // Reconcile #3: frame popped; the revealed caller's pc is
                 // already correct.
                 pc_dirty = false;
@@ -2357,7 +2403,12 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                 let ref_var_index = VarIndex::new(read_u16_le(bytecode, &mut pc)?);
                 let desc_index = read_u16_le(bytecode, &mut pc)?;
                 let index = stack.pop()?.as_i64();
-                let base = referenced_data_offset(&scope, variables, ref_var_index)?;
+                let base = indirect::referenced_data_offset(
+                    &scope,
+                    entry_scope,
+                    variables,
+                    ref_var_index,
+                )?;
                 let desc = array_descriptor(container, desc_index, ref_var_index)?;
                 let elem_offset = string_array::element_offset(desc, ref_var_index, base, index)?;
                 let buf_idx = string_array::load(
@@ -2406,7 +2457,12 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                 let desc_index = read_u16_le(bytecode, &mut pc)?;
                 let index = stack.pop()?.as_i64();
                 let buf_idx = stack.pop()?.as_i32() as usize;
-                let base = referenced_data_offset(&scope, variables, ref_var_index)?;
+                let base = indirect::referenced_data_offset(
+                    &scope,
+                    entry_scope,
+                    variables,
+                    ref_var_index,
+                )?;
                 let desc = array_descriptor(container, desc_index, ref_var_index)?;
                 let elem_offset = string_array::element_offset(desc, ref_var_index, base, index)?;
                 string_array::store(
@@ -2458,6 +2514,7 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                 stack.push(Slot::from_i64(i64::from_le_bytes(buf)))?;
             }
             opcode::FB_CALL => {
+                spend_fuel(fuel)?;
                 let type_id = read_u16_le(bytecode, &mut pc)?;
                 let fb_ref = stack.peek()?.as_i32() as u32;
                 let instance_start = fb_ref as usize;
@@ -2465,29 +2522,32 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                 // each arm names the fields it owns, so the slice it is
                 // handed is exactly that long.
                 match Intrinsic::of(type_id) {
-                    Some(Intrinsic::Ton) => intrinsic::ton(
+                    Some(Intrinsic::Ton(count)) => intrinsic::ton(
                         intrinsic_instance(
                             data_region,
                             instance_start,
                             intrinsic::TIMER_INSTANCE_FIELDS,
                         )?,
                         uptime_us as i64,
+                        count,
                     )?,
-                    Some(Intrinsic::Tof) => intrinsic::tof(
+                    Some(Intrinsic::Tof(count)) => intrinsic::tof(
                         intrinsic_instance(
                             data_region,
                             instance_start,
                             intrinsic::TIMER_INSTANCE_FIELDS,
                         )?,
                         uptime_us as i64,
+                        count,
                     )?,
-                    Some(Intrinsic::Tp) => intrinsic::tp(
+                    Some(Intrinsic::Tp(count)) => intrinsic::tp(
                         intrinsic_instance(
                             data_region,
                             instance_start,
                             intrinsic::TIMER_INSTANCE_FIELDS,
                         )?,
                         uptime_us as i64,
+                        count,
                     )?,
                     Some(Intrinsic::Ctu(width)) => intrinsic::ctu(
                         intrinsic_instance(
@@ -2528,11 +2588,14 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                         instance_start,
                         intrinsic::R_TRIG_INSTANCE_FIELDS,
                     )?)?,
-                    Some(Intrinsic::FTrig) => intrinsic::f_trig(intrinsic_instance(
-                        data_region,
-                        instance_start,
-                        intrinsic::F_TRIG_INSTANCE_FIELDS,
-                    )?)?,
+                    Some(Intrinsic::FTrig(first_call)) => intrinsic::f_trig(
+                        intrinsic_instance(
+                            data_region,
+                            instance_start,
+                            intrinsic::F_TRIG_INSTANCE_FIELDS,
+                        )?,
+                        first_call,
+                    )?,
                     None => {
                         // User-defined FB: look up in the container's user FB table.
                         let fb_type_id = FbTypeId::new(type_id);
@@ -2577,19 +2640,21 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                         // `fb_return` records what `handle_frame_return`
                         // needs to copy variable slots back to the data
                         // region after the FB body returns.
-                        commit_pc(&mut frame_stack, pc)?;
                         hook.before_call(func_id);
-                        frame_stack.push(Frame {
-                            function_id: func_id,
-                            pc: 0,
-                            scope: func_scope,
-                            temp_alloc_mark: temp_alloc.next(),
-                            fb_return: Some(FbCallReturn {
-                                instance_start,
-                                var_offset: var_off,
-                                num_fields,
-                            }),
-                        })?;
+                        frame_stack.push_callee(
+                            pc,
+                            Frame {
+                                function_id: func_id,
+                                pc: 0,
+                                scope: func_scope,
+                                temp_alloc_mark: temp_alloc.next(),
+                                fb_return: Some(FbCallReturn {
+                                    instance_start,
+                                    var_offset: var_off,
+                                    num_fields,
+                                }),
+                            },
+                        )?;
                         // Reconcile #2: caller pc stored above, FB frame
                         // pushed with pc: 0 — snapshotted frame no longer top.
                         pc_dirty = false;
@@ -2597,6 +2662,7 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                 }
             }
             opcode::METHOD_CALL => {
+                spend_fuel(fuel)?;
                 // OOP extension (ADR-0041 Phase 1 static dispatch).
                 // Deliberately simpler than FB_CALL: a method call is
                 // always user-defined, so no intrinsic-FB-type branch,
@@ -2646,19 +2712,21 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                     instance_count: func.num_locals,
                 };
 
-                commit_pc(&mut frame_stack, pc)?;
                 hook.before_call(function_id);
-                frame_stack.push(Frame {
-                    function_id,
-                    pc: 0,
-                    scope: func_scope,
-                    temp_alloc_mark: temp_alloc.next(),
-                    fb_return: Some(FbCallReturn {
-                        instance_start,
-                        var_offset: field_var_off,
-                        num_fields,
-                    }),
-                })?;
+                frame_stack.push_callee(
+                    pc,
+                    Frame {
+                        function_id,
+                        pc: 0,
+                        scope: func_scope,
+                        temp_alloc_mark: temp_alloc.next(),
+                        fb_return: Some(FbCallReturn {
+                            instance_start,
+                            var_offset: field_var_off,
+                            num_fields,
+                        }),
+                    },
+                )?;
                 pc_dirty = false;
             }
             // --- Array opcodes ---
@@ -2701,6 +2769,14 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                 buf.copy_from_slice(&data_region[byte_offset..byte_offset + 8]);
                 let raw = i64::from_le_bytes(buf);
                 stack.push(Slot::from_i64(raw))?;
+            }
+            opcode::REF_ELEM => {
+                let var_index = VarIndex::new(read_u16_le(bytecode, &mut pc)?);
+                let desc_index = read_u16_le(bytecode, &mut pc)?;
+                let index = stack.pop()?.as_i64();
+                let descriptor = array_descriptor(container, desc_index, var_index)?;
+                let reference = indirect::element(&scope, variables, var_index, descriptor, index)?;
+                stack.push(reference)?;
             }
             opcode::STORE_ARRAY => {
                 let var_index = VarIndex::new(read_u16_le(bytecode, &mut pc)?);
@@ -2758,51 +2834,30 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                 let src_offset_slot = stack.pop()?;
                 let count = region::size(container, dst_desc_index, src_desc_index, ref_var_index)?;
 
-                let dst_offset = referenced_data_offset(&scope, variables, ref_var_index)?;
+                let dst_offset = indirect::referenced_data_offset(
+                    &scope,
+                    entry_scope,
+                    variables,
+                    ref_var_index,
+                )?;
                 let src_offset = src_offset_slot.as_i32() as u32 as usize;
                 region::copy(data_region, dst_offset, src_offset, count)?;
             }
             opcode::LOAD_ARRAY_DEREF => {
                 let ref_var_index = VarIndex::new(read_u16_le(bytecode, &mut pc)?);
                 let desc_index = read_u16_le(bytecode, &mut pc)?;
-                let index_slot = stack.pop()?;
-                let index_i64 = index_slot.as_i64();
+                let index = stack.pop()?.as_i64();
 
-                // Resolve the reference: load the target variable index.
-                scope.check_access(ref_var_index)?;
-                let target_slot = variables.load(ref_var_index)?;
-                let target_raw = target_slot.as_i64() as u64;
-                if target_raw == u64::MAX {
-                    return Err(Trap::NullDereference);
-                }
-                let target_var_index = VarIndex::new(target_raw as u16);
-
-                // Bounds check via descriptor.
-                let total_elements = container
-                    .type_section
-                    .as_ref()
-                    .and_then(|ts| ts.array_descriptors.get(desc_index as usize))
-                    .map(|d| d.total_elements)
-                    .ok_or(Trap::InvalidVariableIndex(ref_var_index))?;
-
-                if index_i64 < 0 || index_i64 >= total_elements as i64 {
-                    return Err(Trap::ArrayIndexOutOfBounds {
-                        var_index: target_var_index,
-                        index: index_i64 as i32,
-                        total_elements,
-                    });
-                }
-                let index = index_i64 as u32;
-
-                // Double indirection: load data_offset from target array variable.
-                // No scope check on target — it lives in the caller's scope,
-                // matching LOAD_INDIRECT/STORE_INDIRECT behavior.
-                let data_offset = variables.load(target_var_index)?.as_i32() as u32 as usize;
-                let byte_offset = data_offset + index as usize * 8;
-
-                if byte_offset + 8 > data_region.len() {
-                    return Err(Trap::DataRegionOutOfBounds(byte_offset as u32));
-                }
+                let target =
+                    indirect::referenced_variable(&scope, entry_scope, variables, ref_var_index)?;
+                let descriptor = array_descriptor(container, desc_index, ref_var_index)?;
+                let byte_offset = indirect::referenced_element_offset(
+                    variables,
+                    target,
+                    descriptor,
+                    index,
+                    data_region.len(),
+                )?;
 
                 let mut buf = [0u8; 8];
                 buf.copy_from_slice(&data_region[byte_offset..byte_offset + 8]);
@@ -2812,57 +2867,25 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
             opcode::STORE_ARRAY_DEREF => {
                 let ref_var_index = VarIndex::new(read_u16_le(bytecode, &mut pc)?);
                 let desc_index = read_u16_le(bytecode, &mut pc)?;
-                let index_slot = stack.pop()?;
+                let index = stack.pop()?.as_i64();
                 let value_slot = stack.pop()?;
-                let index_i64 = index_slot.as_i64();
 
-                // Resolve the reference: load the target variable index.
-                scope.check_access(ref_var_index)?;
-                let target_slot = variables.load(ref_var_index)?;
-                let target_raw = target_slot.as_i64() as u64;
-                if target_raw == u64::MAX {
-                    return Err(Trap::NullDereference);
-                }
-                let target_var_index = VarIndex::new(target_raw as u16);
-
-                // Bounds check via descriptor.
-                let total_elements = container
-                    .type_section
-                    .as_ref()
-                    .and_then(|ts| ts.array_descriptors.get(desc_index as usize))
-                    .map(|d| d.total_elements)
-                    .ok_or(Trap::InvalidVariableIndex(ref_var_index))?;
-
-                if index_i64 < 0 || index_i64 >= total_elements as i64 {
-                    return Err(Trap::ArrayIndexOutOfBounds {
-                        var_index: target_var_index,
-                        index: index_i64 as i32,
-                        total_elements,
-                    });
-                }
-                let index = index_i64 as u32;
-
-                // Double indirection: load data_offset from target array variable.
-                // No scope check on target — it lives in the caller's scope,
-                // matching LOAD_INDIRECT/STORE_INDIRECT behavior.
-                let data_offset = variables.load(target_var_index)?.as_i32() as u32 as usize;
-                let byte_offset = data_offset + index as usize * 8;
-
-                if byte_offset + 8 > data_region.len() {
-                    return Err(Trap::DataRegionOutOfBounds(byte_offset as u32));
-                }
+                let target =
+                    indirect::referenced_variable(&scope, entry_scope, variables, ref_var_index)?;
+                let descriptor = array_descriptor(container, desc_index, ref_var_index)?;
+                let byte_offset = indirect::referenced_element_offset(
+                    variables,
+                    target,
+                    descriptor,
+                    index,
+                    data_region.len(),
+                )?;
 
                 data_region[byte_offset..byte_offset + 8]
                     .copy_from_slice(&value_slot.as_i64().to_le_bytes());
             }
             opcode::RET_VOID => {
-                handle_frame_return(
-                    &mut temp_alloc,
-                    &mut frame_stack,
-                    data_region,
-                    variables,
-                    hook,
-                )?;
+                handle_frame_return(&mut temp_alloc, frame_stack, data_region, variables, hook)?;
                 // Reconcile #3: frame popped; the revealed caller's pc is
                 // already correct.
                 pc_dirty = false;
@@ -2877,14 +2900,13 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
             // the frame we snapshotted at the top of the iteration. Push/pop
             // arms cleared `pc_dirty`, so this never clobbers a newly-pushed
             // callee's `pc: 0` or a freshly-popped caller's already-correct pc.
-            commit_pc(&mut frame_stack, pc)?;
+            commit_pc(frame_stack, pc)?;
         }
     }
 
-    // The frame stack drained: the program returned. Record the (empty)
-    // frame count and temp-allocator position so a subsequent fresh scan
-    // starts from a clean slate.
-    *frame_count = frame_stack.len();
+    // The frame stack drained: the program returned. Record the
+    // temp-allocator position so a subsequent fresh scan starts from a clean
+    // slate.
     *temp_alloc_next = temp_alloc.next();
     Ok(ExecuteOutcome::Completed)
 }
@@ -2892,9 +2914,9 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
 /// Commit the dispatch loop's working `pc` back onto the topmost frame.
 ///
 /// This is the single "store pc to the frame" operation behind every
-/// reconcile point in [`execute_with_hook`] (the normal end-of-iteration
-/// writeback, the CALL / FB_CALL caller-save, and the pause path). Folding
-/// them here keeps all four spellings identical and greppable.
+/// reconcile point in [`execute_with_hook`] that leaves the top frame on top
+/// (the normal end-of-iteration writeback and the pause path). A call commits
+/// its caller's `pc` through [`FrameStack::push_callee`] instead.
 ///
 /// Every caller holds the loop invariant that a frame is live at the commit
 /// point, but none holds a reference to it: the same iteration pushes and
@@ -2955,32 +2977,6 @@ fn intrinsic_instance(
         .ok_or(Trap::DataRegionOutOfBounds(instance_start as u32))
 }
 
-/// Reads a single byte from bytecode at pc, advancing pc by 1.
-/// The data offset of what the reference in `ref_var_index`'s slot refers
-/// to: the offset a data-region reference names, or the offset the slot of
-/// the variable a variable reference names holds, as `LOAD_ARRAY_DEREF`
-/// follows one. The null reference traps.
-fn referenced_data_offset(
-    scope: &VariableScope,
-    variables: &VariableTable,
-    ref_var_index: VarIndex,
-) -> Result<usize, Trap> {
-    scope.check_access(ref_var_index)?;
-    let reference = variables.load(ref_var_index)?;
-    if reference.is_null_ref() {
-        return Err(Trap::NullDereference);
-    }
-    if let Some(offset) = reference::data_region_offset(reference.as_u64()) {
-        return Ok(offset as usize);
-    }
-    // No scope check on the target: it lives in the caller's scope, as for
-    // `LOAD_ARRAY_DEREF`.
-    let target = reference
-        .as_var_index()
-        .ok_or(Trap::InvalidVariableIndex(VarIndex::new(u16::MAX)))?;
-    Ok(variables.load(target)?.as_i32() as u32 as usize)
-}
-
 /// The array descriptor `desc_index` names. A missing one traps, naming
 /// `var_index`, the variable the instruction reaches the array through.
 fn array_descriptor(
@@ -2993,6 +2989,24 @@ fn array_descriptor(
         .as_ref()
         .and_then(|ts| ts.array_descriptors.get(desc_index as usize))
         .ok_or(Trap::InvalidVariableIndex(var_index))
+}
+
+/// Spends one unit of fuel for a taken jump or a call, or traps with
+/// [`Trap::OutOfFuel`] when none is left, so the jump or call does not happen.
+///
+/// Only taken jumps and calls spend fuel: every loop pass takes a jump and
+/// every recursion makes a call, so a program that does not terminate runs
+/// out, while straight-line code between them costs nothing on the dispatch
+/// loop's hot path (`specs/design/vm-instruction-budget.md`). An off budget
+/// arrives as `u64::MAX` (see `FuelTank::counter`), so this is the only
+/// branch either way.
+#[inline(always)]
+fn spend_fuel(fuel: &mut u64) -> Result<(), Trap> {
+    if *fuel == 0 {
+        return Err(Trap::OutOfFuel);
+    }
+    *fuel -= 1;
+    Ok(())
 }
 
 fn read_u8(bytecode: &[u8], pc: &mut usize) -> Result<u8, Trap> {
@@ -3040,40 +3054,6 @@ fn read_i16_le(bytecode: &[u8], pc: &mut usize) -> Result<i16, Trap> {
     let value = i16::from_le_bytes([bytecode[*pc], bytecode[*pc + 1]]);
     *pc = end;
     Ok(value)
-}
-
-/// A small stack-allocated buffer for formatting numbers as strings.
-///
-/// Used by CONV_I32_TO_STR, CONV_U32_TO_STR, and CONV_F32_TO_STR to
-/// avoid heap allocation. 48 bytes is enough for any i32, u32, or f32
-/// decimal representation.
-struct StackFmtBuf {
-    buf: [u8; 48],
-    len: usize,
-}
-
-impl StackFmtBuf {
-    fn new() -> Self {
-        Self {
-            buf: [0u8; 48],
-            len: 0,
-        }
-    }
-
-    fn as_bytes(&self) -> &[u8] {
-        &self.buf[..self.len]
-    }
-}
-
-impl core::fmt::Write for StackFmtBuf {
-    fn write_str(&mut self, s: &str) -> core::fmt::Result {
-        let bytes = s.as_bytes();
-        let remaining = self.buf.len() - self.len;
-        let to_copy = bytes.len().min(remaining);
-        self.buf[self.len..self.len + to_copy].copy_from_slice(&bytes[..to_copy]);
-        self.len += to_copy;
-        Ok(())
-    }
 }
 
 #[cfg(test)]
@@ -3132,7 +3112,7 @@ mod tests {
         let mut b = VmBuffers::from_container(&c);
         let mut vm = load_and_start(&c, &mut b).unwrap();
 
-        vm.run_round(0).unwrap();
+        vm.run_round(Duration::ZERO).unwrap();
 
         assert_eq!(vm.read_variable(VarIndex::new(0)).unwrap(), 10);
         assert_eq!(vm.read_variable(VarIndex::new(1)).unwrap(), 42);
@@ -3308,7 +3288,7 @@ mod tests {
             .build();
         let mut b = VmBuffers::from_container(&c);
         let mut vm = load_and_start(&c, &mut b).unwrap();
-        vm.run_round(0).unwrap();
+        vm.run_round(Duration::ZERO).unwrap();
 
         // result should be 3 + 7 = 10
         assert_eq!(vm.read_variable(VarIndex::new(0)).unwrap(), 10);
@@ -3320,7 +3300,7 @@ mod tests {
         let mut b = VmBuffers::from_container(&c);
         let mut vm = load_and_start(&c, &mut b).unwrap();
 
-        assert!(vm.run_round(0).is_ok());
+        assert!(vm.run_round(Duration::ZERO).is_ok());
     }
 
     #[test]
@@ -3447,7 +3427,7 @@ mod tests {
         let mut b = VmBuffers::from_container(&c);
         let mut vm = load_and_start(&c, &mut b).unwrap();
 
-        assert!(vm.run_round(0).is_ok());
+        assert!(vm.run_round(Duration::ZERO).is_ok());
     }
 
     #[test]
@@ -3467,7 +3447,7 @@ mod tests {
         let mut b = VmBuffers::from_container(&c);
         let mut vm = load_and_start(&c, &mut b).unwrap();
 
-        vm.run_round(2_500_000).unwrap();
+        vm.run_round(Duration::from_micros(2_500_000)).unwrap();
 
         assert_eq!(vm.uptime(), Duration::from_millis(2500));
     }
@@ -3478,9 +3458,9 @@ mod tests {
         let mut b = VmBuffers::from_container(&c);
         let mut vm = load_and_start(&c, &mut b).unwrap();
 
-        vm.run_round(1_000).unwrap();
+        vm.run_round(Duration::from_micros(1_000)).unwrap();
         assert_eq!(vm.uptime(), Duration::from_millis(1));
-        vm.run_round(7_500).unwrap();
+        vm.run_round(Duration::from_micros(7_500)).unwrap();
         assert_eq!(vm.uptime(), Duration::from_micros(7_500));
     }
 }

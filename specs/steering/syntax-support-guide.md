@@ -19,8 +19,9 @@ When adding new syntax, ensure every applicable item is complete:
 - [ ] **End-to-end execution test**: Parse → compile → run → verify variable values
 - [ ] **Whitespace invariance**: Every `_` a new grammar rule introduces earns a row in `parser/src/tests/whitespace.rs`, so a rule that later loses its `_` fails there (see [Which leg asserts what](#which-leg-asserts-what-avoid-duplicate-tests))
 - [ ] **Non-standard gating**: If not standard IEC 61131-3, gate behind `--allow-x` flag
+- [ ] **Problem code**: If a new `--allow-x` flag, give its rejection a new problem code of its own that names the flag (see [A Problem Code for Each Flag](#a-problem-code-for-each-flag))
 - [ ] **LSP integration**: If a new `--allow-x` flag, add to LSP `extract_compiler_options`
-- [ ] **Documentation**: If a new `--allow-x` flag, update `docs/explanation/enabling-dialects-and-features.rst`, `docs/reference/compiler/ironplcc.rst`, and the flag table in this file
+- [ ] **Documentation**: If a new `--allow-x` flag, add its entry to `docs/includes/allow-flags.rst` and add it to each dialect's `**Enables:**` list in `docs/explanation/enabling-dialects-and-features.rst` that turns it on
 
 Not every syntax change requires all items. A new operator might not need new tokens. A token-level fix might not need codegen changes. Use judgment, but **always** include both round-trip and execution tests when the syntax produces executable code.
 
@@ -263,8 +264,10 @@ mirrored table drifts out of date. Consult these instead:
   `compiler/parser/src/options.rs`, exposed at runtime via
   `CompilerOptions::FEATURE_DESCRIPTORS` and the `ironplcc dialects` command.
 - **Reader-friendly (docs):**
+  [`docs/includes/allow-flags.rst`](../../docs/includes/allow-flags.rst)
+  describes every `--allow-*` flag once and is included in both
   [`docs/reference/compiler/ironplcc.rst`](../../docs/reference/compiler/ironplcc.rst)
-  documents every `--allow-*` flag with a description, and
+  and the explanation page, and
   [`docs/explanation/enabling-dialects-and-features.rst`](../../docs/explanation/enabling-dialects-and-features.rst)
   explains which dialects enable each flag.
 
@@ -276,7 +279,7 @@ your syntax.
 Dialects (`--dialect`) set the base configuration. Individual `--allow-*` flags can override on top.
 
 The dialects are `iec61131-3-ed2` (the default), `iec61131-3-ed3`, `rusty`,
-`codesys` and `twincat`.
+`codesys`, `twincat` and `oip`.
 
 Which flags each one enables is **not** listed here, for the same reason the
 flags themselves are not: a mirrored table drifts. Run `ironplcc dialects`, or
@@ -319,6 +322,20 @@ to one tool — the same OOP or reference syntax often appears across several �
 so "OOP function-block declaration syntax" ages better than "TwinCAT/CODESYS OOP
 extensions". Let the [Dialects](#dialects) table express which dialects turn the
 flag on; that is where the vendor mapping belongs.
+
+### A Problem Code for Each Flag
+
+**Rule**: When the compiler rejects syntax because an `--allow-x` flag is off, it reports a problem code that belongs to that flag alone. Add a new code for each new flag; do not reuse a code another flag owns, and do not settle for a generic one such as P0002 (syntax error) when the compiler can recognize the construct.
+
+This is decided, so it is not a question to ask again for each flag. The reason is the user: the diagnostic has to tell them which flag (or dialect) accepts their code, and a code shared by several flags, or a syntax error, cannot. One code per flag also gives each flag one documentation page that explains the extension and how to enable it.
+
+For the new code:
+
+- Add it to `compiler/problems/resources/problem-codes.csv` with the next free number, a `...NotAllowed` name, and a message of the form "*construct* requires choosing a dialect or --allow-x flag".
+- Document it in `docs/reference/compiler/problems/P####.rst`: what triggers it, why the standard does not allow it, the standard spelling as the fix, and, last, the `enabled-by-flag.rst` include with the flag's name.
+- Name it in the flag's entry in `docs/includes/allow-flags.rst` ("Without this flag ... produces P####").
+
+Prefer a gate that can recognize the construct, so that it can report the flag's code: a validation rule on tokens, or an analyzer rule on the parsed structure (ADR-0040). Token demotion is the exception: once a keyword is demoted to an identifier, the parser cannot tell the construct from a typo, so the result is P0002. Use demotion only where a keyword would otherwise take a name away from standard programs, and say in the flag's `allow-flags.rst` entry that the rejection is a syntax error.
 
 ### Adding a New Flag
 
@@ -376,12 +393,13 @@ If the extension should be enabled by default in the playground, set it there.
 
 Use either the token demotion pattern, validation rule pattern, or analyzer-level check (see sections above). Always test both the allowed and disallowed cases.
 
+The rejection gets a new problem code of its own; see [A Problem Code for Each Flag](#a-problem-code-for-each-flag).
+
 #### 6. Documentation
 
 Update these files to document the new flag:
-- `docs/explanation/enabling-dialects-and-features.rst` — add to the Language Extensions section
-- `docs/reference/compiler/ironplcc.rst` — add to the Options section
-- Update the flag table in this file (syntax-support-guide.md)
+- `docs/includes/allow-flags.rst` — add the flag's entry. Both `docs/reference/compiler/ironplcc.rst` and `docs/explanation/enabling-dialects-and-features.rst` include this file, so do not describe the flag on either page directly
+- `docs/explanation/enabling-dialects-and-features.rst` — add the flag to the `**Enables:**` list of each dialect that turns it on
 
 ## plc2plc Round-Trip Testing
 

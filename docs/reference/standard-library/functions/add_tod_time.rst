@@ -72,6 +72,8 @@ Example
 
    result := ADD_TOD_TIME(TOD#12:00:00, T#1h);  (* result = TOD#13:00:00 *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

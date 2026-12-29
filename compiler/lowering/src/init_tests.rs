@@ -173,6 +173,37 @@ END_PROGRAM
     );
 }
 
+/// REQ-LOW-lowering-232: a function block's `VAR_IN_OUT` starts `NULL`,
+/// in an instance and in each element of an array of instances, until a
+/// call binds it.
+#[test]
+fn lower_program_when_block_has_in_out_then_init_stores_null() {
+    let program = whole(
+        "",
+        "
+FUNCTION_BLOCK Acc
+  VAR_IN_OUT n : INT; END_VAR
+  VAR_INPUT d : INT; END_VAR
+  n := n + d;
+END_FUNCTION_BLOCK
+PROGRAM main
+  VAR a : Acc; arr : ARRAY[1..2] OF Acc; x : INT; END_VAR
+  a(n := x, d := 1);
+END_PROGRAM
+",
+    );
+
+    let init = init(&program);
+    for field in [
+        "v2.f0.f0",
+        "v2.f1[(const i32s 1)].f0",
+        "v2.f1[(const i32s 2)].f0",
+    ] {
+        let store = format!("assign {field} (null)");
+        assert!(init.contains(&store), "{store} not in {init:?}");
+    }
+}
+
 /// REQ-LOW-lowering-194: a member initializer that is an expression is
 /// stored as an assignment does, the program's variables it reads reached
 /// through the program instance rather than the body's instance parameter.

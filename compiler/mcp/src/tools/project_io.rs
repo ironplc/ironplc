@@ -7,11 +7,12 @@
 use ironplc_analyzer::symbol_environment::{ScopeKind, SymbolInfo, SymbolKind};
 use ironplc_analyzer::SemanticContext;
 use ironplc_dsl::common::{LocationPrefix, VariableType};
-use ironplc_dsl::core::FileId;
 use ironplc_project::project::{MemoryBackedProject, Project};
 use serde::Serialize;
 
-use super::common::{parse_options, serialize_diagnostics, validate_sources, SourceInput};
+use super::common::{
+    load_sources, parse_options, serialize_diagnostics, validate_sources, SourceInput,
+};
 
 /// A single input or output entry (REQ-TOL-mcp-212).
 #[derive(Debug, Clone, Serialize)]
@@ -60,9 +61,7 @@ pub fn build_response(
     };
 
     let mut project = MemoryBackedProject::new(options);
-    for src in sources {
-        project.add_source(FileId::from_string(&src.name), src.content.clone());
-    }
+    load_sources(&mut project, sources);
 
     let diagnostics_json = serialize_diagnostics(&project.semantic());
 
@@ -155,9 +154,9 @@ fn classify(
     let is_hw_input = location == Some(&LocationPrefix::I);
     let is_hw_output = location == Some(&LocationPrefix::Q);
 
-    // REQ-TOL-mcp-213: a constant, or a global the VM updates itself, cannot
-    // be driven however it is declared.
-    let is_writable = !info.is_constant() && !info.compiler_provided;
+    // REQ-TOL-mcp-213: a constant, declared or inferred, or a global the VM
+    // updates itself, cannot be driven however it is declared.
+    let is_writable = !info.is_constant_after_inference() && !info.compiler_provided;
 
     // REQ-TOL-mcp-210: inputs.
     let is_input = is_writable
@@ -214,7 +213,6 @@ mod tests {
     use crate::tools::test_support::{
         ed2_options, source, unnamed_source, SEMANTIC_ERROR_PROGRAM, VALID_PROGRAM,
     };
-    use ironplc_dsl::common::AddressAssignment;
     use spec_test_macro::spec_test;
 
     fn build(src: &str) -> ProjectIoResponse {
@@ -247,33 +245,23 @@ mod tests {
         )
     }
 
-    /// Classifies a global declared at `address`: located globals do not
-    /// parse in any `VAR_GLOBAL` block yet (#1913), so the symbol is built
-    /// the way the analyzer records one.
-    fn classify_global_at(address: &str) -> (Vec<IoEntry>, Vec<IoEntry>) {
-        let info = SymbolInfo::new(
-            SymbolKind::Variable,
-            ScopeKind::Global,
-            ironplc_dsl::core::SourceSpan::default(),
-        )
-        .with_variable_type(VariableType::Global)
-        .with_address(AddressAssignment::try_from(address).expect("a direct address"));
-        let (mut inputs, mut outputs) = (vec![], vec![]);
-        let entry = IoEntry {
-            name: "g".to_string(),
-            type_name: String::new(),
-            address: info.address_text(),
-        };
-        classify(entry, &info, IoScope::Global, &mut inputs, &mut outputs);
-        (inputs, outputs)
-    }
-
     #[test]
     fn build_response_when_program_with_var_input_then_listed_in_inputs() {
         let resp = build("PROGRAM p\nVAR_INPUT a : BOOL; END_VAR\nEND_PROGRAM");
         assert!(resp.ok, "diagnostics: {:?}", resp.diagnostics);
         assert!(resp.inputs.iter().any(|e| e.name == "p.a"));
         assert!(resp.outputs.iter().all(|e| e.name != "p.a"));
+    }
+
+    #[test]
+    fn build_response_when_program_with_input_constant_then_listed_in_inputs() {
+        let resp = build_with(
+            "allow_input_constant",
+            "PROGRAM p\nVAR_INPUT CONSTANT a : INT := 1; END_VAR\nEND_PROGRAM",
+        );
+        assert!(resp.ok, "diagnostics: {:?}", resp.diagnostics);
+        assert_eq!(names(&resp.inputs), ["p.a"]);
+        assert!(resp.outputs.is_empty());
     }
 
     #[test]
@@ -304,6 +292,14 @@ mod tests {
     }
 
     #[test]
+    fn build_response_when_variable_has_incomplete_address_then_address_keeps_asterisk() {
+        let resp = build("PROGRAM p\nVAR sensor AT %I* : INT; END_VAR\nEND_PROGRAM");
+        assert!(resp.ok, "diagnostics: {:?}", resp.diagnostics);
+        let entry = resp.inputs.iter().find(|e| e.name == "p.sensor").unwrap();
+        assert_eq!(entry.address.as_deref(), Some("%I*"));
+    }
+
+    #[test]
     fn build_response_when_variable_has_output_address_then_in_outputs() {
         let resp = build("PROGRAM p\nVAR buzzer AT %QX0.0 : BOOL; END_VAR\nEND_PROGRAM");
         assert!(resp.ok, "diagnostics: {:?}", resp.diagnostics);
@@ -311,6 +307,17 @@ mod tests {
             .outputs
             .iter()
             .find(|e| e.address.as_deref() == Some("%QX0.0"));
+        assert!(entry.is_some(), "outputs: {:?}", resp.outputs);
+    }
+
+    #[test]
+    fn build_response_when_address_has_multi_digit_fields_then_address_spelled_in_full() {
+        let resp = build("PROGRAM p\nVAR level AT %QW12 : WORD; END_VAR\nEND_PROGRAM");
+        assert!(resp.ok, "diagnostics: {:?}", resp.diagnostics);
+        let entry = resp
+            .outputs
+            .iter()
+            .find(|e| e.address.as_deref() == Some("%QW12"));
         assert!(entry.is_some(), "outputs: {:?}", resp.outputs);
     }
 
@@ -411,26 +418,29 @@ mod tests {
     }
 
     #[spec_test(REQ_TOL_mcp_210)]
-    fn classify_when_global_at_input_address_then_inputs_only() {
-        let (inputs, outputs) = classify_global_at("%IX0.0");
-        assert_eq!(names(&inputs), vec!["g"]);
-        assert_eq!(inputs[0].address.as_deref(), Some("%IX0.0"));
-        assert!(outputs.is_empty(), "outputs: {outputs:?}");
+    fn build_response_when_configuration_global_at_input_address_then_inputs_only() {
+        let resp = build(&configuration("g AT %IX0.0 : BOOL;", ""));
+        assert!(resp.ok, "diagnostics: {:?}", resp.diagnostics);
+        assert_eq!(names(&resp.inputs), vec!["g"]);
+        assert_eq!(resp.inputs[0].address.as_deref(), Some("%IX0.0"));
+        assert!(resp.outputs.is_empty(), "outputs: {:?}", resp.outputs);
     }
 
     #[spec_test(REQ_TOL_mcp_211)]
-    fn classify_when_global_at_output_address_then_outputs_only() {
-        let (inputs, outputs) = classify_global_at("%QX0.0");
-        assert!(inputs.is_empty(), "inputs: {inputs:?}");
-        assert_eq!(names(&outputs), vec!["g"]);
-        assert_eq!(outputs[0].address.as_deref(), Some("%QX0.0"));
+    fn build_response_when_configuration_global_at_output_address_then_outputs_only() {
+        let resp = build(&configuration("g AT %QX0.0 : BOOL;", ""));
+        assert!(resp.ok, "diagnostics: {:?}", resp.diagnostics);
+        assert!(resp.inputs.is_empty(), "inputs: {:?}", resp.inputs);
+        assert_eq!(names(&resp.outputs), vec!["g"]);
+        assert_eq!(resp.outputs[0].address.as_deref(), Some("%QX0.0"));
     }
 
     #[spec_test(REQ_TOL_mcp_211)]
-    fn classify_when_global_at_memory_address_then_in_neither() {
-        let (inputs, outputs) = classify_global_at("%MW2");
-        assert!(inputs.is_empty(), "inputs: {inputs:?}");
-        assert!(outputs.is_empty(), "outputs: {outputs:?}");
+    fn build_response_when_configuration_global_at_memory_address_then_in_neither() {
+        let resp = build(&configuration("g AT %MW2 : INT;", ""));
+        assert!(resp.ok, "diagnostics: {:?}", resp.diagnostics);
+        assert!(resp.inputs.is_empty(), "inputs: {:?}", resp.inputs);
+        assert!(resp.outputs.is_empty(), "outputs: {:?}", resp.outputs);
     }
 
     #[spec_test(REQ_TOL_mcp_213)]
@@ -445,11 +455,33 @@ mod tests {
     }
 
     #[spec_test(REQ_TOL_mcp_213)]
-    fn build_response_when_global_never_written_then_still_input() {
+    fn build_response_when_global_never_written_then_outputs_only() {
         // Inferred constant (constant-variable-inference.md), not declared so.
         let resp = build(&configuration("setpoint : INT := 3;", ""));
         assert!(resp.ok, "diagnostics: {:?}", resp.diagnostics);
-        assert_eq!(names(&resp.inputs), vec!["setpoint"]);
+        assert!(resp.inputs.is_empty(), "inputs: {:?}", resp.inputs);
+        assert_eq!(names(&resp.outputs), vec!["setpoint"]);
+    }
+
+    #[spec_test(REQ_TOL_mcp_213)]
+    fn build_response_when_program_var_external_to_unwritten_global_then_neither_is_input() {
+        let resp = build(&configuration(
+            "setpoint : INT := 3;",
+            "VAR_EXTERNAL setpoint : INT; END_VAR",
+        ));
+        assert!(resp.ok, "diagnostics: {:?}", resp.diagnostics);
+        assert!(resp.inputs.is_empty(), "inputs: {:?}", resp.inputs);
+        assert_eq!(names(&resp.outputs), vec!["setpoint"]);
+    }
+
+    #[spec_test(REQ_TOL_mcp_213)]
+    fn build_response_when_program_writes_global_with_initial_value_then_input() {
+        let resp = build(&configuration(
+            "setpoint : INT := 3;",
+            "VAR_EXTERNAL setpoint : INT; END_VAR\nsetpoint := 4;",
+        ));
+        assert!(resp.ok, "diagnostics: {:?}", resp.diagnostics);
+        assert_eq!(names(&resp.inputs), vec!["p.setpoint", "setpoint"]);
         assert_eq!(names(&resp.outputs), vec!["setpoint"]);
     }
 

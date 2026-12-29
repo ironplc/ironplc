@@ -5,12 +5,13 @@
 
 use ironplc_analyzer::semantic_type::{ByteSized, SemanticType};
 use ironplc_analyzer::SemanticContext;
-use ironplc_dsl::common::TypeName;
-use ironplc_dsl::core::FileId;
+use ironplc_dsl::common::{MemberLayout, TypeName};
 use ironplc_project::project::{MemoryBackedProject, Project};
 use serde::Serialize;
 
-use super::common::{parse_options, serialize_diagnostics, validate_sources, SourceInput};
+use super::common::{
+    load_sources, parse_options, serialize_diagnostics, validate_sources, SourceInput,
+};
 
 /// A single entry in the `types` array.
 #[derive(Debug, Clone, Serialize)]
@@ -92,9 +93,7 @@ pub fn build_response(
     };
 
     let mut project = MemoryBackedProject::new(options);
-    for src in sources {
-        project.add_source(FileId::from_string(&src.name), src.content.clone());
-    }
+    load_sources(&mut project, sources);
 
     let diagnostics_json = serialize_diagnostics(&project.semantic());
 
@@ -136,7 +135,7 @@ fn collect_types(context: &SemanticContext) -> Vec<TypeEntry> {
                     ..empty_entry(name)
                 }
             }
-            SemanticType::Structure { fields } => {
+            SemanticType::Structure { fields, layout } => {
                 let fs: Vec<StructFieldEntry> = fields
                     .iter()
                     .map(|f| StructFieldEntry {
@@ -146,7 +145,11 @@ fn collect_types(context: &SemanticContext) -> Vec<TypeEntry> {
                     .collect();
                 TypeEntry {
                     name: name.to_string(),
-                    kind: "struct".into(),
+                    kind: match layout {
+                        MemberLayout::Sequential => "struct",
+                        MemberLayout::Overlapping => "union",
+                    }
+                    .into(),
                     fields: Some(fs),
                     ..empty_entry(name)
                 }
@@ -170,6 +173,14 @@ fn collect_types(context: &SemanticContext) -> Vec<TypeEntry> {
                     ..empty_entry(name)
                 }
             }
+            // An empty list of bounds: it has none of its own.
+            SemanticType::VariableLengthArray { element_type, .. } => TypeEntry {
+                name: name.to_string(),
+                kind: "array".into(),
+                element_type: Some(render_type(element_type)),
+                bounds: Some(Vec::new()),
+                ..empty_entry(name)
+            },
             SemanticType::Subrange {
                 base_type,
                 min_value,
@@ -273,9 +284,16 @@ fn render_type(ty: &SemanticType) -> String {
             }
         }
         SemanticType::Enumeration { .. } => "ENUM".into(),
-        SemanticType::Structure { .. } => "STRUCT".into(),
+        SemanticType::Structure { layout, .. } => layout.keyword().into(),
         SemanticType::Array { element_type, .. } => {
             format!("ARRAY OF {}", render_type(element_type))
+        }
+        SemanticType::VariableLengthArray {
+            element_type,
+            dimensions,
+        } => {
+            let stars = vec!["*"; *dimensions].join(", ");
+            format!("ARRAY[{stars}] OF {}", render_type(element_type))
         }
         SemanticType::Subrange { base_type, .. } => render_type(base_type),
         SemanticType::FunctionBlock { name, .. } | SemanticType::Interface { name } => name.clone(),
@@ -296,6 +314,7 @@ mod tests {
         let sources = vec![SourceInput {
             name: "main.st".into(),
             content: src.into(),
+            project: None,
         }];
         build_response(&sources, &ed2_options())
     }
@@ -332,6 +351,22 @@ mod tests {
         let names: Vec<String> = fields.iter().map(|f| f.name.clone()).collect();
         assert!(names.contains(&"Kp".to_string()));
         assert!(names.contains(&"Ki".to_string()));
+    }
+
+    #[test]
+    fn build_response_when_union_type_then_kind_union_with_fields() {
+        let sources = vec![SourceInput {
+            name: "main.st".into(),
+            content: with_program("TYPE U_Value : UNION i : INT; r : REAL; END_UNION; END_TYPE"),
+            project: None,
+        }];
+        let resp = build_response(&sources, &serde_json::json!({"dialect": "twincat"}));
+        assert!(resp.ok, "diagnostics: {:?}", resp.diagnostics);
+        let entry = resp.types.iter().find(|t| t.name == "U_Value").unwrap();
+        assert_eq!(entry.kind, "union");
+        let fields = entry.fields.clone().unwrap();
+        let names: Vec<String> = fields.iter().map(|f| f.name.clone()).collect();
+        assert_eq!(names, vec!["i".to_string(), "r".to_string()]);
     }
 
     #[test]

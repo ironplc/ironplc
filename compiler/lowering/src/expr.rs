@@ -15,7 +15,7 @@ use ironplc_dsl::textual::{
     UnaryOp as AstUnaryOp, Variable,
 };
 use ironplc_ir::lowered::{
-    BinaryOp, CompareOp, Expr, Place, ShortCircuitOp, TemporalKind, UnaryOp,
+    BinaryOp, CompareOp, Expr, Place, ScalarType, ShortCircuitOp, TemporalKind, UnaryOp,
 };
 
 use crate::bits::selected_bits;
@@ -36,7 +36,11 @@ impl Lowering<'_> {
                 self.bits_read(frame, expr, symbolic)
             }
             AstExprKind::Variable(variable) => {
-                let place = self.variable_place(frame, variable)?;
+                // An edge input reads as its trigger's `Q`.
+                let place = match self.edge_input_read(frame, variable)? {
+                    Some(q) => q,
+                    None => self.variable_place(frame, variable)?,
+                };
                 self.read(place, span)
             }
             AstExprKind::BinaryOp(binary) => {
@@ -71,6 +75,18 @@ impl Lowering<'_> {
                     }
                     let value = self.expr(frame, &unary.term)?;
                     Ok(Expr::unary(UnaryOp::Neg, value, span)?)
+                }
+                // Unary plus is the operand unchanged, for the operands
+                // negation takes (the analyzer rejects any other).
+                AstUnaryOp::Pos => {
+                    let signed = matches!(
+                        self.typed(expr)?.class,
+                        Class::Integer | Class::Real | Class::Temporal(TemporalKind::Time)
+                    );
+                    if !signed {
+                        return Err(Unlowered::NotYet);
+                    }
+                    self.expr(frame, &unary.term)
                 }
                 AstUnaryOp::Not => self.not(frame, expr, &unary.term),
             },
@@ -125,15 +141,25 @@ impl Lowering<'_> {
                 let value = self.expr(frame, &conversion.value)?;
                 match conversion.kind {
                     ConversionKind::Ordinary => {
-                        if value.ty() == to {
-                            // The two types are operated alike, as an `INT`
-                            // widened to a `DINT` is: nothing converts.
-                            return Ok(value);
-                        }
-                        if !(value.ty().is_numeric() && to.is_numeric()) {
+                        if value.ty() != to && !(value.ty().is_numeric() && to.is_numeric()) {
                             return Err(Unlowered::NotYet);
                         }
-                        Ok(Expr::convert(value, to, span)?)
+                        // Types operated alike, as an `INT` widened to a
+                        // `DINT` is, convert nothing, unless they count
+                        // different units, as a `TIME` and an `LTIME` do.
+                        self.convert_value(value, &conversion.value, expr, to, &span)
+                    }
+                    ConversionKind::Narrowing => {
+                        if !(value.ty().is_integer() && to.is_integer()) {
+                            return Err(Unlowered::NotYet);
+                        }
+                        let value = if value.ty() == to {
+                            value
+                        } else {
+                            Expr::convert(value, to, span)?
+                        };
+                        let target = self.typed(expr)?.ty;
+                        Ok(self.narrowed(target, value)?)
                     }
                     ConversionKind::Checked => {
                         if !(value.ty().is_integer() && to.is_integer()) {
@@ -169,12 +195,31 @@ impl Lowering<'_> {
                 let place = self.variable_place(frame, variable)?;
                 Ok(Expr::ref_to(place, span))
             }
+            // `THIS`: a reference to the instance the body runs on.
+            AstExprKind::This(_) => {
+                let instance = Self::own_instance(frame)?;
+                Ok(Expr::ref_to(instance, span))
+            }
             AstExprKind::Null(_) => Ok(Expr::null(span)),
             // The output of the function block call whose outputs are being
             // stored (`fb_call.rs`).
             AstExprKind::CallOutput(output) => self.call_output(frame, output, span),
             AstExprKind::MethodCall(call) => self.method_call_expr(frame, expr, call),
+            // The initial value pass replaced an input a call of a standard
+            // function omits with its type's default; one of an array, a
+            // structure or a function block type is not lowered yet.
+            AstExprKind::OmittedInput(_) => Err(Unlowered::NotYet),
+            // A type's name has no value. `SIZEOF`, the one operator that
+            // takes one, reads its type and does not lower it.
+            AstExprKind::TypeName(_) => Err(Unlowered::NotYet),
         }
+    }
+
+    /// The place of the instance the body of `frame` runs on, `this^`. A
+    /// function has none.
+    pub(crate) fn own_instance(frame: &BodyFrame) -> Lowered<Place> {
+        let instance = frame.instance.as_ref().ok_or(Unlowered::NotYet)?;
+        Ok(instance.root.clone())
     }
 
     /// The place a variable names. A directly represented variable is not
@@ -192,22 +237,40 @@ impl Lowering<'_> {
 
     /// The place `reference^` names. `REF(x)^`, and `ADR(x)^`, which the
     /// analyzer rewrote to `REF(x)^` (`xform_resolve_adr`), is `x` itself,
-    /// and `p^` what the reference variable `p` refers to.
+    /// `p^` what the reference variable `p` refers to, and `pp^^` what the
+    /// reference `pp^` refers to: a `Deref` of the place `pp^` names
+    /// (REQ-LOW-lowering-202).
     pub(crate) fn dereferenced_place(
         &mut self,
         frame: &BodyFrame,
         reference: &AstExpr,
         span: &SourceSpan,
     ) -> Lowered<Place> {
-        if let AstExprKind::Ref(variable) = &reference.kind {
-            return self.variable_place(frame, variable);
-        }
-        // A reference that is not in a variable, such as one a function
-        // returns, is not a place to follow.
-        let AstExprKind::Variable(variable) = &reference.kind else {
-            return Err(Unlowered::NotYet);
+        let reference = match &reference.kind {
+            AstExprKind::Ref(variable) => return self.variable_place(frame, variable),
+            // `(THIS)^` is the instance itself.
+            AstExprKind::This(_) => return Self::own_instance(frame),
+            AstExprKind::Variable(variable) => self.variable_place(frame, variable)?,
+            AstExprKind::Deref(inner) => self.dereferenced_place(frame, inner, span)?,
+            AstExprKind::Expression(inner) => {
+                return self.dereferenced_place(frame, inner, span);
+            }
+            // A reference that is not in a variable, such as one a function
+            // returns, is not a place to follow.
+            AstExprKind::Compare(_)
+            | AstExprKind::BinaryOp(_)
+            | AstExprKind::UnaryOp(_)
+            | AstExprKind::Const(_)
+            | AstExprKind::EnumeratedValue(_)
+            | AstExprKind::Function(_)
+            | AstExprKind::MethodCall(_)
+            | AstExprKind::LateBound(_)
+            | AstExprKind::Null(_)
+            | AstExprKind::ImplicitConversion(_)
+            | AstExprKind::CallOutput(_)
+            | AstExprKind::OmittedInput(_)
+            | AstExprKind::TypeName(_) => return Err(Unlowered::NotYet),
         };
-        let reference = self.variable_place(frame, variable)?;
         Ok(self.program.deref(reference, span)?)
     }
 
@@ -238,18 +301,40 @@ impl Lowering<'_> {
                 return Ok(Expr::boolean(value, span));
             }
             ConstantKind::BitStringLiteral(literal) => i128::try_from(literal.value.value).ok(),
-            // A time or date is the count it is stored as (ADR-0025): the
-            // milliseconds of a duration or a time of day, and the seconds
-            // since 1970-01-01 of a date or a date and time.
-            ConstantKind::Duration(literal) => Some(literal.interval.whole_milliseconds()),
-            ConstantKind::TimeOfDay(literal) => Some(literal.whole_milliseconds().into()),
-            ConstantKind::Date(literal) => Some(literal.seconds_since_epoch().into()),
-            ConstantKind::DateAndTime(literal) => Some(literal.seconds_since_epoch().into()),
+            // A time or date is the count it is stored as: the count the
+            // storage of the type it is operated at gives it (ADR-0025).
+            ConstantKind::Duration(_)
+            | ConstantKind::TimeOfDay(_)
+            | ConstantKind::Date(_)
+            | ConstantKind::DateAndTime(_) => self.temporal_count(expr, constant, ty)?,
             // A string is a `StrExpr` (`string.rs`), not a scalar.
             ConstantKind::CharacterString(_) => return Err(Unlowered::NotYet),
         };
         let integer = integer.ok_or(Unlowered::NotYet)?;
         Ok(Expr::integer(integer, ty, span)?)
+    }
+
+    /// The count the temporal literal `constant`, the expression `expr`, is
+    /// stored as at `ty`. A literal operated at a time or date counts in the
+    /// unit of that type's storage; one operated at anything else, in the
+    /// unit of its own.
+    fn temporal_count(
+        &mut self,
+        expr: &AstExpr,
+        constant: &ConstantKind,
+        ty: ScalarType,
+    ) -> Lowered<Option<i128>> {
+        let stored = match self.typed(expr)?.class.temporal() {
+            Some(kind) => {
+                let (_, nanoseconds) = constant.temporal_value().ok_or(Unlowered::NotYet)?;
+                let storage = self.temporal_storage(kind, ty).ok_or(Unlowered::NotYet)?;
+                storage.count(nanoseconds)
+            }
+            None => constant
+                .temporal_stored_count(self.temporal_policies())
+                .ok_or(Unlowered::NotYet)?,
+        };
+        Ok(Some(stored.count))
     }
 
     fn binary(

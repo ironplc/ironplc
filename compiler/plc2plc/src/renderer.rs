@@ -66,16 +66,6 @@ struct LibraryRenderer<'a> {
     type_name: Option<TypeNamer<'a>>,
 }
 
-/// The spelling of a character string: its characters, `$`-escaped where
-/// they cannot appear as themselves, inside the delimiter `width` selects.
-fn character_string_text(width: &StringType, value: &[char]) -> String {
-    let delimiter = width.delimiter();
-    let mut val = String::from(delimiter);
-    val.push_str(&ironplc_dsl::string_escape::encode(value, width));
-    val.push(delimiter);
-    val
-}
-
 impl<'a> LibraryRenderer<'a> {
     fn new(type_name: Option<TypeNamer<'a>>) -> Self {
         Self {
@@ -95,8 +85,9 @@ impl<'a> LibraryRenderer<'a> {
         }
     }
 
-    /// Writes a string type with its length (`STRING[20]`), as a variable
-    /// or a structure element declares it.
+    /// Writes a string type with its length (`STRING[20]`, or a constant's
+    /// name in the brackets), as a variable, a structure element, an array
+    /// element or a function's return type declares it.
     fn write_string_spec(
         &mut self,
         width: &StringType,
@@ -111,6 +102,19 @@ impl<'a> LibraryRenderer<'a> {
         }
 
         Ok(())
+    }
+
+    /// Writes a type name as the source wrote it, with its library prefix.
+    /// Raw writes around the `.`, since `write_ws` would put a space after it.
+    fn write_type_name(&mut self, name: &TypeName) {
+        let mut parts = name.prefix.iter().chain(std::iter::once(&name.id));
+        if let Some(first) = parts.next() {
+            self.write_ws(first.original().as_str());
+        }
+        for part in parts {
+            self.write(".");
+            self.write(part.original().as_str());
+        }
     }
 
     fn write_ws(&mut self, val: &str) {
@@ -180,13 +184,82 @@ impl<'a> LibraryRenderer<'a> {
         match node {
             FunctionReturnType::Named(tn) => self.visit_type_name(tn)?,
             FunctionReturnType::String(spec) | FunctionReturnType::WString(spec) => {
-                self.write_ws(spec.width.keyword());
-                if let Some(len) = &spec.length {
-                    self.write_ws("[");
-                    self.visit_integer(len.as_integer().unwrap())?;
-                    self.write_ws("]");
-                }
+                self.write_string_spec(&spec.width, spec.length.as_ref())?
             }
+            FunctionReturnType::Subrange(subrange) => subrange.spec.recurse_visit(self)?,
+            FunctionReturnType::Reference(reference) => {
+                self.write_ref_keyword(&reference.spec.syntax);
+                self.visit_reference_target(&reference.spec.target)?
+            }
+        }
+        Ok(())
+    }
+
+    fn write_declaration_qualifier(&mut self, qualifier: &DeclarationQualifier) {
+        match qualifier {
+            DeclarationQualifier::Unspecified => {}
+            DeclarationQualifier::Constant => self.write_ws("CONSTANT"),
+            DeclarationQualifier::Retain => self.write_ws("RETAIN"),
+            DeclarationQualifier::NonRetain => self.write_ws("NON_RETAIN"),
+            DeclarationQualifier::Persistent => self.write_ws("PERSISTENT"),
+            DeclarationQualifier::RetainPersistent => {
+                self.write_ws("RETAIN");
+                self.write_ws("PERSISTENT");
+            }
+        }
+    }
+
+    /// Writes one `name : initializer;` line, without the enclosing block.
+    fn write_var_decl_line(&mut self, node: &VarDecl) -> Result<(), Diagnostic> {
+        match &node.identifier {
+            VariableIdentifier::Symbol(id) => {
+                self.visit_id(id)?;
+            }
+            VariableIdentifier::Direct(direct) => {
+                self.visit_direct_variable_identifier(direct)?;
+            }
+        }
+
+        self.write_ws(":");
+        self.visit_initial_value_assignment_kind(&node.initializer)?;
+        if let Some(edge) = &node.edge {
+            self.write_ws(match edge {
+                EdgeDirection::Rising => "R_EDGE",
+                EdgeDirection::Falling => "F_EDGE",
+            });
+        }
+
+        self.write(";");
+        self.newline();
+        Ok(())
+    }
+
+    /// Writes the `VAR_GLOBAL` block of a `CONFIGURATION`, a `RESOURCE` or a
+    /// named global variable list.
+    ///
+    /// The grammar allows one block there, and the parser copies the block's
+    /// qualifier onto each declaration, so parsed text renders as one block.
+    /// Declarations from PLCopen XML can mix qualifiers, which one block
+    /// cannot say: each run of a qualifier gets its own block rather than a
+    /// qualifier it did not have. Writes nothing when there are none.
+    fn write_global_var_blocks(&mut self, vars: &[VarDecl]) -> Result<(), Diagnostic> {
+        for block in vars.chunk_by(|a, b| a.qualifier == b.qualifier) {
+            let Some(first) = block.first() else {
+                continue;
+            };
+
+            self.write_ws("VAR_GLOBAL");
+            self.write_declaration_qualifier(&first.qualifier);
+            self.newline();
+
+            self.indent();
+            for var in block {
+                self.write_var_decl_line(var)?;
+            }
+            self.outdent();
+
+            self.write_ws("END_VAR");
+            self.newline();
         }
         Ok(())
     }
@@ -238,22 +311,12 @@ impl<'a> LibraryRenderer<'a> {
     fn render_callable_body(
         &mut self,
         variables: &[VarDecl],
-        edge_variables: &[EdgeVarDecl],
         body: &[dsl::textual::StmtKind],
     ) -> Result<(), Diagnostic> {
         if !variables.is_empty() {
             self.indent();
             for item in variables.iter() {
                 self.visit_var_decl(item)?;
-            }
-            self.outdent();
-            self.newline();
-        }
-
-        if !edge_variables.is_empty() {
-            self.indent();
-            for item in edge_variables.iter() {
-                self.visit_edge_var_decl(item)?;
             }
             self.outdent();
             self.newline();
@@ -285,13 +348,15 @@ impl<'a> LibraryRenderer<'a> {
         Ok(())
     }
 
-    /// Renders `PROPERTY name : type` and ends the line.
+    /// Renders `PROPERTY qualifiers name : type` and ends the line.
     fn render_property_header(
         &mut self,
+        qualifiers: &MemberQualifiers,
         name: &Id,
         property_type: &FunctionReturnType,
     ) -> Result<(), Diagnostic> {
         self.write_ws("PROPERTY");
+        self.write_qualifiers(qualifiers);
         self.visit_id(name)?;
         self.write_ws(":");
         self.visit_function_return_type(property_type)?;
@@ -356,21 +421,20 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         self.visit_integer(&node.value)
     }
 
-    fn visit_real_literal(&mut self, node: &RealLiteral) -> Result<Self::Value, Diagnostic> {
-        let mut val = String::new();
-        if let Some(data_type) = &node.data_type {
-            val.push_str(data_type.as_id().original());
-            val.push('#');
-        }
-        // A real literal always carries a decimal point; `f64::to_string`
-        // drops it for whole values.
-        let mut value = node.value.to_string();
-        if node.value.is_finite() && !value.contains(['.', 'e', 'E']) {
-            value.push_str(".0");
-        }
-        val.push_str(value.as_str());
+    fn visit_typed_integer(&mut self, node: &TypedInteger) -> Result<Self::Value, Diagnostic> {
+        self.write_ws(&node.to_string());
+        Ok(())
+    }
 
-        self.write_ws(val.as_str());
+    // The type prefix is part of the value's meaning: `r := INT#100` and
+    // `r := 100` need not both be accepted.
+    fn visit_integer_literal(&mut self, node: &IntegerLiteral) -> Result<Self::Value, Diagnostic> {
+        self.write_ws(&node.to_string());
+        Ok(())
+    }
+
+    fn visit_real_literal(&mut self, node: &RealLiteral) -> Result<Self::Value, Diagnostic> {
+        self.write_ws(&node.to_string());
         Ok(())
     }
 
@@ -383,34 +447,26 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         Ok(())
     }
 
+    // Each literal's `Display` is its source spelling: `$`-escaped strings in
+    // the delimiter of their width, and every temporal literal with the prefix
+    // of the type it names. Writing the 32-bit prefix for all of them narrowed
+    // the type on round trip -- `LTIME#30d` came back as `TIME#2592000000ms`,
+    // which is a different type and, since that count does not fit a `TIME`,
+    // no longer compiles.
+
     fn visit_character_string_literal(
         &mut self,
         node: &CharacterStringLiteral,
     ) -> Result<Self::Value, Diagnostic> {
-        // Single quotes delimit a STRING, double quotes a WSTRING, per
-        // IEC 61131-3 section 2.2.2. `node.value` holds the decoded
-        // characters, so they are escaped on the way out.
-        self.write_ws(&character_string_text(&node.width, &node.value));
+        self.write_ws(&node.to_string());
         Ok(())
     }
-
-    // Every temporal literal is written with the prefix of the type it names,
-    // taken from the literal itself. Writing the 32-bit prefix for all of them
-    // narrowed the type on round trip -- `LTIME#30d` came back as
-    // `TIME#2592000000ms`, which is a different type and, since that count does
-    // not fit a `TIME`, no longer compiles.
 
     fn visit_duration_literal(
         &mut self,
         node: &DurationLiteral,
     ) -> Result<Self::Value, Diagnostic> {
-        // Always write out as milliseconds. The largest unit is allowed to be "out of range"
-        let val = format!(
-            "{}#{}ms",
-            node.type_name(),
-            node.interval.whole_milliseconds()
-        );
-        self.write_ws(val.as_str());
+        self.write_ws(&node.to_string());
         Ok(())
     }
 
@@ -418,13 +474,12 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         &mut self,
         node: &TimeOfDayLiteral,
     ) -> Result<Self::Value, Diagnostic> {
-        self.write_ws(format!("{}#{}", node.type_name(), node.daytime_text()).as_str());
+        self.write_ws(&node.to_string());
         Ok(())
     }
 
     fn visit_date_literal(&mut self, node: &DateLiteral) -> Result<Self::Value, Diagnostic> {
-        let (year, month, day) = node.ymd();
-        self.write_ws(format!("{}#{year:0>4}-{month:0>2}-{day:0>2}", node.type_name()).as_str());
+        self.write_ws(&node.to_string());
         Ok(())
     }
 
@@ -432,15 +487,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         &mut self,
         node: &DateAndTimeLiteral,
     ) -> Result<Self::Value, Diagnostic> {
-        let (year, month, day) = node.ymd();
-        self.write_ws(
-            format!(
-                "{}#{year:0>4}-{month:0>2}-{day:0>2}-{}",
-                node.type_name(),
-                node.daytime_text()
-            )
-            .as_str(),
-        );
+        self.write_ws(&node.to_string());
         Ok(())
     }
 
@@ -448,14 +495,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         &mut self,
         node: &BitStringLiteral,
     ) -> Result<Self::Value, Diagnostic> {
-        let mut s = String::new();
-        if let Some(data_type) = &node.data_type {
-            s.push_str(data_type.as_id().to_string().as_str());
-            s.push('#');
-        }
-        s.push_str(&node.value.value.to_string());
-
-        self.write_ws(&s);
+        self.write_ws(&node.to_string());
         Ok(())
     }
 
@@ -542,6 +582,14 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         Ok(())
     }
 
+    fn visit_type_name(&mut self, node: &TypeName) -> Result<Self::Value, Diagnostic> {
+        if node.prefix.is_empty() {
+            return self.visit_id(&node.id);
+        }
+        self.write_type_name(node);
+        Ok(())
+    }
+
     fn visit_enumerated_value(
         &mut self,
         node: &EnumeratedValue,
@@ -552,8 +600,10 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         // "COLOR RED", found while adding explicit_value rendering below).
         match &node.type_name {
             Some(type_name) => {
-                self.write_ws(type_name.id.original().as_str());
-                self.write("#");
+                self.write_type_name(type_name);
+                // TwinCAT rejects `#` between an enumeration and its value, so the
+                // spelling the source used is the one written back.
+                self.write(if node.dotted { "." } else { "#" });
                 self.write(node.value.original().as_str());
             }
             None => self.visit_id(&node.value)?,
@@ -583,7 +633,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
 
         if let Some(init) = &node.default {
             self.write_ws(":=");
-            self.visit_signed_integer(init)?;
+            self.write_ws(&init.to_string());
         }
 
         Ok(())
@@ -609,7 +659,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
 
         self.write_ws(":");
 
-        self.write_ws("STRUCT");
+        self.write_ws(node.layout.keyword());
 
         self.indent();
         self.newline();
@@ -620,7 +670,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         }
         self.outdent();
 
-        self.write_ws("END_STRUCT");
+        self.write_ws(node.layout.end_keyword());
 
         Ok(())
     }
@@ -630,8 +680,22 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         node: &StructureElementDeclaration,
     ) -> Result<Self::Value, Diagnostic> {
         self.visit_id(&node.name)?;
+        if let Some(address) = &node.address {
+            self.write_ws("AT");
+            self.visit_address_assignment(address)?;
+        }
         self.write_ws(":");
         self.visit_initial_value_assignment_kind(&node.init)
+    }
+
+    // 2.3.3.1
+    fn visit_structure_initialization_type_declaration(
+        &mut self,
+        node: &StructureInitializationTypeDeclaration,
+    ) -> Result<Self::Value, Diagnostic> {
+        self.visit_type_name(&node.type_name)?;
+        self.write_ws(":");
+        self.visit_structure_initialization_declaration(&node.init)
     }
 
     // 2.3.3.1
@@ -665,6 +729,10 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
                 self.write_ws(":=");
                 self.visit_id(value)?;
             }
+            Some(LateResolvedInitialValue::Dotted(value)) => {
+                self.write_ws(":=");
+                self.visit_enumerated_value(value)?;
+            }
         }
 
         Ok(())
@@ -692,6 +760,11 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
 
         self.visit_array_specification_kind(&node.spec)?;
 
+        if !node.init.is_empty() {
+            self.write_ws(":=");
+            self.write_elements(&node.init)?;
+        }
+
         Ok(())
     }
 
@@ -707,12 +780,12 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         self.write_ws(node.width.keyword());
 
         self.write_ws("[");
-        self.visit_integer(node.length.as_integer().unwrap())?;
+        self.visit_integer_ref(&node.length)?;
         self.write_ws("]");
 
         if let Some(init) = &node.init {
             self.write_ws(":=");
-            self.write(&character_string_text(&init.width, &init.value));
+            self.write(&init.to_string());
         }
 
         Ok(())
@@ -736,7 +809,12 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
     fn visit_array_subranges(&mut self, node: &ArraySubranges) -> Result<Self::Value, Diagnostic> {
         self.write_ws("ARRAY");
         self.write_ws("[");
-        visit_comma_separated!(self, node.ranges.iter(), Subrange);
+        match &node.bounds {
+            ArrayBounds::Fixed(ranges) => visit_comma_separated!(self, ranges.iter(), Subrange),
+            ArrayBounds::Variable(stars) => {
+                self.write_ws(&vec!["*"; stars.len()].join(", "));
+            }
+        }
         self.write_ws("]");
         self.write_ws("OF");
 
@@ -747,13 +825,9 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         match &node.type_name {
             ArrayElementType::Named(tn) => self.visit_type_name(tn)?,
             ArrayElementType::String(spec) | ArrayElementType::WString(spec) => {
-                self.write_ws(spec.width.keyword());
-                if let Some(len) = &spec.length {
-                    self.write_ws("[");
-                    self.visit_integer(len.as_integer().unwrap())?;
-                    self.write_ws("]");
-                }
+                self.write_string_spec(&spec.width, spec.length.as_ref())?
             }
+            ArrayElementType::Subrange(spec) => self.visit_subrange_specification(spec)?,
         }
         Ok(())
     }
@@ -763,9 +837,19 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         &mut self,
         node: &ironplc_dsl::common::Subrange,
     ) -> Result<Self::Value, Diagnostic> {
-        self.visit_signed_integer(node.start.as_signed_integer().unwrap())?;
+        self.visit_signed_integer_ref(&node.start)?;
         self.write("..");
-        self.visit_signed_integer(node.end.as_signed_integer().unwrap())
+        self.visit_signed_integer_ref(&node.end)
+    }
+
+    fn visit_constant_ref(&mut self, node: &ConstantRef) -> Result<Self::Value, Diagnostic> {
+        if let Some(gvl) = &node.list {
+            self.visit_id(gvl)?;
+            self.write(".");
+            self.write(node.name.original().as_str());
+            return Ok(());
+        }
+        self.visit_id(&node.name)
     }
 
     fn visit_program_access_decl(
@@ -809,6 +893,8 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         let var_type = match node.var_type {
             VariableType::Var => "VAR",
             VariableType::VarTemp => "VAR_TEMP",
+            VariableType::VarInst => "VAR_INST",
+            VariableType::VarStat => "VAR_STAT",
             VariableType::Input => "VAR_INPUT",
             VariableType::Output => "VAR_OUTPUT",
             VariableType::InOut => "VAR_IN_OUT",
@@ -817,32 +903,11 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
             VariableType::Access => "VAR_ACCESS",
         };
         self.write_ws(var_type);
-
-        match node.qualifier {
-            DeclarationQualifier::Unspecified => {}
-            DeclarationQualifier::Constant => self.write_ws("CONSTANT"),
-            DeclarationQualifier::Retain => self.write_ws("RETAIN"),
-            DeclarationQualifier::NonRetain => self.write_ws("NON_RETAIN"),
-            DeclarationQualifier::Persistent => self.write_ws("PERSISTENT"),
-        }
-
+        self.write_declaration_qualifier(&node.qualifier);
         self.newline();
 
         self.indent();
-        match &node.identifier {
-            VariableIdentifier::Symbol(id) => {
-                self.visit_id(id)?;
-            }
-            VariableIdentifier::Direct(direct) => {
-                self.visit_direct_variable_identifier(direct)?;
-            }
-        }
-
-        self.write_ws(":");
-        self.visit_initial_value_assignment_kind(&node.initializer)?;
-
-        self.write(";");
-        self.newline();
+        self.write_var_decl_line(node)?;
         self.outdent();
 
         self.write_ws("END_VAR");
@@ -850,77 +915,11 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         Ok(())
     }
 
-    // 2.4.3
-    fn visit_edge_var_decl(&mut self, node: &EdgeVarDecl) -> Result<Self::Value, Diagnostic> {
-        self.newline();
-
-        self.write_ws("VAR_INPUT");
-
-        match node.qualifier {
-            DeclarationQualifier::Unspecified => {}
-            DeclarationQualifier::Constant => self.write_ws("CONSTANT"),
-            DeclarationQualifier::Retain => self.write_ws("RETAIN"),
-            DeclarationQualifier::NonRetain => self.write_ws("NON_RETAIN"),
-            DeclarationQualifier::Persistent => self.write_ws("PERSISTENT"),
-        }
-
-        self.newline();
-
-        self.indent();
-        self.visit_id(&node.identifier)?;
-
-        self.write_ws(":");
-        self.write_ws("BOOL");
-
-        let direction = match node.direction {
-            EdgeDirection::Rising => "R_EDGE",
-            EdgeDirection::Falling => "F_EDGE",
-        };
-        self.write_ws(direction);
-
-        self.write(";");
-        self.newline();
-        self.outdent();
-
-        self.write_ws("END_VAR");
-        self.newline();
-        Ok(())
-    }
-
-    // 2.4.3.1
     fn visit_address_assignment(
         &mut self,
         node: &AddressAssignment,
     ) -> Result<Self::Value, Diagnostic> {
-        let mut address = String::from("%");
-
-        let loc = match &node.location {
-            LocationPrefix::I => 'I',
-            LocationPrefix::Q => 'Q',
-            LocationPrefix::M => 'M',
-        };
-        address.push(loc);
-
-        let size = match &node.size {
-            SizePrefix::Unspecified => "*",
-            SizePrefix::Nil => "",
-            SizePrefix::X => "X",
-            SizePrefix::B => "B",
-            SizePrefix::W => "W",
-            SizePrefix::D => "D",
-            SizePrefix::L => "L",
-        };
-        address.push_str(size);
-
-        let location: String = node
-            .address
-            .iter()
-            .map(|&id| id.to_string() + ".")
-            .collect();
-        address.push_str(location.trim_end_matches('.'));
-
-        self.write_ws(address.as_str());
-
+        self.write_ws(&node.to_string());
         Ok(())
     }
 
@@ -948,7 +947,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
 
         if let Some(iv) = &node.initial_value {
             self.write_ws(":=");
-            self.visit_signed_integer(iv)?;
+            self.write_ws(&iv.to_string());
         }
 
         Ok(())
@@ -976,7 +975,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
 
         if let Some(init) = &node.initial_value {
             self.write_ws(":=");
-            self.write(&character_string_text(&init.width, &init.value));
+            self.write(&init.to_string());
         }
 
         Ok(())
@@ -1071,6 +1070,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
     ) -> Result<Self::Value, Diagnostic> {
         match node {
             ArrayInitialElementKind::Structure(elements) => self.write_members(elements),
+            ArrayInitialElementKind::Array(elements) => self.write_elements(elements),
             _ => node.recurse_visit(self),
         }
     }
@@ -1136,22 +1136,15 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
     ) -> Result<Self::Value, Diagnostic> {
         self.write_ws("FUNCTION");
         self.visit_id(&node.name)?;
-        self.write_ws(":");
-        self.visit_function_return_type(&node.return_type)?;
+        if let Some(return_type) = &node.return_type {
+            self.write_ws(":");
+            self.visit_function_return_type(return_type)?;
+        }
 
         if !node.variables.is_empty() {
             self.indent();
             for item in node.variables.iter() {
                 self.visit_var_decl(item)?;
-            }
-            self.outdent();
-            self.newline();
-        }
-
-        if !node.edge_variables.is_empty() {
-            self.indent();
-            for item in node.edge_variables.iter() {
-                self.visit_edge_var_decl(item)?;
             }
             self.outdent();
             self.newline();
@@ -1201,11 +1194,8 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         }
         self.outdent();
 
-        self.indent();
-        node.body.recurse_visit(self)?;
-        self.outdent();
-        self.newline();
-
+        // Methods and properties go before the body, the only place the
+        // grammar accepts them.
         for method in node.methods.iter() {
             self.visit_method_declaration(method)?;
         }
@@ -1213,6 +1203,11 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         for property in node.properties.iter() {
             self.visit_property_declaration(property)?;
         }
+
+        self.indent();
+        node.body.recurse_visit(self)?;
+        self.outdent();
+        self.newline();
 
         self.write_ws("END_FUNCTION_BLOCK");
         self.newline();
@@ -1225,7 +1220,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         node: &MethodDeclaration,
     ) -> Result<Self::Value, Diagnostic> {
         self.render_method_header(&node.qualifiers, &node.name, &node.return_type)?;
-        self.render_callable_body(&node.variables, &node.edge_variables, &node.body)?;
+        self.render_callable_body(&node.variables, &node.body)?;
 
         self.write_ws("END_METHOD");
         self.newline();
@@ -1241,12 +1236,12 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         &mut self,
         node: &PropertyDeclaration,
     ) -> Result<Self::Value, Diagnostic> {
-        self.render_property_header(&node.name, &node.property_type)?;
+        self.render_property_header(&node.qualifiers, &node.name, &node.property_type)?;
 
         if let Some(get) = &node.get {
             self.write_ws("GET");
             self.newline();
-            self.render_callable_body(&get.variables, &get.edge_variables, &get.body)?;
+            self.render_callable_body(&get.variables, &get.body)?;
             self.write_ws("END_GET");
             self.newline();
         }
@@ -1254,7 +1249,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         if let Some(set) = &node.set {
             self.write_ws("SET");
             self.newline();
-            self.render_callable_body(&set.variables, &set.edge_variables, &set.body)?;
+            self.render_callable_body(&set.variables, &set.body)?;
             self.write_ws("END_SET");
             self.newline();
         }
@@ -1270,7 +1265,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         node: &MethodPrototype,
     ) -> Result<Self::Value, Diagnostic> {
         self.render_method_header(&node.qualifiers, &node.name, &node.return_type)?;
-        self.render_callable_body(&node.variables, &node.edge_variables, &[])?;
+        self.render_callable_body(&node.variables, &[])?;
         self.write_ws("END_METHOD");
         self.newline();
         Ok(())
@@ -1282,7 +1277,11 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         &mut self,
         node: &PropertyPrototype,
     ) -> Result<Self::Value, Diagnostic> {
-        self.render_property_header(&node.name, &node.property_type)?;
+        self.render_property_header(
+            &MemberQualifiers::default(),
+            &node.name,
+            &node.property_type,
+        )?;
         if node.get.is_some() {
             self.write_ws("GET");
             self.write_ws("END_GET");
@@ -1330,6 +1329,18 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         Ok(())
     }
 
+    /// A named global variable list renders as its `VAR_GLOBAL` blocks.
+    /// Structured Text has no place for the list's name (TwinCAT keeps it in
+    /// the XML), so a comment gives it.
+    fn visit_global_variable_list(
+        &mut self,
+        node: &GlobalVariableList,
+    ) -> Result<Self::Value, Diagnostic> {
+        self.write_ws(&format!("(* global variable list {} *)", node.name));
+        self.newline();
+        self.write_global_var_blocks(&node.variables)
+    }
+
     // 2.5.3
     fn visit_program_declaration(
         &mut self,
@@ -1345,6 +1356,15 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         }
         for var in node.access_variables.iter() {
             self.visit_program_access_decl(var)?;
+        }
+
+        // As in a function block, members go before the body.
+        for method in node.methods.iter() {
+            self.visit_method_declaration(method)?;
+        }
+
+        for property in node.properties.iter() {
+            self.visit_property_declaration(property)?;
         }
 
         node.body.recurse_visit(self)?;
@@ -1447,16 +1467,16 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         self.newline();
 
         self.indent();
+        // The grammar puts the resource's globals before its tasks and
+        // programs.
+        self.write_global_var_blocks(&node.global_vars)?;
+
         for task in node.tasks.iter() {
             self.visit_task_configuration(task)?;
         }
 
         for program in node.programs.iter() {
             self.visit_program_configuration(program)?;
-        }
-
-        for var in node.global_vars.iter() {
-            self.visit_var_decl(var)?;
         }
 
         self.outdent();
@@ -1482,7 +1502,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
                 // Unreachable via the grammar: `program_configuration()`'s
                 // `storage` is only ever produced from RETAIN/NON_RETAIN.
                 // Exhaustive match still needs an arm.
-                DeclarationQualifier::Persistent => "",
+                DeclarationQualifier::Persistent | DeclarationQualifier::RetainPersistent => "",
             };
             self.write_ws(storage);
         }
@@ -1513,6 +1533,9 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         self.newline();
 
         self.indent();
+        // The grammar puts the configuration's globals before its resources.
+        self.write_global_var_blocks(&node.global_var)?;
+
         for res in node.resource_decl.iter() {
             self.visit_resource_declaration(res)?;
         }
@@ -1637,7 +1660,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
 
     // 3.2.3
     fn visit_fb_call(&mut self, node: &dsl::textual::FbCall) -> Result<Self::Value, Diagnostic> {
-        self.visit_id(&node.var_name)?;
+        self.visit_instance_path(&node.instance)?;
 
         self.write_ws("(");
         visit_comma_separated!(self, node.params.iter(), ParamAssignmentKind);
@@ -1654,7 +1677,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         &mut self,
         node: &dsl::textual::MethodCall,
     ) -> Result<Self::Value, Diagnostic> {
-        self.visit_method_receiver(&node.receiver)?;
+        self.visit_instance_path(&node.receiver)?;
         self.write(".");
         self.visit_id(&node.method)?;
 
@@ -1662,6 +1685,19 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         visit_comma_separated!(self, node.params.iter(), ParamAssignmentKind);
         self.write_ws(")");
 
+        Ok(())
+    }
+
+    // OOP extension: `SUPER^();`, a call of the base block's body.
+    fn visit_base_body_call(
+        &mut self,
+        node: &dsl::textual::BaseBodyCall,
+    ) -> Result<Self::Value, Diagnostic> {
+        self.visit_self_ref_variable(&node.base)?;
+        self.write_ws("(");
+        self.write_ws(")");
+        self.write_ws(";");
+        self.newline();
         Ok(())
     }
 
@@ -1675,6 +1711,14 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         match node {
             dsl::textual::StmtKind::MethodCall(call) => {
                 self.visit_method_call(call)?;
+                self.write_ws(";");
+                self.newline();
+                Ok(())
+            }
+            // A function called as a statement; the analyzer decides a call
+            // statement is one, so a library rendered after analysis has it.
+            dsl::textual::StmtKind::FunctionCall(stmt) => {
+                self.visit_function(&stmt.call)?;
                 self.write_ws(";");
                 self.newline();
                 Ok(())
@@ -1709,8 +1753,9 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
             return Ok(());
         }
         if node.ref_bind {
-            // Reproduce the TwinCAT/CODESYS `REF=` binding. The value is always
-            // an `ExprKind::Ref(referent)`; render `target REF= referent`.
+            // Reproduce the TwinCAT/CODESYS `REF=` binding. The value is an
+            // `ExprKind::Ref(referent)`, rendered `target REF= referent`, or a
+            // call that returns a reference, rendered as the call.
             self.write_ws("REF=");
             if let dsl::textual::ExprKind::Ref(referent) = &node.value.kind {
                 self.visit_variable(referent)?;
@@ -1775,6 +1820,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
     ) -> Result<Self::Value, Diagnostic> {
         let op = match node.op {
             dsl::textual::UnaryOp::Neg => "-",
+            dsl::textual::UnaryOp::Pos => "+",
             dsl::textual::UnaryOp::Not => "NOT",
         };
         self.write_ws(op);
@@ -1783,10 +1829,24 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
     }
 
     fn visit_function(&mut self, node: &dsl::textual::Function) -> Result<Self::Value, Diagnostic> {
-        self.visit_id(&node.name)?;
+        match &node.qualifier {
+            Some(qualifier) => {
+                self.visit_id(qualifier)?;
+                self.write(".");
+                self.write(node.name.original().as_str());
+            }
+            None => self.visit_id(&node.name)?,
+        }
 
+        // The analyzer writes an input the call omits into the call, which
+        // the program did not write, so it is left out.
+        let written = node.param_assignment.iter().filter(|param| {
+            !param
+                .input_expr()
+                .is_some_and(dsl::textual::Expr::is_omitted_input)
+        });
         self.write_ws("(");
-        visit_comma_separated!(self, node.param_assignment.iter(), ParamAssignmentKind);
+        visit_comma_separated!(self, written, ParamAssignmentKind);
         self.write_ws(")");
 
         Ok(())
@@ -1921,7 +1981,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
 
     fn visit_for(&mut self, node: &dsl::textual::For) -> Result<Self::Value, Diagnostic> {
         self.write_ws("FOR");
-        self.visit_id(&node.control)?;
+        self.visit_symbolic_variable_kind(&node.control)?;
         self.write_ws(":=");
         self.visit_expr(&node.from)?;
         self.write_ws("TO");
@@ -2017,16 +2077,34 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         Ok(())
     }
 
-    fn visit_method_receiver(
+    // OOP extension: `THIS` used as a value, without the caret.
+    fn visit_this_pointer(
         &mut self,
-        node: &dsl::textual::MethodReceiver,
+        node: &dsl::textual::ThisPointer,
     ) -> Result<Self::Value, Diagnostic> {
-        match node {
-            dsl::textual::MethodReceiver::Instance(name) => self.visit_id(name),
-            dsl::textual::MethodReceiver::SelfRef(self_ref) => {
-                self.visit_self_ref_variable(self_ref)
-            }
-        }
+        self.write_ws(&node.to_string());
+        Ok(())
+    }
+
+    /// A list's variable, which the analyzer recorded from `GVL.nCount`,
+    /// is written as it was: the list's name, a period and the variable's.
+    fn visit_list_variable(
+        &mut self,
+        node: &dsl::textual::ListVariable,
+    ) -> Result<Self::Value, Diagnostic> {
+        self.visit_id(&node.list)?;
+        self.write(".");
+        self.write(node.name.original().as_str());
+        Ok(())
+    }
+
+    fn visit_instance_path(
+        &mut self,
+        node: &dsl::textual::InstancePath,
+    ) -> Result<Self::Value, Diagnostic> {
+        // Written as the variable reference it is, through the same
+        // renderer as any other variable.
+        self.visit_symbolic_variable_kind(&node.to_variable())
     }
 
     fn visit_reference_declaration(
@@ -2061,6 +2139,10 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         match node {
             ReferenceTarget::Named(type_name) => self.visit_type_name(type_name),
             ReferenceTarget::Array(subranges) => self.visit_array_subranges(subranges),
+            ReferenceTarget::Reference(spec) => {
+                self.write_ref_keyword(&spec.syntax);
+                self.visit_reference_target(&spec.target)
+            }
         }
     }
 

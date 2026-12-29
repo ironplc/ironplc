@@ -18,13 +18,15 @@ Set the initial threshold at **80% line coverage** on unit-testable modules. Thi
 
 ### Enforcement
 
-The `test:unit` npm script must fail if coverage drops below the threshold. Use `c8` (the Node.js coverage tool):
-
-```json
-"test:unit": "c8 --check-coverage --lines 80 mocha 'out/test/unit/**/*.test.js'"
-```
+The `test:unit` npm script must fail if coverage drops below the threshold. It uses `c8`, the Node.js coverage tool, as [Coverage with c8](../design/extension-testing-implementation.md#coverage-with-c8) describes.
 
 The `just ci` target must include `test-unit` and must run it before functional tests so that a coverage failure is caught early.
+
+## Lint
+
+The `lint` npm script must report nothing. A warning fails the build like an error does, because GitHub would otherwise show it as a comment on every pull request.
+
+Fix the code rather than the rule. When a line has to stay as it is, put an `eslint-disable-next-line` comment above it that says why.
 
 ## Structural Invariants
 

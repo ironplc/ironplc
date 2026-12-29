@@ -47,6 +47,7 @@ pub(super) fn describe(types: &TypeEnvironment, expr: &Expr) -> String {
             let converted = format!("{}->{}", name(&conversion.value), name(expr));
             match conversion.kind {
                 ConversionKind::Ordinary => converted,
+                ConversionKind::Narrowing => format!("{converted} narrowing"),
                 ConversionKind::Checked => format!("{converted} checked"),
             }
         }
@@ -981,7 +982,7 @@ fn literal_type_origins(source: &str) -> Vec<&'static str> {
                 self.0.push(match node.expr_type {
                     Some(ExprType::Inferred(_)) => "inferred",
                     Some(ExprType::Concrete(_)) => "stated",
-                    Some(ExprType::Literal(_) | ExprType::Null) | None => "none",
+                    Some(ExprType::Literal(_) | ExprType::Null | ExprType::Error) | None => "none",
                 });
             }
             node.recurse_visit(self)
@@ -1005,6 +1006,7 @@ fn apply_when_untyped_literal_typed_then_type_recorded_as_inferred() {
 mod bitwise;
 mod call_arguments;
 mod call_result;
+mod extensible_comparison;
 mod fixed_result;
 mod fixed_type;
 mod inputs_of_one_type;

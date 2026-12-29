@@ -1,21 +1,17 @@
 //! VM execution helper for the `run` MCP tool.
 //!
 //! This module owns everything that touches the IronPLC VM: it builds the
-//! symbol map from a freshly-compiled container, converts raw VM variable
-//! slots into JSON values, and drives the execution loop under the resource
-//! limits specified in the design doc (REQ-ARC-mcp-030..035).
+//! symbol map from a freshly-compiled container, reads variables through
+//! `ironplc-vm-variables` and encodes their values as JSON (REQ-TOL-mcp-043),
+//! and drives the execution loop under the resource limits specified in the
+//! design doc (REQ-ARC-mcp-030..035).
 //!
 //! The module is deliberately independent of the MCP transport so that the
 //! unit tests can exercise it without spawning a JSON-RPC client.
 //!
-//! # Fuel limit caveat
-//!
-//! The VM does not currently expose a per-instruction fuel budget. This
-//! module approximates `max_fuel` (REQ-ARC-mcp-030) by checking
-//! `InstructionProfile::total()` between task-cycle rounds — the same
-//! granularity the spec permits for `max_wall_clock_ms` (REQ-ARC-mcp-035).
-//! A follow-up VM change (`Vm::set_fuel_budget` + `Trap::OutOfFuel`) will
-//! replace this with strict per-opcode enforcement.
+//! `max_fuel` is the VM's own fuel (`specs/design/vm-instruction-budget.md`):
+//! set once per invocation, spent by every taken jump and call, and checked by
+//! the VM at each one, so it also ends a round that never finishes.
 
 use std::collections::HashMap;
 use std::time::Duration;
@@ -23,9 +19,12 @@ use std::time::Duration;
 use ironplc_analyzer::symbol_environment::ScopeKind;
 use ironplc_analyzer::SemanticContext;
 use ironplc_cli_support::clock::InstantClock;
-use ironplc_container::debug_section::{iec_type_tag, DebugSection, VarNameEntry};
+use ironplc_container::debug_format::temporal_literal;
+use ironplc_container::debug_section::{DebugSection, VarNameEntry};
 use ironplc_container::Container;
-use ironplc_vm::{resolve_cycle_time, Vm, VmBuffers};
+use ironplc_vm::error::Trap;
+use ironplc_vm::{resolve_cycle_time, VariableView, Vm, VmBuffers, VmRunning};
+use ironplc_vm_variables::{self as variables, ValueType, Variable, Variables};
 use serde_json::Value;
 
 use crate::cache::{CachedContainer, ResolvedVar, VariableSymbolMap};
@@ -45,7 +44,7 @@ impl EffectiveLimits {
     /// Server defaults (REQ-ARC-mcp-030).
     pub const DEFAULTS: Self = Self {
         max_duration_ms: 60_000,
-        max_fuel: 50_000_000,
+        max_fuel: 5_000_000,
         max_wall_clock_ms: 5_000,
         max_samples: 1_000,
         max_variables_per_run: 64,
@@ -55,8 +54,8 @@ impl EffectiveLimits {
 /// Builds the `VariableSymbolMap` that the `run` tool uses to resolve
 /// fully-qualified variable names (REQ-ARC-mcp-020, REQ-ARC-mcp-070).
 ///
-/// The container's debug section owns `VarIndex` + `iec_type_tag`, keyed
-/// by bare variable name. The analyzer's `SemanticContext` owns the scope
+/// The container's debug section lists the variables, keyed by bare
+/// variable name. The analyzer's `SemanticContext` owns the scope
 /// information needed to build qualified names. This function joins the
 /// two: for each program in the context, walk its variables and pair each
 /// one with the matching debug entry, emitting a `Main.Counter`-style
@@ -86,8 +85,6 @@ pub fn build_symbol_map(context: &SemanticContext, container: &Container) -> Var
             // queryable even if the debug entries are indistinguishable.
             let entry = entries[0];
             map.insert(ResolvedVar {
-                var_index: entry.var_index,
-                iec_type_tag: entry.iec_type_tag,
                 var_section: entry.var_section,
                 address: info.address_text(),
                 program: Some(program.clone()),
@@ -104,8 +101,6 @@ pub fn build_symbol_map(context: &SemanticContext, container: &Container) -> Var
         };
         let entry = entries[0];
         map.insert(ResolvedVar {
-            var_index: entry.var_index,
-            iec_type_tag: entry.iec_type_tag,
             var_section: entry.var_section,
             address: info.address_text(),
             program: None,
@@ -124,33 +119,79 @@ fn index_debug_entries_by_name(debug: &DebugSection) -> HashMap<&str, Vec<&VarNa
     by_bare
 }
 
-/// Converts a raw 64-bit VM slot to a typed JSON value per REQ-TOL-mcp-043.
+/// The variables of a trace set, found once before the run, each with the
+/// name the trace reports it under. A variable the container does not list
+/// is `None` and reads as `null`.
+fn find_traced(
+    container: &Container,
+    trace_set: &[ResolvedVar],
+) -> Vec<(String, Option<Variable>)> {
+    let variables = Variables::new(container).ok();
+    trace_set
+        .iter()
+        .map(|v| {
+            let variable = variables
+                .as_ref()
+                .and_then(|variables| variables.find(v.declared_name()).ok());
+            (v.canonical_name.clone(), variable)
+        })
+        .collect()
+}
+
+/// The value of each traced variable in `vm`, as JSON.
+fn read_traced(
+    traced: &[(String, Option<Variable>)],
+    vm: &impl VariableView,
+) -> Vec<(String, Value)> {
+    traced
+        .iter()
+        .map(|(name, variable)| {
+            let value = variable
+                .as_ref()
+                .and_then(|variable| {
+                    let value = variable.read(vm).ok()?;
+                    Some(json_value(
+                        variable.value_type()?,
+                        variable.type_name(),
+                        value,
+                    ))
+                })
+                .unwrap_or(Value::Null);
+            (name.clone(), value)
+        })
+        .collect()
+}
+
+/// Encodes `value`, read from a variable of `value_type` whose declared type
+/// is named `type_name`, as REQ-TOL-mcp-043 gives it.
 ///
-/// MVP: covers every numeric and time tag. Returns `null` for types whose
-/// JSON encoding (strings, dates, enums, arrays, structs) is deferred to
-/// the Phase 11 follow-up.
-pub fn value_from_raw(raw: u64, tag: u8) -> Value {
-    match tag {
-        iec_type_tag::BOOL => Value::Bool((raw as i32) != 0),
-        iec_type_tag::SINT => Value::from(raw as i32 as i8 as i64),
-        iec_type_tag::INT => Value::from(raw as i32 as i16 as i64),
-        iec_type_tag::DINT => Value::from(raw as i32 as i64),
-        iec_type_tag::USINT => Value::from(raw as u8 as u64),
-        iec_type_tag::UINT => Value::from(raw as u16 as u64),
-        iec_type_tag::UDINT => Value::from(raw as u32 as u64),
-        iec_type_tag::LINT => Value::String((raw as i64).to_string()),
-        iec_type_tag::ULINT => Value::String(raw.to_string()),
-        iec_type_tag::REAL => finite_or_special(f32::from_bits(raw as u32) as f64),
-        iec_type_tag::LREAL => finite_or_special(f64::from_bits(raw)),
-        iec_type_tag::BYTE => Value::from(raw as u8 as u64),
-        iec_type_tag::WORD => Value::from(raw as u16 as u64),
-        iec_type_tag::DWORD => Value::from(raw as u32 as u64),
-        iec_type_tag::LWORD => Value::String(raw.to_string()),
-        iec_type_tag::TIME => Value::String(format!("T#{}ms", raw as i32)),
-        iec_type_tag::LTIME => Value::String(format!("LTIME#{}ms", raw as i64)),
-        // STRING/WSTRING/DATE/LDATE/TOD/LTOD/DT/LDT and OTHER fall through
-        // to null in the MVP. Phase 11 extends this table.
-        _ => Value::Null,
+/// A 64-bit integer or bit string is a decimal string, to keep its precision;
+/// a duration, date or time of day is its IEC literal; a member of a named
+/// enumeration is `TYPE.MEMBER` and of an inline one, which has no type name,
+/// the bare `MEMBER`. The names are upper case, as the container records
+/// them. A value with no encoding yet is `null`.
+pub fn json_value(value_type: ValueType, type_name: &str, value: variables::Value) -> Value {
+    use variables::Value as V;
+    match value {
+        V::Bool(b) => Value::Bool(b),
+        V::Int(i) if matches!(value_type, ValueType::Lint | ValueType::Ulint) => {
+            Value::String(i.to_string())
+        }
+        V::Int(i) => i64::try_from(i)
+            .map(Value::from)
+            .or_else(|_| u64::try_from(i).map(Value::from))
+            .unwrap_or_else(|_| Value::String(i.to_string())),
+        V::Bits(bits) if value_type == ValueType::Lword => Value::String(bits.to_string()),
+        V::Bits(bits) => Value::from(bits),
+        V::Real(r) => finite_or_special(r),
+        V::String(text) => Value::String(text),
+        // An inline enumeration's debug name starts with a parenthesis, which
+        // no declared type's can (REQ-EN-codegen-092).
+        V::Enumerated(member) if type_name.starts_with('(') => Value::String(member),
+        V::Enumerated(member) => Value::String(format!("{type_name}.{member}")),
+        other => temporal_literal(value_type, &other)
+            .map(Value::String)
+            .unwrap_or(Value::Null),
     }
 }
 
@@ -257,42 +298,74 @@ pub fn execute(
         Container::read_from(&mut bytes).map_err(|e| format!("container read error: {e}"))?;
 
     // Applying the caller's assumed rate to the task table means every
-    // downstream step — `next_due_us()`, the round loop, `time_ms` stamping —
+    // downstream step — `next_due()`, the round loop, `time_ms` stamping —
     // works off it as usual, with no freewheeling special case. `None` means
     // nothing named a rate, which this tool treats as an error rather than
     // invent one the agent never chose.
     let interval = resolve_cycle_time(&mut container, freewheeling_interval)
         .ok_or("container has a freewheeling task but no cycle time to run it at")?;
 
-    let task_names: Vec<String> = cached.tasks.iter().map(|t| t.name.clone()).collect();
+    let traced = find_traced(&container, trace_set);
 
     let mut bufs = VmBuffers::from_container(&container);
 
-    let running = Vm::new()
-        .load(&container, &mut bufs)
-        .and_then(|ready| ready.start().map_err(|ctx| ctx.trap));
+    // Fuel is one total for the whole invocation, init included
+    // (REQ-ARC-mcp-033).
+    let running = Vm::new().load(&container, &mut bufs).and_then(|mut ready| {
+        ready.set_fuel(Some(limits.max_fuel));
+        ready.start().map_err(|ctx| ctx.trap)
+    });
     let mut running = match running {
         Ok(r) => r,
         Err(trap) => {
             // Load- or start-time fault (e.g. invalid call depth, or an init
-            // function trapped).
+            // function trapped or ran out of fuel).
+            let (terminated_reason, error_message) = if trap == Trap::OutOfFuel {
+                (TerminatedReason::Fuel, None)
+            } else {
+                (
+                    TerminatedReason::Error,
+                    Some(format!("VM start fault: {trap}")),
+                )
+            };
             return Ok(RunOutcome {
                 trace: vec![],
                 final_values: vec![],
                 completed_cycles: vec![],
-                terminated_reason: TerminatedReason::Error,
+                terminated_reason,
                 truncated: false,
-                error_message: Some(format!("VM start fault: {trap}")),
+                error_message,
                 interval,
             });
         }
     };
 
+    // The traced values as of the most recent completed cycle (or of init,
+    // before the first). A run that runs out of fuel stops mid-cycle; it
+    // reports these rather than the partial writes of the cycle it stopped in
+    // (REQ-ARC-mcp-032).
+    let mut last_completed = read_traced(&traced, &running);
+
+    // Each task's name, in task-table order: the name `compile` reported,
+    // which also names the implicit task after its program (REQ-TOL-mcp-032),
+    // else the name the container records, else a positional one.
+    let task_names: Vec<String> = running
+        .tasks()
+        .map(|task| {
+            cached
+                .tasks
+                .get(task.index)
+                .map(|meta| meta.name.clone())
+                .or_else(|| task.name.map(str::to_string))
+                .unwrap_or_else(|| format!("task_{}", task.index))
+        })
+        .collect();
+    let priorities: Vec<u16> = running.tasks().map(|task| task.priority).collect();
+
     let wall_start = std::time::Instant::now();
     let mut execution_clock = InstantClock::new();
-    let mut simulated_us: u64 = 0;
+    let mut simulated = Duration::ZERO;
     let mut trace: Vec<TraceSample> = Vec::new();
-    let mut prev_scan_counts: Vec<u64> = vec![0; task_names.len()];
     let mut truncated = false;
 
     // The run stops at whichever comes first: the simulated duration the agent
@@ -308,14 +381,11 @@ pub fn execute(
 
     let terminated_reason = loop {
         // Between-rounds limit gates (REQ-ARC-mcp-032/035).
-        if simulated_us / 1_000 >= run_duration_ms {
+        if whole_millis(simulated) >= run_duration_ms {
             break duration_stop;
         }
         if wall_start.elapsed().as_millis() as u64 >= limits.max_wall_clock_ms {
             break TerminatedReason::WallClock;
-        }
-        if running.profile().total() >= limits.max_fuel {
-            break TerminatedReason::Fuel;
         }
         if trace.len() >= limits.max_samples {
             truncated = true;
@@ -323,44 +393,39 @@ pub fn execute(
         }
 
         // Advance simulated time to the next cycle that's due.
-        let next_due = running.next_due_us().unwrap_or(simulated_us);
-        let uptime_us = simulated_us.max(next_due);
+        let next_due = running.next_due().unwrap_or(simulated);
+        let uptime = simulated.max(next_due);
 
-        // Re-check the duration gate against `uptime_us` so a cyclic task
+        // Re-check the duration gate against `uptime` so a cyclic task
         // due after the deadline doesn't execute.
-        if uptime_us / 1_000 >= run_duration_ms {
+        if whole_millis(uptime) >= run_duration_ms {
             break duration_stop;
         }
 
-        // Snapshot scan counts before the round so we can tell which tasks
-        // ran (TaskState.scan_count is the VM's source of truth).
-        //
-        // Borrow gymnastics: bufs is borrowed by `running`, so we read
-        // scan_count via the running VM's internal state indirectly by
-        // re-running this step after observing the delta. The cleanest
-        // path here is to rely on `scan_count()` (which currently returns
-        // an aggregate) — the VM does not expose per-task scan_count while
-        // running. We work around it with a pre/post diff on a reference
-        // we hold via `running.next_due_us()` changes.
-        //
-        // Simpler: just read from `running.scan_count()` (total) and
-        // attribute the delta to the task the scheduler ran. The scheduler
-        // runs at most one task per round at the chosen `uptime_us`, so
-        // this attribution is accurate.
-        let before_total = running.scan_count();
+        // The tasks that complete a cycle in this round are the ones whose
+        // scan count it raises.
+        let before = scan_counts(&running);
 
-        if let Err(ctx) = running.run_round(uptime_us, &mut execution_clock) {
+        if let Err(ctx) = running.run_round(uptime, &mut execution_clock) {
+            // A trapping round records no scan for the task that trapped, so
+            // the counts read here are the cycles that completed.
+            let completed_cycles = named_counts(&task_names, &running);
+            // Running out of fuel is a limit, not a fault in the program: the
+            // run ends at the last completed cycle (REQ-ARC-mcp-032).
+            if ctx.trap == Trap::OutOfFuel {
+                return Ok(RunOutcome {
+                    trace,
+                    final_values: last_completed,
+                    completed_cycles,
+                    terminated_reason: TerminatedReason::Fuel,
+                    truncated,
+                    error_message: None,
+                    interval,
+                });
+            }
             let trap_msg = ctx.trap.to_string();
             let faulted = running.fault(ctx);
-            let final_values =
-                read_final_values(trace_set, |idx| faulted.read_variable_raw(idx).ok());
-            // Per-task scan_count is not reachable from VmFaulted; report
-            // totals that we tracked outside.
-            let completed_cycles = task_names
-                .iter()
-                .cloned()
-                .zip(prev_scan_counts.iter().copied())
-                .collect();
+            let final_values = read_traced(&traced, &faulted);
             return Ok(RunOutcome {
                 trace,
                 final_values,
@@ -372,59 +437,45 @@ pub fn execute(
             });
         }
 
-        let after_total = running.scan_count();
-        // Attribute each executed round to task 0. Single-task programs
-        // (the common MVP shape — `compile` synthesizes a single task
-        // when no CONFIGURATION is declared) are unambiguous. Phase 11
-        // will add per-task attribution by tracking each TaskState's
-        // scan_count delta; the VM API does not currently expose that
-        // per-task snapshot from VmRunning.
-        if after_total > before_total {
-            let task_idx = 0;
-            let task_name = task_names
-                .get(task_idx)
-                .cloned()
-                .unwrap_or_else(|| format!("task_{task_idx}"));
-
-            if let Some(slot) = prev_scan_counts.get_mut(task_idx) {
-                *slot += 1;
-            }
-
-            let variables: Vec<(String, Value)> = trace_set
-                .iter()
-                .map(|v| {
-                    let raw = running.read_variable_raw(v.var_index).unwrap_or(0);
-                    (
-                        v.canonical_name.clone(),
-                        value_from_raw(raw, v.iec_type_tag),
-                    )
-                })
-                .collect();
-
-            trace.push(TraceSample {
-                time_ms: uptime_us / 1_000,
-                task: task_name,
-                variables,
+        let after = scan_counts(&running);
+        let mut ended: Vec<usize> = (0..after.len())
+            .filter(|&index| after[index] > before.get(index).copied().unwrap_or(0))
+            .collect();
+        if !ended.is_empty() {
+            // One entry per task whose cycle ended, ties at one time broken by
+            // priority and then by name (REQ-TOL-mcp-041). The round's tasks
+            // all ran before the values are read, so the entries share them.
+            ended.sort_by(|&a, &b| {
+                (priorities[a], &task_names[a]).cmp(&(priorities[b], &task_names[b]))
             });
+            let variables = read_traced(&traced, &running);
+            last_completed = variables.clone();
+            for index in ended {
+                if trace.len() >= limits.max_samples {
+                    truncated = true;
+                    break;
+                }
+                trace.push(TraceSample {
+                    time_ms: whole_millis(uptime),
+                    task: task_names[index].clone(),
+                    variables: variables.clone(),
+                });
+            }
         }
 
         // Advance simulated time past this cycle. Every task has a cycle time
         // by now — declared or supplied — so `None` means the container has
         // nothing that can ever be scheduled; break rather than spin.
-        match running.next_due_us() {
-            Some(next) if next > uptime_us => simulated_us = next,
-            Some(_) => simulated_us = uptime_us.saturating_add(1),
+        match running.next_due() {
+            Some(next) if next > uptime => simulated = next,
+            Some(_) => simulated = uptime.saturating_add(Duration::from_micros(1)),
             None => break TerminatedReason::Completed,
         }
     };
 
+    let completed_cycles = named_counts(&task_names, &running);
     let stopped = running.stop();
-    let final_values = read_final_values(trace_set, |idx| stopped.read_variable_raw(idx).ok());
-    let completed_cycles = task_names
-        .iter()
-        .cloned()
-        .zip(prev_scan_counts.iter().copied())
-        .collect();
+    let final_values = read_traced(&traced, &stopped);
 
     Ok(RunOutcome {
         trace,
@@ -437,118 +488,282 @@ pub fn execute(
     })
 }
 
-fn read_final_values<F>(trace_set: &[ResolvedVar], mut read: F) -> Vec<(String, Value)>
-where
-    F: FnMut(ironplc_container::VarIndex) -> Option<u64>,
-{
-    trace_set
-        .iter()
-        .map(|v| {
-            let raw = read(v.var_index).unwrap_or(0);
-            (
-                v.canonical_name.clone(),
-                value_from_raw(raw, v.iec_type_tag),
-            )
-        })
+/// Each task's completed cycles so far, in task-table order.
+fn scan_counts(running: &VmRunning<'_>) -> Vec<u64> {
+    running
+        .tasks()
+        .map(|task| running.task_status(task.index).map_or(0, |s| s.scan_count))
         .collect()
+}
+
+/// Each task's name with its completed cycles, for `completed_cycles`
+/// (REQ-TOL-mcp-048).
+fn named_counts(task_names: &[String], running: &VmRunning<'_>) -> Vec<(String, u64)> {
+    task_names
+        .iter()
+        .cloned()
+        .zip(scan_counts(running))
+        .collect()
+}
+
+/// `t` in whole milliseconds, the unit the trace and the duration limit use,
+/// saturating at `u64::MAX`.
+fn whole_millis(t: Duration) -> u64 {
+    u64::try_from(t.as_millis()).unwrap_or(u64::MAX)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ironplc_vm_variables::time::{Date, Month};
+    use variables::Value as V;
 
-    #[test]
-    fn value_from_raw_when_bool_true_then_json_true() {
-        assert_eq!(value_from_raw(1, iec_type_tag::BOOL), Value::Bool(true));
+    /// The JSON of `value`, read from a variable of `value_type` whose type
+    /// is an elementary one.
+    fn json(value_type: ValueType, value: V) -> Value {
+        json_value(value_type, "", value)
+    }
+
+    /// A cached container with two cyclic tasks, each running a program
+    /// instance that does nothing. Task-table order is the reverse of
+    /// priority order: `Slow` (20 ms, priority 1) comes before `Fast`
+    /// (10 ms, priority 0). The container records a name for `Fast` only;
+    /// `with_meta` says whether the compile metadata names both.
+    fn two_task_cached(with_meta: bool) -> CachedContainer {
+        use crate::cache::{TaskKind, TaskMeta};
+        use ironplc_container::{
+            ContainerBuilder, FunctionId, InstanceId, ProgramInstanceEntry, TaskEntry, TaskId,
+            TaskNameEntry, TaskType, VarIndex,
+        };
+
+        let task = |id: u16, priority: u16, interval_us: u64| TaskEntry {
+            task_id: TaskId::new(id),
+            priority,
+            task_type: TaskType::Cyclic,
+            flags: 0x01,
+            interval_us,
+            single_var_index: VarIndex::NO_SINGLE_VAR,
+            watchdog_us: 0,
+            input_image_offset: 0,
+            output_image_offset: 0,
+            reserved: [0; 4],
+        };
+        let instance = |id: u16| ProgramInstanceEntry {
+            instance_id: InstanceId::new(id),
+            task_id: TaskId::new(id),
+            entry_function_id: FunctionId::SCAN,
+            var_table_offset: 0,
+            var_table_count: 0,
+            fb_instance_offset: 0,
+            fb_instance_count: 0,
+            init_function_id: FunctionId::INIT,
+        };
+        let container = ContainerBuilder::new()
+            .add_function(FunctionId::INIT, &[0x8C], 0, 0, 0)
+            .add_function(FunctionId::SCAN, &[0x8C], 0, 0, 0)
+            .add_task(task(0, 1, 20_000))
+            .add_task(task(1, 0, 10_000))
+            .add_program_instance(instance(0))
+            .add_program_instance(instance(1))
+            .add_task_name(TaskNameEntry {
+                task_index: 1,
+                name: "Fast".into(),
+            })
+            .max_call_depth(1)
+            .build();
+        let mut bytes = Vec::new();
+        container.write_to(&mut bytes).unwrap();
+
+        let meta = |name: &str, priority: u32, interval_ms: f64| TaskMeta {
+            name: name.into(),
+            priority,
+            kind: TaskKind::Cyclic,
+            interval_ms: Some(interval_ms),
+        };
+        let tasks = if with_meta {
+            vec![meta("Slow", 1, 20.0), meta("Fast", 0, 10.0)]
+        } else {
+            vec![]
+        };
+        CachedContainer::new(bytes, tasks, vec![], Default::default())
     }
 
     #[test]
-    fn value_from_raw_when_bool_zero_then_json_false() {
-        assert_eq!(value_from_raw(0, iec_type_tag::BOOL), Value::Bool(false));
-    }
+    fn execute_when_two_tasks_then_each_cycle_credited_to_its_own_task() {
+        let outcome = execute(
+            &two_task_cached(true),
+            &[],
+            40,
+            None,
+            EffectiveLimits::DEFAULTS,
+        )
+        .unwrap();
 
-    #[test]
-    fn value_from_raw_when_dint_negative_then_sign_extended_i64() {
-        let raw = 0xFFFF_FFFF_u64;
-        assert_eq!(value_from_raw(raw, iec_type_tag::DINT), Value::from(-1i64));
-    }
-
-    #[test]
-    fn value_from_raw_when_int_negative_then_sign_extended_from_16_bits() {
-        let raw = 0xFFFF_u64;
-        assert_eq!(value_from_raw(raw, iec_type_tag::INT), Value::from(-1i64));
-    }
-
-    #[test]
-    fn value_from_raw_when_udint_then_unsigned_number() {
         assert_eq!(
-            value_from_raw(0xFFFF_FFFF, iec_type_tag::UDINT),
+            outcome.completed_cycles,
+            vec![("Slow".to_string(), 2), ("Fast".to_string(), 4)]
+        );
+        let entries: Vec<(u64, &str)> = outcome
+            .trace
+            .iter()
+            .map(|sample| (sample.time_ms, sample.task.as_str()))
+            .collect();
+        assert_eq!(
+            entries,
+            vec![
+                (0, "Fast"),
+                (0, "Slow"),
+                (10, "Fast"),
+                (20, "Fast"),
+                (20, "Slow"),
+                (30, "Fast"),
+            ]
+        );
+    }
+
+    #[test]
+    fn execute_when_compile_named_no_task_then_uses_container_name_or_position() {
+        let outcome = execute(
+            &two_task_cached(false),
+            &[],
+            40,
+            None,
+            EffectiveLimits::DEFAULTS,
+        )
+        .unwrap();
+
+        assert_eq!(
+            outcome.completed_cycles,
+            vec![("task_0".to_string(), 2), ("Fast".to_string(), 4)]
+        );
+    }
+
+    #[test]
+    fn execute_when_sample_cap_reached_within_a_round_then_truncates() {
+        let limits = EffectiveLimits {
+            max_samples: 1,
+            ..EffectiveLimits::DEFAULTS
+        };
+
+        let outcome = execute(&two_task_cached(true), &[], 40, None, limits).unwrap();
+
+        assert_eq!(outcome.trace.len(), 1);
+        assert_eq!(outcome.trace[0].task, "Fast");
+        assert!(outcome.truncated);
+    }
+
+    #[test]
+    fn json_value_when_bool_then_json_bool() {
+        assert_eq!(json(ValueType::Bool, V::Bool(true)), Value::Bool(true));
+        assert_eq!(json(ValueType::Bool, V::Bool(false)), Value::Bool(false));
+    }
+
+    #[test]
+    fn json_value_when_negative_int_then_json_number() {
+        assert_eq!(json(ValueType::Int, V::Int(-1)), Value::from(-1i64));
+    }
+
+    #[test]
+    fn json_value_when_udint_all_ones_then_unsigned_number() {
+        assert_eq!(
+            json(ValueType::Udint, V::Int(0xFFFF_FFFF)),
             Value::from(0xFFFF_FFFF_u64)
         );
     }
 
     #[test]
-    fn value_from_raw_when_lint_max_then_json_string() {
-        let raw = i64::MAX as u64;
+    fn json_value_when_lint_or_ulint_then_decimal_string() {
         assert_eq!(
-            value_from_raw(raw, iec_type_tag::LINT),
+            json(ValueType::Lint, V::Int(i64::MAX.into())),
             Value::String(i64::MAX.to_string())
         );
-    }
-
-    #[test]
-    fn value_from_raw_when_ulint_max_then_json_string() {
-        let raw = u64::MAX;
         assert_eq!(
-            value_from_raw(raw, iec_type_tag::ULINT),
+            json(ValueType::Ulint, V::Int(u64::MAX.into())),
             Value::String(u64::MAX.to_string())
         );
     }
 
     #[test]
-    fn value_from_raw_when_real_finite_then_number() {
-        let raw = 1.5_f32.to_bits() as u64;
-        let v = value_from_raw(raw, iec_type_tag::REAL);
-        assert_eq!(v, Value::from(1.5_f64));
+    fn json_value_when_bit_string_then_number_and_lword_decimal_string() {
+        assert_eq!(
+            json(ValueType::Word, V::Bits(0xFF00)),
+            Value::from(0xFF00_u64)
+        );
+        assert_eq!(
+            json(ValueType::Lword, V::Bits(u64::MAX)),
+            Value::String(u64::MAX.to_string())
+        );
     }
 
     #[test]
-    fn value_from_raw_when_real_nan_then_json_string_nan() {
-        let raw = f32::NAN.to_bits() as u64;
+    fn json_value_when_real_finite_then_number() {
+        assert_eq!(json(ValueType::Real, V::Real(1.5)), Value::from(1.5_f64));
+    }
+
+    #[test]
+    fn json_value_when_real_special_then_named_string() {
         assert_eq!(
-            value_from_raw(raw, iec_type_tag::REAL),
+            json(ValueType::Real, V::Real(f64::NAN)),
             Value::String("NaN".into())
         );
-    }
-
-    #[test]
-    fn value_from_raw_when_lreal_infinity_then_json_string_infinity() {
-        let raw = f64::INFINITY.to_bits();
         assert_eq!(
-            value_from_raw(raw, iec_type_tag::LREAL),
+            json(ValueType::Lreal, V::Real(f64::INFINITY)),
             Value::String("Infinity".into())
         );
-    }
-
-    #[test]
-    fn value_from_raw_when_lreal_neg_infinity_then_json_string_neg_infinity() {
-        let raw = f64::NEG_INFINITY.to_bits();
         assert_eq!(
-            value_from_raw(raw, iec_type_tag::LREAL),
+            json(ValueType::Lreal, V::Real(f64::NEG_INFINITY)),
             Value::String("-Infinity".into())
         );
     }
 
     #[test]
-    fn value_from_raw_when_time_then_iec_duration_string() {
+    fn json_value_when_time_then_iec_duration_literal() {
         assert_eq!(
-            value_from_raw(250, iec_type_tag::TIME),
+            json(ValueType::Time, V::Duration(250_000_000)),
             Value::String("T#250ms".into())
         );
     }
 
     #[test]
-    fn value_from_raw_when_string_tag_then_null_mvp_placeholder() {
-        assert_eq!(value_from_raw(0, iec_type_tag::STRING), Value::Null);
+    fn json_value_when_date_then_iec_date_literal() {
+        assert_eq!(
+            json(
+                ValueType::Date,
+                V::Date(Date::from_calendar_date(2025, Month::January, 1).unwrap())
+            ),
+            Value::String("D#2025-01-01".into())
+        );
+    }
+
+    #[test]
+    fn json_value_when_string_then_json_string() {
+        assert_eq!(
+            json(ValueType::String { capacity: 10 }, V::String("hi".into())),
+            Value::String("hi".into())
+        );
+    }
+
+    #[test]
+    fn json_value_when_named_enumeration_then_type_dot_member() {
+        assert_eq!(
+            json_value(
+                ValueType::Enumerated,
+                "MOTORSTATE",
+                V::Enumerated("RUNNING".into())
+            ),
+            Value::String("MOTORSTATE.RUNNING".into())
+        );
+    }
+
+    #[test]
+    fn json_value_when_inline_enumeration_then_bare_member() {
+        assert_eq!(
+            json_value(
+                ValueType::Enumerated,
+                "(ANONYMOUS ENUMERATION 7)",
+                V::Enumerated("B".into())
+            ),
+            Value::String("B".into())
+        );
     }
 }

@@ -21,7 +21,8 @@ their respective owners.
   ``.plcproj`` project files that organize them. IronPLC also bundles
   independently authored compatibility libraries that reproduce
   documented interfaces of TwinCAT PLC libraries (``Tc2_System``,
-  ``Tc2_Math``, ``Tc2_Utilities``, ``Tc2_BuiltIns``) for
+  ``Tc2_Math``, ``Tc2_Utilities``, ``Tc2_Standard``), and declarations of
+  operators TwinCAT 3 has in every project (the ``twincat`` base set), for
   interoperability. IronPLC is not a product of, affiliated with, or
   endorsed by Beckhoff Automation.
 * **CODESYS** is a trademark of CODESYS GmbH. IronPLC provides a

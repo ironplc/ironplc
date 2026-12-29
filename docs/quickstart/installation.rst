@@ -26,7 +26,7 @@ IronPLC supports the following platforms:
 
 - Windows (x64, arm64)
 - macOS (x64, arm64)
-- Linux (x64)
+- Linux (x64, arm64)
 
 -------------
 Prerequisites
@@ -69,30 +69,6 @@ Follow the steps below to install IronPLC.
    #. Run the installer and follow the prompts to complete
       installation of the CLI.
 
-   .. rubric:: Install IronPLC Extension
-
-   Run your development environment, then:
-
-   #. Go to the Extensions view by clicking on the Extensions icon in
-      :guilabel:`Activity Bar` on the side of the window or using the
-      View: Extensions command (:kbd:`Ctrl+Shift+X`).
-   #. Search for ``ironplc``.
-   #. Select :guilabel:`IronPLC IDE` in Visual Studio Code, or
-      :guilabel:`IronPLC` in editors that install from Open VSX, then select
-      :guilabel:`Install`.
-
-   .. rubric:: Install IronPLC Extension from a VSIX
-
-   If your development environment cannot reach either registry, install the
-   extension manually.
-
-   .. include:: /includes/download-extension-vsix.rst
-
-   Then, in the Extensions view:
-
-   #. Select the :menuselection:`... (View and More Actions) --> Install from VSIX...` button.
-   #. In the :guilabel:`Install from VSIX` dialog, select the VSIX file you downloaded earlier.
-
 .. tab:: macOS
 
    .. rubric:: Install IronPLC CLI
@@ -119,30 +95,6 @@ Follow the steps below to install IronPLC.
    This installs IronPLC into ``$HOME/.ironplc/bin`` and adds that
    directory to your ``PATH`` via your shell profile.
 
-   .. rubric:: Install IronPLC Extension
-
-   Run your development environment, then:
-
-   #. Go to the Extensions view by clicking on the Extensions icon in
-      :guilabel:`Activity Bar` on the side of the window or using the
-      View: Extensions command (:kbd:`⌘+Shift+X`).
-   #. Search for ``ironplc``.
-   #. Select :guilabel:`IronPLC IDE` in Visual Studio Code, or
-      :guilabel:`IronPLC` in editors that install from Open VSX, then select
-      :guilabel:`Install`.
-
-   .. rubric:: Install IronPLC Extension from a VSIX
-
-   If your development environment cannot reach either registry, install the
-   extension manually.
-
-   .. include:: /includes/download-extension-vsix.rst
-
-   Then, in the Extensions view:
-
-   #. Select the :menuselection:`... (View and More Actions) --> Install from VSIX...` button.
-   #. In the :guilabel:`Install from VSIX` dialog, select the VSIX file you downloaded earlier.
-
 .. tab:: Linux
 
    .. rubric:: Install IronPLC CLI
@@ -162,31 +114,26 @@ Follow the steps below to install IronPLC.
 
       curl -fsSL https://www.ironplc.com/install.sh | IRONPLC_VERSION=v0.201.0 sh
 
-   Prebuilt binaries are currently provided for x86_64 Linux only.
+Then install the IronPLC extension, which is the same on every operating
+system.
 
-   .. rubric:: Install IronPLC Extension
+.. rubric:: Install IronPLC Extension
 
-   Run your development environment, then:
+.. include:: /includes/open-extensions-view.rst
 
-   #. Go to the Extensions view by clicking on the Extensions icon in
-      :guilabel:`Activity Bar` on the side of the window or using the
-      View: Extensions command (:kbd:`Ctrl+Shift+X`).
-   #. Search for ``ironplc``.
-   #. Select :guilabel:`IronPLC IDE` in Visual Studio Code, or
-      :guilabel:`IronPLC` in editors that install from Open VSX, then select
-      :guilabel:`Install`.
+#. Search for ``ironplc``.
+#. Select :guilabel:`IronPLC IDE` in Visual Studio Code, or
+   :guilabel:`IronPLC` in editors that install from Open VSX, then select
+   :guilabel:`Install`.
 
-   .. rubric:: Install IronPLC Extension from a VSIX
+.. rubric:: Install IronPLC Extension from a VSIX
 
-   If your development environment cannot reach either registry, install the
-   extension manually.
+If your development environment cannot reach either registry, install the
+extension manually.
 
-   .. include:: /includes/download-extension-vsix.rst
+.. include:: /includes/download-extension-vsix.rst
 
-   Then, in the Extensions view:
-
-   #. Select the :menuselection:`... (View and More Actions) --> Install from VSIX...` button.
-   #. In the :guilabel:`Install from VSIX` dialog, select the VSIX file you downloaded earlier.
+.. include:: /includes/install-extension-from-vsix.rst
 
 --------------------------------------
 Next Steps

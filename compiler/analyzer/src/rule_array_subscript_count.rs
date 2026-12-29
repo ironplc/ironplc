@@ -103,10 +103,10 @@ impl RuleArraySubscriptCount<'_> {
         ) else {
             return;
         };
-        let Some(dimensions) = variable_type::array_dimensions(subscripted, types) else {
+        let Some(dimensions) = variable_type::dimension_count(subscripted, types) else {
             return;
         };
-        if dimensions.len() == node.subscripts.len() {
+        if dimensions == node.subscripts.len() {
             return;
         }
         let span = match (node.subscripts.first(), node.subscripts.last()) {
@@ -119,7 +119,7 @@ impl RuleArraySubscriptCount<'_> {
                 Label::span(span, "Subscripts"),
             )
             .with_context("variable", &node.subscripted_variable.to_string())
-            .with_context("dimensions", &dimensions.len().to_string())
+            .with_context("dimensions", &dimensions.to_string())
             .with_context("subscripts", &node.subscripts.len().to_string()),
         );
     }

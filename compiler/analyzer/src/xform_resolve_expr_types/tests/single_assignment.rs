@@ -188,7 +188,8 @@ END_VAR
 END_FUNCTION_BLOCK",
     "INT"
 )]
-// In 5 + 10, both are ANY_INT, so the result is ANY_INT.
+// In 5 + 10, both are untyped literals, and an arithmetic operation computes
+// an integer (ADR-0067), so the result is ANY_INT.
 #[case::binary_op_two_literals_resolves_any_int(
     "
 FUNCTION_BLOCK FB_TEST
@@ -245,7 +246,7 @@ END_VAR
 END_FUNCTION_BLOCK",
     "WSTRING"
 )]
-#[case::untyped_integer_literal_resolves_any_int(
+#[case::untyped_integer_literal_resolves_unsigned_int_literal(
     "
 FUNCTION_BLOCK FB_TEST
 VAR
@@ -253,7 +254,7 @@ VAR
 END_VAR
     y := 42;
 END_FUNCTION_BLOCK",
-    "ANY_INT"
+    "UNSIGNED INTEGER LITERAL"
 )]
 #[case::time_literal(
     "

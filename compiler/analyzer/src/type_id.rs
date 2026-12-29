@@ -43,6 +43,7 @@ pub(crate) fn elementary(elementary: &ElementaryTypeName) -> TypeId {
         ElementaryTypeName::LTimeOfDay => iec_type_tag::LTOD,
         ElementaryTypeName::DateAndTime => iec_type_tag::DATE_AND_TIME,
         ElementaryTypeName::LDateAndTime => iec_type_tag::LDT,
+        ElementaryTypeName::BIT => iec_type_tag::BIT,
     };
     TypeId::from_raw(tag.into())
 }
@@ -53,7 +54,7 @@ pub(crate) fn elementary(elementary: &ElementaryTypeName) -> TypeId {
 pub fn elementary_debug_tag(id: TypeId) -> Option<u8> {
     u8::try_from(id.raw())
         .ok()
-        .filter(|tag| *tag <= iec_type_tag::LDT)
+        .filter(|tag| *tag <= iec_type_tag::LDT || *tag == iec_type_tag::BIT)
 }
 
 #[cfg(test)]
@@ -62,6 +63,7 @@ mod tests {
     use crate::semantic_type::SemanticType;
     use crate::type_attributes::TypeAttributes;
     use crate::type_environment::{TypeEnvironment, TypeEnvironmentBuilder};
+    use ironplc_dsl::common::MemberLayout;
     use ironplc_dsl::common::TypeName;
     use std::collections::HashSet;
 
@@ -72,7 +74,7 @@ mod tests {
             .unwrap()
     }
 
-    const ALL_ELEMENTARY: [ElementaryTypeName; 25] = [
+    const ALL_ELEMENTARY: [ElementaryTypeName; 26] = [
         ElementaryTypeName::BOOL,
         ElementaryTypeName::SINT,
         ElementaryTypeName::INT,
@@ -98,6 +100,7 @@ mod tests {
         ElementaryTypeName::DWORD,
         ElementaryTypeName::LWORD,
         ElementaryTypeName::WSTRING,
+        ElementaryTypeName::BIT,
     ];
 
     #[test]
@@ -164,7 +167,10 @@ mod tests {
         let name = TypeName::from("POINT");
         env.insert_type(
             &name,
-            TypeAttributes::new(SemanticType::Structure { fields: vec![] }),
+            TypeAttributes::new(SemanticType::Structure {
+                fields: vec![],
+                layout: MemberLayout::Sequential,
+            }),
         );
 
         let id = env.id_of(&name).unwrap();
@@ -174,7 +180,10 @@ mod tests {
         assert_eq!(env.name_of(id), Some(&name));
         assert_eq!(
             env.get_by_id(id).unwrap().representation,
-            SemanticType::Structure { fields: vec![] }
+            SemanticType::Structure {
+                fields: vec![],
+                layout: MemberLayout::Sequential,
+            }
         );
     }
 

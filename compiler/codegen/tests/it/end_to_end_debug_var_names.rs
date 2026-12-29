@@ -9,7 +9,7 @@
 use crate::common::parse_and_compile;
 use ironplc_container::debug_section::{iec_type_tag, var_section, VarNameEntry};
 use ironplc_container::FunctionId;
-use ironplc_parser::options::CompilerOptions;
+use ironplc_parser::options::{CompilerOptions, Dialect};
 
 /// Resolves the `function_id` assigned to a user POU by looking it up in the
 /// FUNC_NAME table by name (case-insensitive). Panics if absent.
@@ -118,6 +118,36 @@ END_PROGRAM
     // Every collected entry is tagged with the FB body's function id, not
     // the global scope.
     assert!(entries.iter().all(|v| v.function_id == fb_id));
+}
+
+#[test]
+fn var_names_when_user_function_block_has_var_temp_then_entry_after_copy_slots() {
+    let source = "
+FUNCTION_BLOCK doubler
+  VAR_INPUT x : DINT; END_VAR
+  VAR_OUTPUT y : DINT; END_VAR
+  VAR_TEMP twice : DINT; END_VAR
+  twice := x * 2;
+  y := twice;
+END_FUNCTION_BLOCK
+PROGRAM main
+  VAR
+    inst : doubler;
+    result : DINT;
+  END_VAR
+  inst(x := 7, y => result);
+END_PROGRAM
+";
+    let container = parse_and_compile(source, &CompilerOptions::default());
+    let fb_id = function_id_of(&container, "doubler");
+    let entries = vars_for(&container, fb_id);
+
+    let output = only_in_section(&entries, var_section::VAR_OUTPUT);
+    let temp = only_in_section(&entries, var_section::VAR_TEMP);
+    assert!(temp.name.eq_ignore_ascii_case("twice"));
+    assert_eq!(temp.iec_type_tag, iec_type_tag::DINT);
+    // The `VAR_TEMP` slot follows the block's copy slots, the output's last.
+    assert_eq!(temp.var_index.raw(), output.var_index.raw() + 1);
 }
 
 #[test]
@@ -272,4 +302,82 @@ END_PROGRAM
         named(&container, fb_id, "m").iec_type_tag,
         iec_type_tag::LINT
     );
+}
+
+#[test]
+fn var_names_when_method_then_entries_have_method_function_id_and_sections() {
+    let source = "
+FUNCTION_BLOCK Adder
+  VAR sum : INT; END_VAR
+  METHOD add : INT
+    VAR_INPUT amount : INT; END_VAR
+    VAR before : BOOL; END_VAR
+    sum := sum + amount;
+    add := sum;
+  END_METHOD
+END_FUNCTION_BLOCK
+PROGRAM main
+  VAR inst : Adder; r : INT; END_VAR
+  r := inst.add(amount := 4);
+END_PROGRAM
+";
+    let options = CompilerOptions::from_dialect(Dialect::Codesys);
+    let container = parse_and_compile(source, &options);
+    let entries = vars_for(&container, function_id_of(&container, "add"));
+
+    assert_eq!(entries.len(), 3);
+    assert_eq!(
+        only_in_section(&entries, var_section::VAR_INPUT).name,
+        "amount"
+    );
+    let local = only_in_section(&entries, var_section::VAR);
+    assert_eq!(local.name, "before");
+    assert_eq!(local.iec_type_tag, iec_type_tag::BOOL);
+    // The method's result, shown with the outputs as a function's is.
+    assert_eq!(
+        only_in_section(&entries, var_section::VAR_OUTPUT).name,
+        "add"
+    );
+}
+
+#[test]
+fn var_names_when_block_calls_inherited_method_then_the_copy_has_its_own_entries() {
+    let source = "
+FUNCTION_BLOCK Base
+  VAR sum : INT; END_VAR
+  METHOD add : INT
+    VAR_INPUT amount : INT; END_VAR
+    sum := sum + amount;
+    add := sum;
+  END_METHOD
+END_FUNCTION_BLOCK
+FUNCTION_BLOCK Derived EXTENDS Base
+  VAR seen : INT; END_VAR
+  seen := THIS^.add(amount := 2);
+END_FUNCTION_BLOCK
+PROGRAM main
+  VAR inst : Derived; END_VAR
+  inst();
+END_PROGRAM
+";
+    let options = CompilerOptions::from_dialect(Dialect::Codesys);
+    let container = parse_and_compile(source, &options);
+    let debug = container.debug_section.as_ref().unwrap();
+    let mut owners: Vec<u16> = debug
+        .var_names
+        .iter()
+        .filter(|entry| entry.name == "amount")
+        .map(|entry| entry.function_id.raw())
+        .collect();
+    owners.sort_unstable();
+    owners.dedup();
+
+    // The base's method and the derived block's copy of it.
+    assert_eq!(owners.len(), 2);
+    let copy = vars_for(&container, FunctionId::new(owners[1]));
+    assert_eq!(
+        only_in_section(&copy, var_section::VAR_INPUT).name,
+        "amount"
+    );
+    assert_eq!(only_in_section(&copy, var_section::VAR_OUTPUT).name, "add");
 }

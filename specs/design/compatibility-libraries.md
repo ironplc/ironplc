@@ -194,19 +194,11 @@ A dormant library is activated **only** out of band, through one of:
    new.
 2. **Explicit command-line activation.** `--library <name>[@<version>]`
    (repeatable) for source that has no project context.
-3. **Implicit (vendor built-in) libraries.** Some names are available in a
-   vendor environment in *every* project, with no library reference anywhere —
-   TwinCAT's built-in conversion operators are the motivating case. Discovering
-   a TwinCAT project (`.plcproj`) automatically activates the bundled
-   `Tc2_BuiltIns` library; there is no way to opt out, because there is no
-   TwinCAT project without these names. The trigger is the *project file's
-   presence* — the same explicit, out-of-band artifact channel 1 reads — never
-   the POU source. This is the vendor's own statement too: by choosing the
-   project format, the project states it compiles in an environment where
-   these names always exist. Which libraries a project format implies is a
-   hard-coded list in the discovery module for now; a manifest-driven,
-   per-vendor mechanism is deferred (see
-   [Compatibility Library Format §Future](compatibility-library-format.md)).
+What a vendor environment has in *every* project, with no library reference
+anywhere (TwinCAT's conversion operators are the motivating case), is not a
+library: the selected base set declares it (see
+[Base Sets and Library Definitions](base-sets-and-library-definitions.md)).
+Discovering a project file activates only the libraries it references.
 
 In the playground, the same libraries are served as plain-text files and loaded
 as additional sources, so a library can be activated in the browser too.
@@ -221,21 +213,19 @@ Neither channel modifies POU source, preserving the portability invariant.
   that has no project context.
 - **REQ-CL-playground-001** The playground activates a library by loading it from
   the plain-text library files served alongside the app.
-- **REQ-CL-sources-008** The bundled `Tc2_BuiltIns` library is activated
-  automatically when a TwinCAT project (`.plcproj`) is discovered, without a
-  project-file library reference; it is not activated for bare, context-free
-  source.
+
+`REQ-CL-sources-008`, which activated a bundled `Tc2_BuiltIns` library on
+discovering a TwinCAT project, is withdrawn: the `twincat` base set declares
+what that library held. The number is not reused.
 
 **Never sniff, never guess.** The active library set comes *only* from
-out-of-band signals: a project-file reference, explicit CLI/playground
-activation, or a discovered vendor project file activating its implicit
-libraries. Guessing wrong would silently change behavior, which the
+out-of-band signals: a project-file reference or explicit CLI/playground
+activation. Guessing wrong would silently change behavior, which the
 portability promise forbids.
 
 - **REQ-CL-sources-005** The active library set derives only from out-of-band
-  activation (a project-file reference, explicit CLI/playground activation, or
-  implicit activation keyed on a discovered vendor project file); the compiler
-  never infers a library from POU source content.
+  activation (a project-file reference or explicit CLI/playground activation);
+  the compiler never infers a library from POU source content.
 
 **"Dormant by default" and "just works by default" are not in tension.**
 Libraries are off for *bare, context-free source*, but on *automatically when a
@@ -260,10 +250,159 @@ Two rules govern qualifiers:
   design: if the access path is valid in a source environment, IronPLC must be
   able to reproduce it. Whether qualification is a *requirement* for some
   libraries (rather than merely optional) is deferred — see *Future Goals*.
-- Resolving genuine collisions between two simultaneously-active libraries (or
-  between a library and the base stdlib) is **deferred** — see *Future Goals*.
-  The initial increment assumes an activated library provides names that do not
-  collide with each other or with the base set.
+- Resolving genuine collisions between two simultaneously-active libraries is
+  **deferred** — see *Future Goals*. The initial increment assumes an activated
+  library provides names that do not collide with each other. A library that
+  declares a standard name is a duplicate (`REQ-CL-analyzer-007`). A vendor
+  library whose members are the compiler's standard operations, such as
+  `Tc2_Standard`, is a bundled definition rather than ST, and the profile's
+  base set does not declare its names (proposed in
+  [Base Sets and Library Definitions](base-sets-and-library-definitions.md)).
+
+#### A prefix on a type name
+
+A type name may carry the library it comes from, as TwinCAT and CODESYS let it
+(`BROTLib.E_Blink`, `TcUnit.FB_TestSuite`, and before an enumerated value,
+`BROTLib.E_Blink.slow`), behind `--allow-qualified-names`. Names stay flat:
+the prefix takes no part in finding the type. It is checked instead.
+
+- **REQ-CL-analyzer-008** A library prefix on a type name is accepted only when
+  it names, ignoring case, the library whose source files declare the type: an
+  activated compatibility library, by its manifest `name`, or a project loaded
+  alongside, by its project name (`REQ-CL-sources-009`). Any other prefix is
+  reported, including one before a type no library declares.
+- **REQ-CL-analyzer-009** A library prefix that names the library the file
+  writing it belongs to is reported, even though that library declares the
+  type.
+
+Decided by Garret Fick:
+
+- The prefix must name the *declaring* library, not merely an activated one,
+  because TwinCAT rejects a prefix that names a library which does not declare
+  the type (`Tc2_Standard.T_AmsNetId`: the type is in `Tc2_System`).
+- A project loaded alongside counts as a library. No bundled library declares a
+  type, so with library names alone no prefixed type name could resolve, while
+  real projects write the names of their sibling projects (`BROTLib.`).
+- A type IronPLC provides itself, such as `TON`, belongs to no library, so
+  `Tc2_Standard.TON` is reported even though TwinCAT accepts it, until a library
+  of that name exists.
+- A prefix may not name the file's own library or project, because TwinCAT
+  rejects a project's own name as a prefix (`Good.FB_Local` inside the project
+  `Good`). The prefix is not also required to name a library the project
+  references: names stay flat, so a type from a loaded project that is not
+  referenced resolves without a prefix too, and only the reference itself
+  could tell the two apart.
+
+A declaration names the type it declares without a prefix.
+
+#### A prefix of more than one level
+
+A prefix may have more than one level, each separated by a `.`, as TcUnit
+writes `SysFile.SysTypes.RTS_IEC_HANDLE`. A library lists the libraries it
+references, each with a namespace, and a further level names one of them:
+CODESYS's `SysFile` references "SysTypes2 Interfaces" with the namespace
+`SysTypes`, which declares `RTS_IEC_HANDLE`
+([ADR-0093](../adrs/0093-a-librarys-own-references-give-the-levels-of-a-library-prefix.md)).
+A bundled library lists its references in its manifest (`REQ-LF-sources-009`);
+a project loaded alongside references what its `.plcproj` references, with
+each reference's `<Namespace>`.
+
+- **REQ-CL-analyzer-016** A type name may carry a library prefix of any number
+  of levels, behind `--allow-qualified-names`. The first level names a library
+  or project by its name, as a one-level prefix does. Each further level names,
+  ignoring case, the namespace of a reference that the library of the level
+  before it records, or the referenced library's name when the reference has
+  no namespace; that reference's library is the level's library. The library
+  of the last level must declare the type (`REQ-CL-analyzer-008`).
+- **REQ-CL-analyzer-017** A level that names no library is reported: a first
+  level that names no library or project of the build, or a further level that
+  names no reference of the library before it (`P2054`).
+- **REQ-CL-analyzer-018** A first level that names the library the file
+  writing it belongs to is reported, as a one-level prefix is
+  (`REQ-CL-analyzer-009`).
+- **REQ-CL-sources-015** A project loaded alongside records the references its
+  `.plcproj` declares, with each one's namespace, for the levels after it.
+
+Decided by Garret Fick:
+
+- Every level is checked, not only the last: a level must name a library that
+  the level before it references.
+- A further level matches a reference's namespace, not the referenced
+  library's name: SysTypes2 Interfaces is written `SysTypes`.
+- A chain through a loaded project is checked by that project's `.plcproj`
+  references, as a chain through a bundled library is by its manifest.
+- Activating a library does not activate the libraries it references; that is
+  decided when a library with references is bundled.
+- A prefix of more than one level before a value, a constant or a call, and a
+  library prefix before a bare enumerated value, follow in their own change
+  (#2764).
+- The flag is `--allow-qualified-names`.
+
+#### A prefix on a function call
+
+A function call may carry the library it comes from as well
+(`Tc2_Math.LTRUNC(x)`, `AstroBROT.JD2LST(jd := t, lon := l)`), behind the same
+flag, `--allow-qualified-names`. The parser reads `Lib.F(args)` as a method
+call, as it reads `instance.Method(args)`; the analyzer decides which it is
+once it knows the names in scope. TwinCAT looks for the first name of a dotted
+name among local variables, then global variables, then the names of function
+blocks, types, global variable lists and programs, and among the namespaces of
+libraries last, so a name in scope keeps its meaning.
+
+- **REQ-CL-analyzer-010** `Lib.F(args)` in an expression is a call of the
+  function `F` when nothing in scope declares the name `Lib` and `F` names a
+  function. When a variable, a function block instance, a type, a function
+  block or a program is named `Lib`, the call keeps its meaning as a method
+  call.
+- **REQ-CL-analyzer-011** A library prefix on a function call is accepted only
+  when it names, ignoring case, the library whose source files declare the
+  function, as for a type name (`REQ-CL-analyzer-008`). Any other prefix is
+  reported, including one before a function IronPLC provides itself.
+- **REQ-CL-analyzer-012** A library prefix on a function call that names the
+  library the file writing it belongs to is reported, as for a type name
+  (`REQ-CL-analyzer-009`).
+- **REQ-CL-analyzer-013** A call written with a library prefix calls the
+  function the unprefixed call calls: it makes the function reachable, and
+  closes a recursive cycle, as the unprefixed call does.
+
+The rules for type names apply unchanged: the prefix takes no part in finding
+the function, and the problems a prefix on a call reports are its own
+(`P2048`, `P2049`, `P4111`), not those of a prefix on a type name. A prefix on
+anything other than a type name or a function call is not covered.
+
+A function called as a statement may carry the prefix too (`TcUnit.RUN();`),
+as every TcUnit test program does. It is written as a method call statement
+is, `instance.Method(args);`, so the parser reads it as one, and the analyzer
+decides which it is by the rule for an expression.
+
+- **REQ-CL-analyzer-014** `Lib.F(args);` as a statement is a call of the
+  function `F` that discards its result (REQ-CB-analyzer-071) under the
+  conditions of `REQ-CL-analyzer-010`, and otherwise a method call statement.
+  Its prefix is checked, and makes the function reachable, as in an expression
+  (`REQ-CL-analyzer-011` to `REQ-CL-analyzer-013`).
+- **REQ-CL-analyzer-015** Such a statement is both a function call statement
+  and a prefix on a call: without `--allow-function-call-statement` it is
+  reported as the one (`P4113`), and without `--allow-qualified-names` as the
+  other (`P4111`), both when neither flag is set.
+
+Decided by Garret Fick:
+
+- A program that writes `Lib.F(args);`, where `Lib` is not in scope and `F` is
+  a function, reports the prefix and the statement (`P2048`, `P2049`, `P4111`,
+  `P4113`) instead of `P4012`, as the expression form does.
+- With neither flag set, both `P4111` and `P4113` are reported, so that each
+  problem names the flag the program needs.
+
+Decided by Garret Fick:
+
+- Type names and function calls share one flag, `--allow-qualified-names`,
+  which replaces `--allow-qualified-type-names`: they are one vendor feature,
+  the library namespace operator.
+- Each problem a prefix on a call has gets a problem code of its own, rather
+  than widening the codes for type names.
+- A program that writes `Lib.F(args)`, where `Lib` is not in scope and `F` is a
+  function, reports the prefix (`P4111` without the flag) instead of
+  `P4012`.
 
 ### What a library is on disk
 
@@ -296,7 +435,7 @@ cannot prove a model "never saw" an original in training, so clean provenance is
 demonstrated by a **factual, durable record** rather than an unprovable claim:
 
 - The manifest lists the **public references** the library was authored from
-  (**REQ-CL-sources-007**) — inputs, not a legal judgment.
+  (REQ-CL-sources-007) — inputs, not a legal judgment.
 - The clean-room spec authored from those references is committed and **merged as
   its own non-squashed git entry**, and the reviewer is recorded by git history.
 
@@ -344,6 +483,24 @@ bundled one still resolves but emits a warning, since IronPLC ships one version
 per library — mismatched behavior, if any, is surfaced rather than silently
 accepted or hard-failed.
 
+### References to sibling projects
+
+A TwinCAT project can reference another *project* (a user library) rather than a
+bundled library, with the same `<PlaceholderReference Include="Name">` element.
+The `.plcproj` names no path to it, so IronPLC cannot locate its source itself,
+and guessing a location would break "never sniff, never guess". The user names
+the sibling project explicitly, as another path on the command line (e.g.
+`ironplcc check app lib`), the same way they name any other source.
+
+- **REQ-CL-sources-009** A library reference whose name equals the name of a
+  project loaded alongside it (case-sensitive, from the project's `<Name>`, else
+  its file stem) is satisfied by that project's sources: it activates no bundled
+  library and yields no missing-library diagnostic. A reference that no loaded
+  project satisfies is diagnosed as before (REQ-CL-sources-004).
+
+If a bundled library and a loaded project share a name, the loaded project wins,
+because activating both would declare every symbol twice.
+
 ### Round-trip fidelity
 
 - **REQ-CL-plc2plc-001** `plc2plc` emits the user's source unchanged; declarations
@@ -382,12 +539,13 @@ emitted.
 
 ### `FLOOR` with the TwinCAT signature
 
-TwinCAT's `Tc2_Math.FLOOR` takes an `LREAL` parameter, differing from the base
-IEC `FLOOR`. Serving the TwinCAT signature under its exact name is the goal.
-Because this is a case where a library name collides with the base stdlib, the
-*resolution* of that collision depends on the deferred collision/precedence work
-(see *Future Goals*); it is called out here as a concrete motivating case for
-that future work rather than something the first increment resolves.
+TwinCAT's `Tc2_Math.FLOOR` takes an `LREAL` parameter. Serving the TwinCAT
+signature under its exact name is the goal. IronPLC declares no `FLOOR` of its
+own, so a `FLOOR` in `Tc2_Math` collides with nothing: it is an ordinary
+library function. The case that does collide with the standard surface is
+`Tc2_Standard`, which declares standard names such as `LEN` with its own input
+names; [Base Sets and Library Definitions](base-sets-and-library-definitions.md) proposes
+how a compilation gets those declarations.
 
 ### OSCAT (Tier C — via a separate mechanism)
 
@@ -401,20 +559,30 @@ distribution mechanism, out of scope here.
 
 ## Future Goals
 
-- **Collision resolution / precedence.** When two activated libraries — or a
-  library and the base stdlib — define the same flat name, decide resolution
-  (e.g. reference-order precedence with source-written qualifiers pinning, and a
-  diagnostic on genuine ambiguity), faithfully reproducing the host's behavior.
-  The `FLOOR`-override case above depends on this.
+- **Collision resolution / precedence.** When two activated libraries define
+  the same flat name, decide resolution (e.g. reference-order precedence with
+  source-written qualifiers pinning, and a diagnostic on genuine ambiguity),
+  faithfully reproducing the host's behavior. A library and the standard
+  surface are not part of this:
+  [ADR-0074](../adrs/0074-a-vendor-library-of-standard-operations-is-a-bundled-definition.md)
+  proposes that a library never replaces a standard name, and that a vendor
+  library of standard operations, such as `Tc2_Standard`, is a bundled
+  definition whose names the profile's base set does not declare.
 - **Cross-library / cross-vendor mixing** as a supported configuration.
 - **Bindings** — a per-version manifest table (see
   [Compatibility Library Format §Future](compatibility-library-format.md)) mapping
   a POU to a **VM intrinsic** or **declare-only**, plus the fail-if-unimplemented
   rule (a call to a declare-only POU is a compile error). Omitted from the first
   increment, which ships only fully-defined ST.
-- **Accept source-written namespace qualifiers** (`Tc2_Standard.TON`), mapping the
-  qualifier to its library. Needed only if some library requires the qualified
-  form; no known Tier A/B library does.
+- **Accept source-written namespace qualifiers beyond type names and function
+  calls.** A prefix on a type name and on a function call is accepted (*A
+  prefix on a type name*, *A prefix on a function call*). Still deferred: a
+  prefix on a global (`Tc2_System.PI`), where `a.b` already reads as a
+  structured variable; and a project's `<Namespace>` when it differs from the
+  library's name. A `Tc2_Standard` prefix is proposed in
+  [Base Sets and Library Definitions](base-sets-and-library-definitions.md): with
+  `Tc2_Standard` activated, `Tc2_Standard.TON` names its `TON` and
+  `Tc2_Standard.LEN(STR := s)` calls its `LEN`.
 - **In-source pragmas** to express flag/library intent, if ever needed.
 
 ## Alternatives Considered
@@ -448,10 +616,11 @@ Prior open questions are now decided:
 - **Tier C** (vendored third-party, e.g. OSCAT) is **not** shipped through this
   mechanism — it is a separate distribution mechanism (see *Non-Goals*).
 - **Dialects never auto-activate libraries** — dialect and vendor are independent
-  axes (**REQ-CL-analyzer-006**).
-- **Qualified access** — the first increment injects **flat names only**;
-  accepting a source-written `Namespace.Symbol` qualifier is deferred until a
-  library requires it (see *Future Goals*). None known do.
+  axes (REQ-CL-analyzer-006).
+- **Qualified access** — names inject **flat**. A prefix the source writes on a
+  type name or a function call is accepted when it names the library that
+  declares the type or function (*A prefix on a type name*, *A prefix on a
+  function call*); prefixes elsewhere are deferred (see *Future Goals*).
 - **Version matching** and the **`.plcproj` shape** — *Reference matching* and the
   *Appendix*.
 
@@ -500,7 +669,7 @@ Implications for this design:
 - A `<SystemLibrary>true</SystemLibrary>` child marks CODESYS/visualization
   system libraries (e.g. `Recipe Management`, `VisuElems`). These are not
   vendor-authored ST we would bundle; the first increment skips them.
-- The version is commonly `*`, so **REQ-CL-sources-003** name matching is the
+- The version is commonly `*`, so REQ-CL-sources-003 name matching is the
   load-bearing rule; version matching is the residual open question above.
 
 ## References

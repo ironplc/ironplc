@@ -73,7 +73,11 @@ In the TwinCAT XML format, methods are separate XML elements within the POU:
 
 The `twincat_parser.rs` module needs to iterate over `Method` child elements and parse each one, then attach the parsed methods to the parent FB in the AST.
 
-**AST representation:** New `MethodDeclaration` variant within function block declarations, containing the method name, return type, variable sections, and body.
+**Position in the text form:** methods and properties go between the function block's VAR blocks and its body. That is the only order RuSTy accepts (its parser: "function blocks have to start with the method declarations before their implementation"), and the order of the IEC 61131-3 Ed. 3 `FB_Decl` production, `(Method_Decl)* (FB_Body)?`, as recalled; issue #1433 tracks confirming that against the standard's text. TwinCAT and CODESYS keep each member as a separate object, so neither has a textual order of its own. `twincat_parser.rs` therefore inserts the `<Method>` and `<Property>` elements before the POU's `<Implementation>` text, even though they follow it in the XML. No target accepts a body before a member, so IronPLC rejects it with P0002 rather than accept both orders (ADR-0036; issue #1423).
+
+**Members of a PROGRAM:** TwinCAT and CODESYS also add methods and properties below a `PROGRAM`, and RuSTy's grammar accepts them in one. IEC 61131-3 Ed. 3 declares members only in a function block (as recalled; the text was not checked), so `--allow-program-methods` gates them: on for the `rusty`, `codesys` and `twincat` dialects, off for `iec61131-3-ed3`. The grammar takes them where it takes a function block's, and `rule_pou_member_allowed` enforces the flag (ADR-0040). `twincat_parser.rs` inserts a program's `<Method>` and `<Property>` elements as it does a function block's; a `FUNCTION`'s are still dropped. A program calls its methods by bare name, which IronPLC does not resolve yet (P9999).
+
+**AST representation:** `MethodDeclaration` within function block and program declarations, containing the method name, return type, variable sections, and body.
 
 #### 1.2 `PROPERTY` / `END_PROPERTY` with `Get`/`Set`
 
@@ -114,11 +118,11 @@ In TwinCAT XML:
 </Property>
 ```
 
-**Design:** `Property`, `EndProperty`, `EndGet` and `EndSet` are keyword tokens, demoted to identifiers unless `allow_fb_inheritance` is set, like `Method`/`EndMethod`. `GET` and `SET` are **not** tokens: the property rule matches an identifier spelled `GET`/`SET` (any case) where an accessor starts. A keyword token would break TwinCAT code under `--dialect twincat`, where the flag is on and `SET` is an ordinary name (the `RS` block's input is `SET`). `GET` and `SET` are each optional, in that order. Properties and methods may interleave after the function block body, as TwinCAT stores them in file order. The `twincat_parser.rs` module rebuilds this text form from a `<Property>` element: its `<Declaration>` holds only the header, and each `<Get>`/`<Set>` child has its own `<Declaration>` (VAR blocks only) and `<Implementation>`.
+**Design:** `Property`, `EndProperty`, `EndGet` and `EndSet` are keyword tokens, demoted to identifiers unless `allow_fb_inheritance` is set, like `Method`/`EndMethod`. `GET` and `SET` are **not** tokens: the property rule matches an identifier spelled `GET`/`SET` (any case) where an accessor starts. A keyword token would break TwinCAT code under `--dialect twincat`, where the flag is on and `SET` is an ordinary name (the `RS` block's input is `SET`). `GET` and `SET` are each optional, in that order. Properties and methods may interleave, in TwinCAT's file order, between the function block's VAR blocks and its body (see §1.1). The `twincat_parser.rs` module rebuilds this text form from a `<Property>` element: its `<Declaration>` holds only the header, and each `<Get>`/`<Set>` child has its own `<Declaration>` (VAR blocks only) and `<Implementation>`.
 
 **AST representation:** `PropertyDeclaration` (in `dsl/src/oop.rs`) holds the name, the type (`FunctionReturnType`, as a method's return type), and `get`/`set: Option<MethodDeclaration>`, and sits in `FunctionBlockDeclaration::properties`. Each accessor is represented as the method it behaves as: `GET` is a method named after the property with the property type as its return type, and `SET` is a method with no return type and one implicit `VAR_INPUT` named after the property that holds the assigned value. Every scope-aware analyzer pass therefore handles an accessor body as a method body, and a property read or write can later compile to an ordinary method call (ADR-0041 Phase 1).
 
-**As shipped (syntax):** declarations parse from ST and `.TcPOU`, render through plc2plc, and their accessor bodies are analyzed. Using a property (`fb.P`, `fb.P := x`, or a bare `P` inside the function block) reports P9999. Not yet parsed: access modifiers (`PROPERTY PUBLIC`, issue #1424). Properties in an `INTERFACE` are parsed as prototypes, see §1.3.
+**As shipped (syntax):** declarations parse from ST and `.TcPOU`, render through plc2plc, and their accessor bodies are analyzed. Using a property (`fb.P`, `fb.P := x`, or a bare `P` inside the function block) reports P9999. Member qualifiers on a property (`PROPERTY PUBLIC`) parse and are checked like those of a method (#1884); an `ABSTRACT` property's requirements are not checked yet. Properties in an `INTERFACE` are parsed as prototypes, see §1.3.
 
 #### 1.3 `INTERFACE` / `END_INTERFACE`
 
@@ -229,7 +233,7 @@ So the access specifier comes first, `FINAL` and `ABSTRACT` exclude each other, 
 - **Empty method body.** An `ABSTRACT` method has no body, so a method body may be empty, unlike a function body.
 - **Metadata only.** Access is not enforced (ADR-0041 lists it as a non-goal), and neither is `FINAL`: a `PRIVATE` method can be called from outside, and a `FINAL` function block can be extended. Qualifiers do not report P9999. An `ABSTRACT` method can only be valid inside an `ABSTRACT` function block, which already reports it.
 - **No `VAR` access specifiers.** TwinCAT 4024 rejects them, so they are not parsed.
-- **Properties** take the same qualifiers (`PROPERTY PUBLIC`). Not parsed yet; see §1.2.
+- **Properties** take the same qualifiers (`PROPERTY PUBLIC`). Parsed and checked for order and combination; the `ABSTRACT` rules for a property are not checked (not probed in XAE); see §1.2.
 
 #### 1.6 `THIS^` and `SUPER^`
 
@@ -242,7 +246,7 @@ SUPER^.Start();
 
 **Design:** Add `This` and `Super` as keyword tokens. Both are promoted from identifiers by the token transform, ensuring consistent treatment. The parser recognizes `THIS^` and `SUPER^` as primary expressions (like variable references) that can be followed by member access (`.`). The `^` is the existing dereference operator in IEC 61131-3. In the AST, these map to new expression variants.
 
-**As shipped (analysis):** `THIS^` has the type of the enclosing function block (in its body, methods and property accessors) and `SUPER^` that of its `EXTENDS` base (`SymbolEnvironment::self_type`). `THIS^.x` is the block's own or inherited field even where a method parameter or local named `x` hides it; `SUPER^.x` looks only at inherited fields. `THIS^.M()` resolves along the block's `EXTENDS` chain and `SUPER^.M()` along the base's. `THIS^` outside a function block and `SUPER^` without a base are P4074. A value of the wrong type assigned to a member, and a bit or partial access or array subscript through one, are checked like any other variable. Not yet supported (P9999): code generation for both, and `THIS^`/`SUPER^` used as a value on its own. `SUPER^()` is a syntax error (P0002). As with any instance, a member that doesn't exist is not reported yet.
+**As shipped (analysis):** `THIS^` has the type of the enclosing function block (in its body, methods and property accessors) and `SUPER^` that of its `EXTENDS` base (`SymbolEnvironment::self_type`). `THIS^.x` is the block's own or inherited field even where a method parameter or local named `x` hides it; `SUPER^.x` looks only at inherited fields. `THIS^.M()` resolves along the block's `EXTENDS` chain and `SUPER^.M()` along the base's. `THIS^` outside a function block and `SUPER^` without a base are P4074. A value of the wrong type assigned to a member, and a bit or partial access or array subscript through one, are checked like any other variable. A method call through either is compiled (REQ-LOW-lowering-221, REQ-LOW-codegen-222); a `THIS^` call of a method that a block extending the calling one overrides is P9999, since it needs dynamic dispatch (REQ-CB-analyzer-068). Not yet supported (P9999): code generation for a member reached through either, and `THIS^`/`SUPER^` used as a value on its own. `THIS` without the caret is a pointer to the instance, specified in [adr-and-pointer-to.md](adr-and-pointer-to.md#this-as-a-value). `SUPER^();`, a statement that calls the base block's body, parses as `StmtKind::BaseBodyCall`. It holds its `SUPER^`, so it is checked as any other `SUPER^` is (P4074 without a base), and code generation reports it as P9999. Only the empty argument list is parsed: the TwinCAT corpus that motivated it (#2579) calls it with no arguments, and no target was checked for arguments. `THIS^()` is a syntax error. As with any instance, a member that doesn't exist is not reported yet.
 
 ### Priority 2: Type System Extensions
 
@@ -278,7 +282,7 @@ END_UNION;
 END_TYPE
 ```
 
-**Design:** Add `Union` and `EndUnion` as keyword tokens. The parser recognizes `UNION ... END_UNION` as a type body within a `TYPE` declaration, parallel to `STRUCT ... END_STRUCT`. In the AST, unions are a new type declaration variant.
+**Design:** See [UNION Type Declarations](union-types.md). `UNION` and `END_UNION` are keyword tokens behind `--allow-union`. The parser recognizes `UNION ... END_UNION` as a type body within a `TYPE` declaration, parallel to `STRUCT ... END_STRUCT`. In the AST, a union is a structure declaration whose members overlap, not a new type declaration variant.
 
 #### 2.3 Additional Time Types
 
@@ -292,6 +296,37 @@ END_VAR
 ```
 
 **Design:** Add these as keyword tokens. They are handled identically to the existing `TIME`, `DATE`, `TOD`, `DT` types — the parser recognizes them as elementary type names. Their semantics (64-bit resolution) are a future semantic analysis concern.
+
+#### 2.3.1 Time of Day Without Seconds
+
+A time-of-day or date-and-time literal may leave out the seconds: `TOD#12:30`, `DT#2000-01-01-00:00` (likewise `TIME_OF_DAY#`, `LTOD#`, `DATE_AND_TIME#` and `LDT#`). IEC 61131-3 requires them (`day_hour ':' day_minute ':' day_second`). TwinCAT accepts the form: TcUnit's Verifier project uses both `DT#2000-01-01-00:00` and `TOD#11:11`. CODESYS, on which TwinCAT 3 is built, is enabled with it too.
+
+**Design:** The grammar's `daytime` reads the seconds as optional, and a literal without them has zero seconds; nothing in the AST records that they were left out, so the literal renders back with `:00` seconds, a spelling every dialect parses. Under ADR-0040 the grammar accepts the form in every configuration, and the token rule `rule_token_no_time_of_day_without_seconds` reports it as P0014 unless `--allow-time-of-day-without-seconds` is set (by the `codesys` and `twincat` dialects). The rule counts the `:` of the literal that a number directly follows, as the grammar does, so the `:` that ends a CASE label is not mistaken for one; seconds written after a gap (`TOD#12:30 :00`) are left to the parser to report as a syntax error.
+
+#### 2.4 Subrange as an Array Element Type
+
+```
+VAR_GLOBAL
+    CurrentTest : ARRAY[1..GVL_Param_TcUnit.MaxNumberOfTestSuites]
+        OF UINT(1..GVL_Param_TcUnit.MaxNumberOfTestsForEachTestSuite);
+END_VAR
+```
+
+TwinCAT and CODESYS accept a subrange written in place as the element type of
+an array; TcUnit 1.3.1 declares one in `GVL_TcUnit`. IEC 61131-3 does not:
+Ed. 2 gives the element type as a `non_generic_type_name` and Ed. 3 as a
+`data_type_access`, both of which only name a type. The parser accepts the form
+in every dialect, as `ArrayElementType::Subrange`, and
+`rule_array_subrange_element_allowed` enforces `--allow-array-subrange-element`
+(P4116; ADR-0040), on for the `codesys` and `twincat` dialects. A reference
+element (`ARRAY[..] OF REF_TO T`) takes no subrange.
+
+The element type is the anonymous subrange type a variable declared with the
+same subrange in place gets, built by the same `intermediates::subrange` rule,
+so a bound may be anything a variable's subrange bound may be. An element
+without an initial value starts at the lower bound, and a constant outside the
+range, whether initializing an element or assigned to one, is P2026, as for an
+array of a named subrange type.
 
 ### Priority 3: Variable Sections and Misc
 
@@ -351,7 +386,7 @@ And region markers:
 {endregion}
 ```
 
-**Design:** Same approach as the [Siemens SCL pragma design](siemens-scl-dialect.md#12-curly-brace-pragmas). A token transform collapses `LeftBrace ... RightBrace` sequences into `Pragma` tokens that are skipped during parsing. The content inside pragmas is opaque.
+**Design:** Same approach as the [Siemens SCL pragma design](siemens-scl-dialect.md#12-curly-brace-pragmas). A token transform collapses `LeftBrace ... RightBrace` sequences into `Pragma` tokens that are skipped during parsing. The content inside pragmas is opaque to the grammar. What an attribute says about a declaration is read from the declaration's tokens (`compiler/parser/src/attribute.rs`): `{attribute 'qualified_only'}` above the first `VAR_GLOBAL` of a GVL is recorded on its `GlobalVariableList`.
 
 For TwinCAT, pragmas are always present (they appear in virtually every `.TcPOU` file), so the pragma collapsing transform should be automatically enabled for the TwinCAT dialect.
 
@@ -441,9 +476,10 @@ This is unambiguous because in IEC 61131-3, `:=` is the assignment operator and 
 ```
 pAddr := ADR(myVariable);      // get pointer to variable
 nSize := SIZEOF(myStruct);     // get size in bytes
+nSize := SIZEOF(BOOL);         // the size of a type
 ```
 
-**Design:** `ADR`, `SIZEOF`, `BITADR`, and `INDEXOF` are function-like operators. Since they look syntactically identical to function calls (identifier followed by parenthesized arguments), the parser already handles them as function call expressions. They only need special handling during semantic analysis, not parsing. No parser changes needed.
+**Design:** `ADR`, `SIZEOF`, `BITADR`, and `INDEXOF` are function-like operators. Since they look syntactically identical to function calls (identifier followed by parenthesized arguments), the parser already handles them as function call expressions. They only need special handling during semantic analysis, not parsing. The exception is `SIZEOF` of an elementary type's name, whose keyword otherwise starts a typed literal; see [adr-and-pointer-to.md](adr-and-pointer-to.md).
 
 #### 3.8 Diagnostic Pseudo-Variables
 
@@ -487,6 +523,14 @@ END_TYPE
 
 **Design:** After the closing `)` of an enum value list, the parser optionally accepts a type name specifying the underlying type. This is stored as metadata on the enum declaration AST node.
 
+#### 3.11 Unary Plus
+
+```
+nT := ( +    0.0000003337 * t );
+```
+
+**Design:** IEC 61131-3 Ed. 2 has two unary operators, `-` and `NOT` (B.3.1); a `+` belongs to a literal only when it is written directly against the digits. TwinCAT and CODESYS accept a unary plus wherever a unary minus may be written. The parser recognizes it in every dialect as `UnaryOp::Pos`, and `rule_unary_plus_allowed` enforces `--allow-unary-plus` (P4110; ADR-0040), on for the `codesys` and `twincat` dialects. Whether RuSTy and IEC 61131-3 Ed. 3 accept it has not been checked, so those dialects leave it off. See [Unary plus](expression-type-resolution.md#unary-plus) for its typing.
+
 ## Keyword Promotion Is Gated by Dialect and Flags
 
 Whether a non-standard keyword is recognized is decided entirely by the active
@@ -507,11 +551,183 @@ pub fn apply(tokens: &mut [Token], options: &CompilerOptions) {
 }
 ```
 
+`PROPERTY` and `THIS` are keywords under `allow_fb_inheritance` as the rest
+are, but each needs a flag of its own too, because a target can have methods,
+inheritance and interfaces and refuse both (the Open Industry Project's engine
+documents that it does). `rule_property_allowed` enforces `--allow-property`
+(P4142) in the analyzer (ADR-0040). `rule_token_no_this_pointer` enforces
+`--allow-this-pointer` (P4143) in the parser, for `THIS^` and for `THIS` as a
+value; `SUPER^` needs only `--allow-fb-inheritance`. The second checks tokens
+because the analyzer writes a bare call of a block's own method as a call on
+`THIS^`, which the source does not spell. The grammar and the keyword demotion
+do not change. Every dialect that enables
+`--allow-fb-inheritance` enables both.
+
 The flag-to-dialect mapping is declared once in the `define_compiler_options!`
 table in `compiler/parser/src/options.rs` (for example `--allow-fb-inheritance`
 is enabled for the `Rusty` and `Codesys` dialects). This dialect table is the
 single place that records which dialects accept a given extension — there is no
 separate per-extension enumeration of vendors.
+
+#### 3.11 Positional Inputs Before Named Ones
+
+```
+dr := co_refract_forward(old_alt, P := P, T := T, clamped => c);
+```
+
+TwinCAT builds a call whose positional inputs come before its named ones,
+though its manual says a call may not mix the two. The call parses as any call
+does; `--allow-positional-prefix-call` decides whether it binds. TwinCAT also
+builds a call that names its first inputs, in order, and passes the rest by
+position, as TcUnit does in `FIND(STR1 := s, '.')`;
+`--allow-positional-after-named-call` decides whether that binds. [Call
+Binding](call-binding.md#normal-form) records how each binds and the evidence
+for what TwinCAT and CODESYS accept.
+
+#### 3.12 Function Without a Return Type
+
+```
+FUNCTION WRITE_PROTECTED_INT
+VAR_INPUT
+    Ptr : POINTER TO INT;
+    Value : INT;
+END_VAR
+```
+
+TwinCAT and CODESYS accept a `FUNCTION` declared without `: type`; TcUnit 1.3.1
+declares 26 of its functions this way, `TEST` and `RUN` among them. IEC 61131-3
+Ed. 2 requires the return type. The parser accepts the declaration in every
+dialect, with `FunctionDeclaration::return_type` `None`, the model a method
+without a return type already has, and `rule_function_return_type_allowed`
+enforces `--allow-function-without-return-type` (P4114; ADR-0040), on for the
+`codesys` and `twincat` dialects.
+
+Such a function has no result: no variable of its name is declared in its body,
+and a call of it leaves no value. TcUnit calls each of these functions only as a
+statement (`--allow-function-call-statement`), and never assigns to the
+function's name, so IronPLC rejects both other uses: calling one in an
+expression is P4115 (`rule_function_call_without_result`), and assigning to its
+name is an assignment to an undeclared variable (P4007). A `VOID` spelling of the
+return type is not accepted; TcUnit does not use one.
+
+#### 3.13 Calling an Element of an Array of Function Block Instances
+
+```
+TestDuplicateNameTrigger[IteratorCounter](CLK := TRUE);
+```
+
+TwinCAT calls an element of an array of function block instances, and the
+call runs that element (confirmed in XAE 4024.66, issue 2702); TcUnit 1.3.1
+does so in `FB_TestSuite`. IEC 61131-3 does not: Ed. 2 calls an instance by
+`fb_name`, an identifier, and Ed. 3 by `FB_Instance_Name`, a name a namespace
+may qualify and `^` may dereference. The parser accepts the call in every
+dialect when its instance is a variable reference that ends in a subscript
+(`arr[i]`, `grid[i, j]`, `gvl.arr[i]`), as an `FbCall` whose `InstancePath`
+follows those steps, and `rule_array_element_fb_call_allowed` enforces
+`--allow-array-element-fb-call` (P4123; ADR-0040), on for the `twincat`
+dialect only. CODESYS was not checked. The element is checked as a named
+instance is, and its subscripts as any variable reference's. Lowering
+selects the element once, before the inputs (REQ-LOW-lowering-230). The
+bytecode backend lays out an array of instances that a program declares,
+that is a global (REQ-LOW-codegen-231), or that a function block's field
+holds (REQ-LOW-codegen-232); one that a function or a method declares, or
+that a function block declares in `VAR_TEMP`, is P9999 (issue 2211).
+
+#### 3.14 A Variable Reached Through a GVL's Name
+
+```
+GVL_TcUnit.AdsMessageQueue.WriteLog(MsgCtrlMask := ADSLOG_MSGTYPE_HINT, ...);
+nCount := GVL_A.Counter + 1;
+```
+
+TwinCAT reaches a variable that a global variable list (`.TcGVL`) declares
+through the list's name, and requires it for a list with
+`{attribute 'qualified_only'}`; TcUnit 1.3.1 does so throughout. The parser
+reads `GVL.x` as a field of a variable, and the analyzer decides when the
+name before the period is a list ([Variable Binding](variable-binding.md),
+section 6). No `--allow` flag gates the reference: the list itself is the
+extension, which `--allow-top-level-var-global` enables. Each of a list's
+variables is a global of the lowered program (REQ-EM-lowering-055,
+REQ-LOW-lowering-231).
+
+#### 3.15 An Array Element as a FOR Control Variable
+
+```
+FOR Offset[1] := 0 TO SizeOfExpecteds[1] - 1 DO
+```
+
+TcUnit 1.3.1 counts with an element of a local array in the
+`AssertArray2dEquals_*` and `AssertArray3dEquals_*` methods of
+`FB_TestSuite`, always with integer literal subscripts (issue 3022). IEC
+61131-3 does not: Ed. 2 has `control_variable ::= identifier`, and Ed. 3's
+control variable is an identifier too. Neither the TwinCAT nor the CODESYS
+documentation says what the counter may be, so the basis is what TwinCAT is
+observed to accept: TcUnit builds with it. The parser accepts an identifier
+followed by one subscript list in every dialect, and
+`rule_for_control_allowed` enforces `--allow-array-element-for-control`
+(P4134; ADR-0040), on for the `twincat` dialect only. CODESYS was not
+checked. A structure member or a dereference as the control variable is
+still a syntax error.
+
+With the flag, a subscript that is not an integer literal (after constant
+folding) is P4135. No toolchain documents whether such a subscript is
+evaluated once or on every iteration, and the two count different elements
+when the body changes it, so IronPLC accepts neither until one is observed.
+The element is otherwise checked as a variable is: its element type is held
+to an integer (P4091), and the loop writes the array. Lowering counts with
+the element in place (REQ-LOW-lowering-237).
+
+#### 3.16 A `CASE` Label Written With Its Type
+
+```
+CASE nState OF
+    INT#5..INT#7: bRun := TRUE;
+END_CASE
+```
+
+Beckhoff and CODESYS both document that "you can use typed constants wherever
+you can use normal constants", and that a `CASE` label is a constant, a
+literal or a constant expression. IEC 61131-3 Ed. 2 has a `signed_integer`,
+which has no type. RuSTy parses an expression as a label. The parser accepts
+the type in every dialect, and `rule_typed_case_label_allowed` enforces
+`--allow-typed-case-labels` (P4136), on for `rusty`, `codesys` and `twincat`.
+
+A typed label is the value it states: it must be a value of its own type and
+one the selector's type can hold (P2026), but the two types need not be the
+same.
+
+#### 3.17 A Subrange's Default Written With Its Type
+
+```
+nLevel : INT(1..5) := INT#3;
+```
+
+Beckhoff and CODESYS both document that "you can use typed constants wherever
+you can use normal constants". IEC 61131-3 Ed. 2 has a `signed_integer`,
+which has no type, as a subrange's default. RuSTy parses an expression there.
+The parser accepts the type in every dialect, and
+`rule_typed_subrange_default_allowed` enforces
+`--allow-typed-subrange-default` (P4137), on for `rusty`, `codesys` and
+`twincat`.
+
+#### 3.18 An Incomplete Address on a Structure's Element
+
+```
+TYPE ST_Io : STRUCT
+    bStart AT %I* : BOOL;
+END_STRUCT END_TYPE
+```
+
+Beckhoff's *AT-Declaration* page describes `AT` on "structure or function
+block components". CODESYS's *Structure* page says "the AT declaration is not
+permitted here". RuSTy parses an address on a structure's element, complete
+or not, and collects it in its hardware map.
+`rule_structure_member_address_allowed` enforces
+`--allow-structure-member-address` (P4138), on for `rusty` and `twincat`. A
+complete address on an element is still a syntax error: it would put every
+variable of the type at one address, which IronPLC does not implement. No
+toolchain is known to take an address on a union's element, so that is a
+syntax error too.
 
 ## Parser Integration
 
@@ -701,13 +917,10 @@ TypeSpec:
     + PointerTo(Box<TypeSpec>)     // POINTER TO type
     + ReferenceTo(Box<TypeSpec>)   // REFERENCE TO type
 
-// In data type declarations:
-DataTypeDeclarationKind:
-    + Union(UnionDeclaration)      // UNION ... END_UNION
-
-pub struct UnionDeclaration {
-    pub type_name: TypeName,
-    pub elements: Vec<StructureElementDeclaration>,  // reuses struct field representation
+// In structure declarations (UNION ... END_UNION, see union-types.md):
+pub struct StructureDeclaration {
+    // ... existing fields ...
+    pub layout: MemberLayout,  // NEW: Sequential (STRUCT) or Overlapping (UNION)
 }
 
 // Enum extension for underlying type:
@@ -1009,7 +1222,7 @@ This test lives in `compiler/parser/src/tests/` alongside the other parser tests
    - Enum underlying types
    - `AND_THEN` / `OR_ELSE` short-circuit operators
    - `CONTINUE` statement
-   - DSL: `PointerTo`, `ReferenceTo`, `UnionDeclaration`, `RefAssign`, `Continue`, `AndThen`/`OrElse`
+   - DSL: `PointerTo`, `ReferenceTo`, `MemberLayout`, `RefAssign`, `Continue`, `AndThen`/`OrElse`
    - `LanguageExtension` impls on new nodes
 
 4. **Phase 4 — Advanced features**:

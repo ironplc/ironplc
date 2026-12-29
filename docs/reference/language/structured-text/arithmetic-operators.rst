@@ -43,6 +43,9 @@ Syntax
    * - ``-``
      - ``-a``
      - Unary negation
+   * - ``+``
+     - ``+a``
+     - Unary plus (the operand unchanged); requires ``--allow-unary-plus``
 
 Description
 -----------
@@ -50,8 +53,8 @@ Description
 Arithmetic operators apply to integer types (``SINT``, ``INT``, ``DINT``,
 ``LINT``, ``USINT``, ``UINT``, ``UDINT``, ``ULINT``) and floating-point types
 (``REAL``, ``LREAL``). For integer division, the result is truncated toward
-zero. The ``MOD`` operator returns the remainder of integer division and is
-defined only for integer types.
+zero. The ``MOD`` operator returns the remainder of integer division and is not
+defined for floating-point types.
 
 When the two operands have different numeric types, the narrower one widens
 to the wider, and the operation is carried out at the wider type, which is
@@ -112,6 +115,18 @@ multiplication, division, and modulo.
 Negating a ``BOOL``, a time of day, a date or a date and time is an error
 (:doc:`P4049 </reference/compiler/problems/P4049>`). Use ``NOT`` to invert a
 ``BOOL``.
+
+Unary plus
+~~~~~~~~~~
+
+.. include:: ../../../includes/requires-dialect-extension.rst
+
+The unary plus operator ``+a`` yields its operand unchanged. It takes the
+operands negation takes, at the same precedence, and has the operand's type.
+IEC 61131-3 has no unary plus: a plus sign is part of a literal only when it
+is written directly against the digits, as in ``+0.5``, which is always
+allowed. ``(+x)`` and ``+    0.5``, with white space after the sign, need
+``--allow-unary-plus`` (:doc:`P4110 </reference/compiler/problems/P4110>`).
 
 Example
 -------

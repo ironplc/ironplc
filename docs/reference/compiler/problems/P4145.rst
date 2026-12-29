@@ -1,0 +1,62 @@
+=====
+P4145
+=====
+
+.. problem-summary:: P4145
+
+This error occurs when a call names its first inputs, in declaration order,
+and passes the rest by position, without the
+``--allow-positional-after-named-call`` compiler flag.
+
+IEC 61131-3 has two call forms: a formal call names every input, and a
+non-formal call gives every input by position. A call that names some inputs
+and passes others by position is neither. TwinCAT accepts this one shape: the
+named inputs come first and are the callee's first inputs, in order, and the
+positional inputs supply the inputs after them.
+
+Example
+-------
+
+The following code will generate error P4145:
+
+.. code-block::
+
+   FUNCTION Diff : INT
+   VAR_INPUT
+       A : INT;
+       B : INT;
+   END_VAR
+       Diff := A - B;
+   END_FUNCTION
+
+   PROGRAM main
+   VAR
+       x : INT;
+   END_VAR
+       x := Diff(A := 1, 2);
+   END_PROGRAM
+
+To fix this error, name every input, or give every input by position:
+
+.. code-block::
+
+   FUNCTION Diff : INT
+   VAR_INPUT
+       A : INT;
+       B : INT;
+   END_VAR
+       Diff := A - B;
+   END_FUNCTION
+
+   PROGRAM main
+   VAR
+       x : INT;
+   END_VAR
+       x := Diff(A := 1, B := 2);
+       x := Diff(1, 2);
+   END_PROGRAM
+
+Or enable the extension:
+
+.. |flag| replace:: ``--allow-positional-after-named-call``
+.. include:: /includes/enabled-by-flag.rst

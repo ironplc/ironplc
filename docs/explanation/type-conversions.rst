@@ -177,8 +177,9 @@ A ``REAL`` value (from a variable, field, or return value, not just a bare
 literal) can implicitly widen to ``LREAL``. This is always lossless: every
 32-bit ``REAL`` value is exactly representable in 64-bit ``LREAL``.
 
-The reverse direction, ``LREAL`` to ``REAL``, is never implicit because it can
-lose precision. Use an explicit conversion such as ``LREAL_TO_REAL(x)``.
+The reverse direction, ``LREAL`` to ``REAL``, can lose precision. Use an
+explicit conversion such as ``LREAL_TO_REAL(x)``, or see
+:ref:`narrowing-conversions` for the flag that makes it implicit.
 
 Bit-string widening
 ~~~~~~~~~~~~~~~~~~~
@@ -294,6 +295,47 @@ result to an ``INT`` needs an explicit conversion:
        i := DINT_TO_INT(i + d); (* narrowing needs a conversion *)
 
 ----------------------------
+Aliases
+----------------------------
+
+A type declared as another name for an existing type, such as
+``TYPE Speed : INT; END_TYPE``, is compatible wherever the type it names is.
+No conversion is needed in either direction, or between two aliases of the
+same type. This applies to assignments, to the inputs and results of functions
+and to the inputs of function blocks and methods, in every dialect:
+
+.. code-block::
+
+   TYPE
+       Speed : INT;
+       Name : STRING[80];
+   END_TYPE
+
+   FUNCTION SET_SPEED : BOOL
+   VAR_INPUT
+       target : Speed;
+       label : Name;
+   END_VAR
+       SET_SPEED := target > 0;
+   END_FUNCTION
+
+   PROGRAM main
+   VAR
+       i : INT := 5;
+       ok : BOOL;
+   END_VAR
+       (* Accepted: an INT for a Speed, a string literal for a Name *)
+       ok := SET_SPEED(target := i, label := 'conveyor');
+   END_PROGRAM
+
+The implicit conversions described above apply through the alias too, and so do
+their limits: a ``DINT`` does not fit a ``Speed``, because it does not fit an
+``INT``. An alias of an enumeration is the same enumeration, while two
+enumerations declared separately are different types.
+
+.. _narrowing-conversions:
+
+----------------------------
 Narrowing Conversions
 ----------------------------
 
@@ -308,6 +350,72 @@ lose data, so IronPLC requires an explicit conversion function:
    END_VAR
        small := DINT_TO_INT(big);  (* explicit narrowing *)
 
+Some compilers, RuSTy among them, narrow an integer without a conversion
+function. To compile code that relies on this, pass
+``--allow-implicit-integer-conversion``. Any integer or bit-string type then
+converts to any other where a value is assigned or passed, including between
+signed and unsigned types. The target keeps the low bits of the value:
+
+.. code-block::
+
+   VAR
+       big : DINT := 100000;
+       small : INT;
+       negative : DINT := -1;
+       unsigned : UDINT;
+   END_VAR
+       small := big;          (* -31072, the low 16 bits of 100000 *)
+       unsigned := negative;  (* 4294967295, the same 32 bits *)
+
+.. warning::
+
+   With this flag, IronPLC does not report a value that changes. No profile
+   enables it, not even ``rusty``: RuSTy itself warns about these
+   conversions. Prefer an explicit conversion function in code you can change.
+
+The flag does not apply to ``BOOL``, ``REAL`` or ``LREAL``, to a
+``VAR_IN_OUT``, or to the operands of an operator. A constant that the target
+cannot hold is still :doc:`P2026 </reference/compiler/problems/P2026>`.
+
+LREAL to REAL
+~~~~~~~~~~~~~
+
+An ``LREAL`` does not fit a ``REAL`` either, so IronPLC requires
+``LREAL_TO_REAL``. TwinCAT converts without it. Code written for TwinCAT relies
+on this where it stores the result of ``EXPT``, which returns ``LREAL`` in the
+``twincat`` profile, in a ``REAL``. To compile such code, pass
+``--allow-implicit-real-narrowing``. An ``LREAL`` then converts to ``REAL``
+where a value is assigned or passed. The target receives the nearest ``REAL``,
+the value ``LREAL_TO_REAL`` returns:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 30 40
+
+   * - ``LREAL`` value
+     - ``REAL`` value
+     - Reason
+   * - ``16777217.0``
+     - ``16777216.0``
+     - ``REAL`` holds about 7 significant digits.
+   * - ``1.0E-300``
+     - ``0.0``
+     - The value is too small for ``REAL``.
+   * - ``1.0E300``
+     - infinity
+     - The value is too large for ``REAL``.
+
+.. warning::
+
+   With this flag, IronPLC does not report a value that changes. No profile
+   enables it, not even ``twincat``: TwinCAT itself warns about this
+   conversion. Prefer ``LREAL_TO_REAL`` in code you can change.
+
+The flag does not apply to integers: a ``DINT`` still needs ``DINT_TO_REAL``.
+Nor does it apply to a ``VAR_IN_OUT``, or to the operands of an operator. A
+literal that is too large for ``REAL``, such as ``LREAL#1.0E300``, is always
+:doc:`P2040 </reference/compiler/problems/P2040>`, also as an initial value.
+
 ----------------------------
 Bit-String Types
 ----------------------------
@@ -320,6 +428,27 @@ above.
 ``BOOL`` under ``ANY_BIT``, it has boolean semantics and is not treated as a
 numeric bit container.
 
+Integer literals as bit strings
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+IEC 61131-3 lets an integer literal represent a bit-string value. IronPLC
+accepts an integer literal written without a type prefix wherever a ``BYTE``,
+``WORD``, ``DWORD`` or ``LWORD`` is expected. The literal can be decimal or
+based (``2#``, ``8#``, ``16#``):
+
+.. playground-with-program::
+   :vars: flags : WORD := 16#1255; mask : BYTE; low_byte : WORD; is_55 : BOOL;
+
+   mask := 16#0F;                         (* mask = 16#0F *)
+   low_byte := flags AND 255;             (* low_byte = 16#0055 *)
+   is_55 := (flags AND 16#00FF) = 16#0055;  (* is_55 = TRUE *)
+
+A literal with a sign, such as ``-1``, is an integer and not a bit-string
+literal. A bitwise operation on literals, such as ``16#0F AND 16#F0``, is a
+bit string, so a bit-string variable accepts it and an integer variable does
+not. An arithmetic operation on literals, such as ``16#0F + 1``, is an
+integer.
+
 Cross-family widening
 ~~~~~~~~~~~~~~~~~~~~~
 
@@ -327,14 +456,16 @@ Widening from a bit-string type to an integer type crosses the ``ANY_BIT`` /
 ``ANY_INT`` boundary and is not part of the IEC 61131-3 standard. IronPLC
 supports this as an extension behind three flags, one per rule:
 ``--allow-cross-family-widening`` for widening to a strictly wider integer,
-``--allow-cross-family-conversion`` for the one equal-width pair, and
-``--allow-int-literal-to-bit-string`` for bare integer literals. All three are
+``--allow-cross-family-conversion`` for the equal-width pairs, and
+``--allow-untyped-int-to-bit-string`` for an integer whose width its context
+decides. All three are
 enabled by default in the ``Rusty``, ``CODESYS`` and ``TwinCAT`` dialects. See
 :doc:`/explanation/enabling-dialects-and-features` for how to enable them.
 
 When the flag is enabled, a bit-string type can widen to an integer type of
-strictly greater bit width. ``DWORD`` to ``UDINT`` is the one equal-width
-exception, described after the table:
+strictly greater bit width. A bit string and the unsigned integer of its
+width, such as ``WORD`` and ``UINT``, convert under a separate flag,
+described after the table:
 
 .. list-table:: Cross-family widening: bit-string to integer (requires ``--allow-cross-family-widening``)
    :header-rows: 1
@@ -374,7 +505,7 @@ exception, described after the table:
      - Yes
      - No
      - No
-     - Yes
+     - No
      - Yes
    * - **LWORD**
      - No
@@ -386,14 +517,17 @@ exception, described after the table:
      - No
      - No
 
-The reverse direction (integer to bit-string) is not implicit, apart from one
-pair. Use explicit conversion functions such as ``INT_TO_BYTE``.
+The reverse direction (integer to bit-string) is not implicit, apart from the
+equal-width pairs below. Use explicit conversion functions such as
+``INT_TO_BYTE``.
 
-``UDINT`` and ``DWORD`` are the one pair that converts implicitly at equal
-width, and the one case where integer to bit-string is implicit. Both
-directions require the ``--allow-cross-family-conversion`` flag — this
-converts rather than widens, which is why it is not the widening flag. The two types
-share a 32-bit slot, so the conversion leaves the bit pattern unchanged:
+A bit string and the unsigned integer of its width — ``BYTE`` and ``USINT``,
+``WORD`` and ``UINT``, ``DWORD`` and ``UDINT``, ``LWORD`` and ``ULINT`` —
+convert implicitly in both directions, and this is the one case where integer
+to bit-string is implicit. It requires the ``--allow-cross-family-conversion``
+flag — this converts rather than widens, which is why it is not the widening
+flag. The two types of a pair share a slot, so the conversion leaves the bit
+pattern unchanged:
 
 .. code-block::
 
@@ -406,16 +540,18 @@ share a 32-bit slot, so the conversion leaves the bit pattern unchanged:
        dwFromUdint := udValue;  (* 16#B2D05E00, the same 32 bits *)
        udFromDword := dwValue;  (* 4294967295, the same 32 bits *)
 
-The exception covers exactly this pair. The other equal-width bit-string and
-unsigned-integer pairs — ``BYTE`` and ``USINT``, ``WORD`` and ``UINT``,
-``LWORD`` and ``ULINT`` — need an explicit conversion function in both
-directions, as do all signed integer types. Without the flag, IronPLC reports
-:doc:`P4035 </reference/compiler/problems/P4035>` for ``UDINT`` and ``DWORD``
-too.
+Signed integer types need an explicit conversion function in both
+directions, even at equal width, and so does a bit string and an unsigned
+integer of different widths, such as ``UINT`` to ``DWORD``. Without the flag,
+IronPLC reports :doc:`P4035 </reference/compiler/problems/P4035>` for the
+equal-width pairs too.
 
-Bare integer literals (e.g. ``0``) can also be passed to bit-string parameters
-when ``--allow-int-literal-to-bit-string`` is enabled. This is literal typing
-rather than widening, so it has its own flag.
+An integer whose width its context decides is accepted where a bit-string
+type is expected only when ``--allow-untyped-int-to-bit-string`` is enabled.
+Such an integer is the result of ``TRUNC``, ``BCD_TO_INT`` or ``SIZEOF``, or
+of an arithmetic operation on literals: ``w := TRUNC(r)`` and
+``b := 16#0F + 1`` need the flag. An integer literal itself needs no flag
+(see `Integer literals as bit strings`_).
 
 Bit-string arithmetic
 ~~~~~~~~~~~~~~~~~~~~~
@@ -427,7 +563,7 @@ IEC 61131-3 defines no arithmetic on bit strings, so ``counter + 1`` where
 :doc:`/explanation/enabling-dialects-and-features` for how to enable it.
 
 With the flag, a ``BYTE``, ``WORD``, ``DWORD`` or ``LWORD`` operand of ``+``,
-``-``, ``*`` or ``/`` is treated as the unsigned integer of its width
+``-``, ``*``, ``/`` or ``MOD`` is treated as the unsigned integer of its width
 (``USINT``, ``UINT``, ``UDINT``, ``ULINT``), and the ordinary widening rules
 apply to it:
 
@@ -438,8 +574,8 @@ apply to it:
   ``INT``, because ``USINT`` widens to ``INT``, but ``WORD + INT`` is an
   error, because ``UINT`` and ``INT`` do not widen to each other.
 
-``BOOL`` is never treated as a number, and ``MOD`` is not included: ``b MOD 2``
-is an error with or without the flag, as ``MOD(b, 2)`` is.
+``MOD`` gives the unsigned remainder: ``DWORD#16#FFFFFFFF MOD 10`` is ``5``.
+``BOOL`` is never treated as a number.
 
 ----------------------------
 Integer and Real Types
@@ -449,8 +585,11 @@ Integer types can implicitly widen to ``REAL`` or ``LREAL`` when the conversion
 is lossless — see the integer to real widening matrix above.
 
 Converting from a real type to an integer type is never implicit because it
-truncates the fractional part. Use explicit conversion functions such as
-``REAL_TO_INT``.
+loses the fractional part. Use an explicit conversion function such as
+``REAL_TO_INT``, which rounds to the nearest integer, or ``TRUNC``, which
+truncates toward zero. See
+:doc:`/reference/standard-library/functions/type-conversions` for how a tie
+rounds.
 
 Bare (untyped) integer literals like ``0`` or ``42`` can be passed to ``REAL``
 or ``LREAL`` parameters because the literal has no declared type and the
@@ -468,4 +607,4 @@ convention is ``<SOURCE>_TO_<TARGET>``:
    INT_TO_REAL(x)      (* integer to real *)
    DINT_TO_INT(x)      (* narrowing: DINT to INT *)
    BYTE_TO_INT(x)      (* bit-string to integer *)
-   REAL_TO_INT(x)      (* real to integer, truncates *)
+   REAL_TO_INT(x)      (* real to integer, rounds to nearest *)

@@ -138,9 +138,11 @@ pub trait Visitor<E> {
 
     dispatch!(SignedInteger);
     dispatch!(SignedIntegerRef);
+    dispatch!(ConstantRef);
 
     // 2.2.1
     dispatch!(IntegerLiteral);
+    dispatch!(TypedInteger);
 
     // 2.2.1
     leaf!(RealLiteral);
@@ -220,6 +222,9 @@ pub trait Visitor<E> {
     dispatch!(StructureElementDeclaration);
 
     // 2.3.3.1
+    dispatch!(StructureInitializationTypeDeclaration);
+
+    // 2.3.3.1
     dispatch!(StructureInitializationDeclaration);
 
     // 2.3.3.1
@@ -229,6 +234,7 @@ pub trait Visitor<E> {
     dispatch!(StringDeclaration);
 
     dispatch!(ReferenceTarget);
+    dispatch!(ReferenceSpec);
     dispatch!(ReferenceDeclaration);
     dispatch!(ReferenceInitializer);
     dispatch!(ReferenceInitialValue);
@@ -239,6 +245,10 @@ pub trait Visitor<E> {
 
     dispatch!(ArraySubranges);
 
+    dispatch!(ArrayBounds);
+
+    dispatch!(VariableBound);
+
     // 2.4.2.1
     dispatch!(Subrange);
 
@@ -246,8 +256,6 @@ pub trait Visitor<E> {
 
     // 2.4.3
     dispatch!(VarDecl);
-
-    dispatch!(EdgeVarDecl);
 
     // 2.4.3.1
     dispatch!(AddressAssignment);
@@ -295,7 +303,12 @@ pub trait Visitor<E> {
 
     dispatch!(LibraryElementKind);
 
+    // Extension
+    dispatch!(GlobalVariableList);
+
     dispatch!(FunctionReturnType);
+    dispatch!(SubrangeReturnType);
+    dispatch!(ReferenceReturnType);
 
     // 2.5.1
     dispatch!(FunctionDeclaration);
@@ -400,9 +413,16 @@ pub trait Visitor<E> {
 
     // 3.2.3
     dispatch!(FbCall);
+    dispatch!(FunctionCallStatement);
     dispatch!(MethodCall);
+    dispatch!(BaseBodyCall);
 
-    dispatch!(MethodReceiver);
+    /// See [`InstancePath::recurse_visit_as_reference`].
+    fn visit_instance_path(&mut self, node: &InstancePath) -> Result<Self::Value, E> {
+        node.recurse_visit_as_reference(self)
+    }
+    dispatch!(PathHead);
+    dispatch!(PathStep);
 
     // 3.2.3
     dispatch!(PositionalInput);
@@ -428,6 +448,7 @@ pub trait Visitor<E> {
     dispatch!(UnaryExpr);
 
     dispatch!(ImplicitConversion);
+    dispatch!(OmittedInput);
 
     dispatch!(Function);
 
@@ -472,6 +493,10 @@ pub trait Visitor<E> {
     dispatch!(DerefVariable);
 
     dispatch!(SelfRefVariable);
+
+    dispatch!(ThisPointer);
+
+    dispatch!(ListVariable);
 }
 
 #[cfg(test)]
@@ -514,7 +539,7 @@ mod test {
 
         fn visit_fb_call(&mut self, fb_call: &FbCall) -> Result<(), ()> {
             let dst = &mut self.names;
-            dst.push_back(fb_call.var_name.to_string());
+            dst.push_back(fb_call.instance.to_string());
             Ok(())
         }
     }
@@ -531,6 +556,8 @@ mod test {
                     vec!["Cnt1", "Cnt2"],
                     "_TMP_AverageVal17_OUT",
                 )]),
+                methods: vec![],
+                properties: vec![],
             })],
         };
 

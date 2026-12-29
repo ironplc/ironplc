@@ -54,7 +54,9 @@ use crate::{
     rule_support::{run_rule, DiagnosticVisitor},
     semantic_context::SemanticContext,
     string_similarity::find_closest_match,
-    symbol_environment::{Resolution, ScopeTracker, SymbolEnvironment, SymbolKind},
+    symbol_environment::{
+        Resolution, ScopeKind, ScopePath, ScopeTracker, SymbolEnvironment, SymbolKind,
+    },
 };
 use ironplc_parser::options::CompilerOptions;
 
@@ -137,7 +139,8 @@ impl Visitor<Infallible> for SymbolScopeChecker<'_> {
             ScopeNode::Function(_)
             | ScopeNode::Method(_)
             | ScopeNode::MethodPrototype(_)
-            | ScopeNode::Interface(_) => None,
+            | ScopeNode::Interface(_)
+            | ScopeNode::GlobalVariableList(_) => None,
         });
         Ok(())
     }
@@ -174,6 +177,34 @@ impl Visitor<Infallible> for SymbolScopeChecker<'_> {
             Label::span(node.name.span(), "Undefined variable"),
         )
         .with_context_id("variable", &node.name);
+        if let Some(suggestion) = suggestion {
+            diagnostic = diagnostic.with_context("did you mean", &suggestion);
+        }
+        self.diagnostics.push(diagnostic);
+        Ok(())
+    }
+
+    /// A variable reached through a named global variable list's name
+    /// (`GVL.nCount`) is one the list declares.
+    fn visit_list_variable(
+        &mut self,
+        node: &ironplc_dsl::textual::ListVariable,
+    ) -> Result<(), Infallible> {
+        let resolution = self.symbols.resolve_list_variable(&node.list, &node.name);
+        if !matches!(resolution, Resolution::Undeclared) {
+            return Ok(());
+        }
+        let list_scope = ScopeKind::Named(ScopePath::from(node.list.clone()));
+        let declared = self.symbols.get_variables_in_scope(&list_scope);
+        let suggestion = find_closest_match(
+            node.name.original(),
+            declared.iter().map(|(name, _)| name.original().as_str()),
+        );
+        let mut diagnostic = Diagnostic::problem(
+            Problem::VariableUndefined,
+            Label::span(node.span(), "Undefined variable"),
+        )
+        .with_context("variable", &node.to_string());
         if let Some(suggestion) = suggestion {
             diagnostic = diagnostic.with_context("did you mean", &suggestion);
         }
@@ -265,6 +296,28 @@ FUNCTION_BLOCK FB_EXAMPLE
     Color := Green;
 END_FUNCTION_BLOCK"
     );
+
+    #[test]
+    fn apply_when_for_control_variable_undeclared_then_error() {
+        let program = "
+PROGRAM main
+VAR
+n : DINT;
+END_VAR
+
+FOR k := 0 TO 3 DO
+n := n + 1;
+END_FOR;
+END_PROGRAM";
+
+        let diagnostics = rule_diagnostics(apply, program, &CompilerOptions::default());
+
+        assert_eq!(
+            diagnostic_codes(&diagnostics),
+            [Problem::VariableUndefined.code()]
+        );
+        assert!(diagnostics[0].described.contains(&"variable=k".to_owned()));
+    }
 
     #[test]
     fn apply_when_typo_in_variable_name_then_suggests_closest_match() {
@@ -678,12 +731,12 @@ VAR
     _speed : REAL;
     y : REAL;
 END_VAR
-y := Running;
 PROPERTY Running : BOOL
 GET
     Running := _speed > 0.0;
 END_GET
 END_PROPERTY
+y := Running;
 END_FUNCTION_BLOCK";
 
         let errors = rule_diagnostics(apply, program, &fb_inheritance_options());

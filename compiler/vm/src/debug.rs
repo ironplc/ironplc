@@ -2,8 +2,10 @@
 //!
 //! This module turns the VM's instruction-level [`DebugHook`] into a
 //! debugger-grade engine that can pause at breakpoints, single-step, and
-//! leave the frame stack intact for inspection — all in `(FunctionId,
-//! bytecode_offset)` space, with no dependency on source-line debug info.
+//! leave the frame stack intact for inspection. Everything here is in
+//! `(FunctionId, bytecode_offset)` space except the end of a step, which is a
+//! change of source line when the program records its lines
+//! ([`DebuggerHook::step_by_line`]).
 //!
 //! It is deliberately single-threaded: the [`BreakpointTable`] is a plain
 //! sorted `Vec` owned and mutated directly by the caller (the DAP server
@@ -13,7 +15,8 @@
 
 use core::convert::Infallible;
 
-use ironplc_container::FunctionId;
+use ironplc_container::debug_section::DebugSection;
+use ironplc_container::{FunctionId, SourceFileId, SourceLine};
 
 use crate::debug_hook::{DebugHook, HookAction};
 
@@ -155,14 +158,19 @@ impl BreakpointTable {
 }
 
 /// Single-step mode requested of the [`DebuggerHook`].
+///
+/// `Over` and `In` end at the next *source line* when the hook knows the
+/// program's lines ([`DebuggerHook::step_by_line`]), and at the next
+/// instruction when it does not. A step that finds no place to end before the
+/// scan does ends at the start of the next scan, as `Scan` does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StepMode {
     /// Not stepping.
     None,
-    /// Step to the next instruction at the same (or a shallower) call depth,
-    /// running any called functions to completion.
+    /// Step to the next line at the same (or a shallower) call depth, running
+    /// any called functions to completion.
     Over,
-    /// Step to the very next instruction executed, descending into calls.
+    /// Step to the next line executed, descending into calls.
     In,
     /// Run until the current function returns, then stop in the caller.
     Out,
@@ -171,12 +179,16 @@ pub enum StepMode {
     ///
     /// Unlike the other modes this one has no *intra*-scan landing: the stop is
     /// a round boundary, not an instruction, so the driver decides it. The
-    /// [`DebuggerHook`] only reports that a scan step is in flight (see
-    /// [`DebugHook::stepping_scan`](crate::debug_hook::DebugHook::stepping_scan))
+    /// [`DebuggerHook`] only reports that a step is in flight (see
+    /// [`DebugHook::step_in_flight`](crate::debug_hook::DebugHook::step_in_flight))
     /// and `run_round_debug` turns a completed scan into
     /// [`RoundOutcome::PausedAfterScan`](crate::RoundOutcome::PausedAfterScan).
     Scan,
 }
+
+/// The source line an instruction belongs to. The function is part of it so
+/// that a caller and its callee written on one line are still two places.
+type StepLine = (FunctionId, SourceFileId, SourceLine);
 
 /// Remembers where a step started so the hook can tell when it has "landed".
 ///
@@ -188,6 +200,8 @@ struct StepController {
     mode: StepMode,
     origin_depth: usize,
     origin_offset: usize,
+    /// The line the step started on; `None` when it has no known line.
+    origin_line: Option<StepLine>,
 }
 
 impl StepController {
@@ -196,10 +210,12 @@ impl StepController {
             mode: StepMode::None,
             origin_depth: 0,
             origin_offset: 0,
+            origin_line: None,
         }
     }
 
-    /// Whether a step in progress has landed at `(depth, offset)`.
+    /// Whether a step in progress may land at `(depth, offset)`, going by call
+    /// depth. The source line is the hook's to check.
     fn landed(&self, depth: usize, offset: usize) -> bool {
         // The origin instruction itself is never a landing — a step must
         // make forward progress.
@@ -249,8 +265,11 @@ pub struct DebuggerHook<'a> {
     depth: usize,
     /// Location observed at the most recent `before_instruction`, used as a
     /// step's origin when one is armed while paused.
+    last_function: FunctionId,
     last_offset: usize,
     step: StepController,
+    /// The program's line map, when steps end at source lines.
+    lines: Option<&'a DebugSection>,
 }
 
 impl<'a> DebuggerHook<'a> {
@@ -262,9 +281,20 @@ impl<'a> DebuggerHook<'a> {
             stop_on_entry: false,
             scan_landing: false,
             depth: 0,
+            last_function: FunctionId::SCAN,
             last_offset: 0,
             step: StepController::idle(),
+            lines: None,
         }
+    }
+
+    /// End steps at source lines, using the line map in `debug`.
+    ///
+    /// A line usually compiles to several instructions, and a user stepping
+    /// through source sees lines. A program whose debug section records no
+    /// lines keeps stepping by instruction: there is no other place to stop.
+    pub fn step_by_line(&mut self, debug: &'a DebugSection) {
+        self.lines = (!debug.line_map.is_empty()).then_some(debug);
     }
 
     /// Arm a one-shot entry pause: the next instruction pauses with
@@ -279,13 +309,13 @@ impl<'a> DebuggerHook<'a> {
     }
 
     /// Arm a step-over from the current (paused) location: run to the next
-    /// instruction at the same or a shallower call depth.
+    /// line at the same or a shallower call depth.
     pub fn step_over(&mut self) {
         self.arm(StepMode::Over);
     }
 
-    /// Arm a step-in from the current (paused) location: stop at the very
-    /// next instruction, descending into any call.
+    /// Arm a step-in from the current (paused) location: run to the next
+    /// line, descending into any call.
     pub fn step_in(&mut self) {
         self.arm(StepMode::In);
     }
@@ -331,20 +361,42 @@ impl<'a> DebuggerHook<'a> {
             mode,
             origin_depth: self.depth,
             origin_offset: self.last_offset,
+            origin_line: self.line_of(self.last_function, self.last_offset),
         };
     }
 
-    /// Seed the depth / last-offset mirror to a resumed pause position.
+    /// The source line of the instruction at `pc`, when it is known.
+    fn line_of(&self, function_id: FunctionId, pc: usize) -> Option<StepLine> {
+        let entry = self
+            .lines?
+            .lookup_source_location(function_id, u16::try_from(pc).ok()?)?;
+        // Line 0 is the line map's "unknown".
+        (entry.source_line.raw() != 0).then_some((function_id, entry.file_id, entry.source_line))
+    }
+
+    /// Whether the instruction at `pc` is on a line a step may end at: a known
+    /// one, other than the line the step started on. Without a line map every
+    /// instruction is.
+    fn on_another_line(&self, function_id: FunctionId, pc: usize) -> bool {
+        if self.lines.is_none() {
+            return true;
+        }
+        let line = self.line_of(function_id, pc);
+        line.is_some() && line != self.step.origin_line
+    }
+
+    /// Seed the depth / last-location mirror to a resumed pause position.
     ///
     /// A fresh hook starts at depth 0 / offset 0, but the single-threaded driver
     /// rebuilds the hook each round; when it resumes a mid-scan paused frame
     /// stack it seeds the live call depth (`frames.len() - 1`, so the entry
     /// frame is depth 0, matching the `before_call`/`after_return` mirror) and
-    /// the current offset here, so a step armed immediately after
+    /// the current location here, so a step armed immediately after
     /// ([`step_over`](Self::step_over) etc.) measures from where the VM actually
     /// paused rather than from scan entry.
-    pub fn seed_resume_position(&mut self, depth: usize, offset: usize) {
+    pub fn seed_resume_position(&mut self, depth: usize, function_id: FunctionId, offset: usize) {
         self.depth = depth;
+        self.last_function = function_id;
         self.last_offset = offset;
     }
 
@@ -365,6 +417,7 @@ impl DebugHook for DebuggerHook<'_> {
     type Pause = PauseReason;
 
     fn before_instruction(&mut self, function_id: FunctionId, pc: usize, _op: u8) -> HookAction {
+        self.last_function = function_id;
         self.last_offset = pc;
         if self.stop_on_entry {
             // Fires once, before the first instruction of the session.
@@ -380,7 +433,8 @@ impl DebugHook for DebuggerHook<'_> {
                 return HookAction::Pause(PauseReason::Breakpoint(id));
             }
         }
-        if self.scan_landing || self.step.landed(self.depth, pc) {
+        let landed = self.step.landed(self.depth, pc) && self.on_another_line(function_id, pc);
+        if self.scan_landing || landed {
             // A step lands only once; disarm and suppress a co-located
             // breakpoint on the resume instruction.
             self.scan_landing = false;
@@ -399,8 +453,8 @@ impl DebugHook for DebuggerHook<'_> {
         self.depth = self.depth.saturating_sub(1);
     }
 
-    fn stepping_scan(&self) -> bool {
-        self.step.mode == StepMode::Scan
+    fn step_in_flight(&self) -> bool {
+        self.step.mode != StepMode::None
     }
 }
 
@@ -506,7 +560,7 @@ mod tests {
         let table = BreakpointTable::new();
         let mut hook = DebuggerHook::new(&table);
         // Paused at (depth 0, offset 4); arm step-over from there.
-        hook.seed_resume_position(0, 4);
+        hook.seed_resume_position(0, FunctionId::SCAN, 4);
         hook.step_over();
         // The resume re-executes the origin instruction: not a landing.
         assert!(matches!(
@@ -525,7 +579,7 @@ mod tests {
         use crate::debug_hook::{DebugHook, HookAction};
         let table = BreakpointTable::new();
         let mut hook = DebuggerHook::new(&table);
-        hook.seed_resume_position(0, 4);
+        hook.seed_resume_position(0, FunctionId::SCAN, 4);
         hook.step_over();
         // Origin instruction resumes.
         assert!(matches!(
@@ -552,7 +606,7 @@ mod tests {
         use crate::debug_hook::{DebugHook, HookAction};
         let table = BreakpointTable::new();
         let mut hook = DebuggerHook::new(&table);
-        hook.seed_resume_position(0, 4);
+        hook.seed_resume_position(0, FunctionId::SCAN, 4);
         hook.step_in();
         // Origin instruction (the CALL site) resumes.
         assert!(matches!(
@@ -573,7 +627,7 @@ mod tests {
         let table = BreakpointTable::new();
         let mut hook = DebuggerHook::new(&table);
         // Paused inside a callee at depth 1; step out of it.
-        hook.seed_resume_position(1, 2);
+        hook.seed_resume_position(1, FunctionId::new(2), 2);
         hook.step_out();
         // Still inside the callee (origin depth): no landing yet.
         assert!(matches!(
@@ -597,11 +651,11 @@ mod tests {
         use crate::debug_hook::{DebugHook, HookAction};
         let table = BreakpointTable::new();
         let mut hook = DebuggerHook::new(&table);
-        hook.seed_resume_position(0, 0);
+        hook.seed_resume_position(0, FunctionId::SCAN, 0);
         hook.step_scan();
         // A scan step's landing is the scan boundary, which the driver
         // observes -- so no instruction, at any depth, is a landing.
-        assert!(hook.stepping_scan());
+        assert!(hook.step_in_flight());
         for (depth_change, function_id, pc) in [
             (0, FunctionId::SCAN, 3),
             (1, FunctionId::new(2), 0),
@@ -618,7 +672,7 @@ mod tests {
             ));
         }
         // Still armed at the end of the scan: that is what the driver reads.
-        assert!(hook.stepping_scan());
+        assert!(hook.step_in_flight());
     }
 
     #[test]
@@ -649,7 +703,7 @@ mod tests {
         // The landing half is a step stop at the very first instruction of the
         // new scan -- and it is not itself a scan step, so the driver does not
         // run another cycle out.
-        assert!(!hook.stepping_scan());
+        assert!(!hook.step_in_flight());
         assert!(matches!(
             hook.before_instruction(FunctionId::SCAN, 0, 0),
             HookAction::Pause(PauseReason::Step)
@@ -662,15 +716,146 @@ mod tests {
     }
 
     #[test]
-    fn debugger_hook_when_not_stepping_scan_then_driver_sees_no_scan_step() {
-        use crate::debug_hook::DebugHook;
+    fn debugger_hook_when_step_has_not_landed_then_step_in_flight() {
+        use crate::debug_hook::{DebugHook, HookAction};
         let table = BreakpointTable::new();
         let mut hook = DebuggerHook::new(&table);
-        assert!(!hook.stepping_scan());
+        assert!(!hook.step_in_flight());
         hook.step_over();
-        assert!(!hook.stepping_scan());
+        // A step over the scan's last line has nowhere left to land, so the
+        // driver has to be told about it at the scan boundary.
+        assert!(hook.step_in_flight());
+        assert!(matches!(
+            hook.before_instruction(FunctionId::SCAN, 3, 0),
+            HookAction::Pause(PauseReason::Step)
+        ));
+        assert!(!hook.step_in_flight());
         // The default trait impl keeps a non-debugger hook out of the way.
-        assert!(!crate::debug_hook::NoopDebugHook.stepping_scan());
+        assert!(!crate::debug_hook::NoopDebugHook.step_in_flight());
+    }
+
+    /// A debug section mapping `(function, offset)` to a line of one file.
+    fn lines(entries: &[(FunctionId, u16, u16)]) -> DebugSection {
+        use ironplc_container::{LineMapEntry, SourceColumn};
+        DebugSection {
+            line_map: entries
+                .iter()
+                .map(|(function_id, offset, line)| LineMapEntry {
+                    function_id: *function_id,
+                    bytecode_offset: *offset,
+                    file_id: SourceFileId::new(0),
+                    source_line: SourceLine::new(*line),
+                    source_column: SourceColumn::new(1),
+                })
+                .collect(),
+            ..DebugSection::default()
+        }
+    }
+
+    #[test]
+    fn debugger_hook_when_step_over_by_line_then_skips_rest_of_line() {
+        use crate::debug_hook::{DebugHook, HookAction};
+        let table = BreakpointTable::new();
+        let debug = lines(&[(FunctionId::SCAN, 0, 10), (FunctionId::SCAN, 6, 11)]);
+        let mut hook = DebuggerHook::new(&table);
+        hook.step_by_line(&debug);
+        hook.seed_resume_position(0, FunctionId::SCAN, 0);
+        hook.step_over();
+        // Offset 3 is still line 10; offset 6 starts line 11.
+        assert_eq!(
+            [0, 3, 6].map(|pc| hook.before_instruction(FunctionId::SCAN, pc, 0)),
+            [
+                HookAction::Continue,
+                HookAction::Continue,
+                HookAction::Pause(PauseReason::Step),
+            ]
+        );
+    }
+
+    #[test]
+    fn debugger_hook_when_step_over_by_line_with_call_then_returns_to_line_and_leaves_it() {
+        use crate::debug_hook::{DebugHook, HookAction};
+        let table = BreakpointTable::new();
+        let callee = FunctionId::new(2);
+        let debug = lines(&[
+            (FunctionId::SCAN, 0, 10),
+            (FunctionId::SCAN, 6, 11),
+            (callee, 0, 3),
+        ]);
+        let mut hook = DebuggerHook::new(&table);
+        hook.step_by_line(&debug);
+        hook.step_over();
+        assert_eq!(
+            hook.before_instruction(FunctionId::SCAN, 0, 0),
+            HookAction::Continue
+        );
+        hook.before_call(callee);
+        assert_eq!(hook.before_instruction(callee, 0, 0), HookAction::Continue);
+        hook.after_return(Some(FunctionId::SCAN));
+        // The store of the call's result is still the call's line.
+        assert_eq!(
+            hook.before_instruction(FunctionId::SCAN, 3, 0),
+            HookAction::Continue
+        );
+        assert_eq!(
+            hook.before_instruction(FunctionId::SCAN, 6, 0),
+            HookAction::Pause(PauseReason::Step)
+        );
+    }
+
+    #[test]
+    fn debugger_hook_when_step_in_by_line_and_callee_on_same_line_then_lands_in_callee() {
+        use crate::debug_hook::{DebugHook, HookAction};
+        let table = BreakpointTable::new();
+        let callee = FunctionId::new(2);
+        let debug = lines(&[(FunctionId::SCAN, 0, 10), (callee, 0, 10)]);
+        let mut hook = DebuggerHook::new(&table);
+        hook.step_by_line(&debug);
+        hook.step_in();
+        assert_eq!(
+            hook.before_instruction(FunctionId::SCAN, 0, 0),
+            HookAction::Continue
+        );
+        hook.before_call(callee);
+        assert_eq!(
+            hook.before_instruction(callee, 0, 0),
+            HookAction::Pause(PauseReason::Step)
+        );
+    }
+
+    #[test]
+    fn debugger_hook_when_step_by_line_reaches_code_without_a_line_then_continues() {
+        use crate::debug_hook::{DebugHook, HookAction};
+        let table = BreakpointTable::new();
+        // Line 0 is "unknown", and function 2 has no entry at all.
+        let debug = lines(&[(FunctionId::SCAN, 0, 10), (FunctionId::SCAN, 3, 0)]);
+        let mut hook = DebuggerHook::new(&table);
+        hook.step_by_line(&debug);
+        hook.step_in();
+        assert_eq!(
+            hook.before_instruction(FunctionId::SCAN, 3, 0),
+            HookAction::Continue
+        );
+        hook.before_call(FunctionId::new(2));
+        assert_eq!(
+            hook.before_instruction(FunctionId::new(2), 0, 0),
+            HookAction::Continue
+        );
+        assert!(hook.step_in_flight());
+    }
+
+    #[test]
+    fn debugger_hook_when_step_by_line_without_a_line_map_then_steps_by_instruction() {
+        use crate::debug_hook::{DebugHook, HookAction};
+        let table = BreakpointTable::new();
+        let debug = DebugSection::default();
+        let mut hook = DebuggerHook::new(&table);
+        hook.step_by_line(&debug);
+        hook.step_over();
+        assert_eq!(
+            hook.before_instruction(FunctionId::SCAN, 3, 0),
+            HookAction::Pause(PauseReason::Step)
+        );
     }
 
     #[test]

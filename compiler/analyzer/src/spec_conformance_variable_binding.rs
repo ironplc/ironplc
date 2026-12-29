@@ -726,6 +726,7 @@ FUNCTION_BLOCK FB_Motor EXTENDS FB_Base
 END_FUNCTION_BLOCK";
     let options = CompilerOptions {
         allow_fb_inheritance: true,
+        allow_property: true,
         allow_top_level_var_global: true,
         ..CompilerOptions::default()
     };
@@ -827,3 +828,6 @@ END_FUNCTION_BLOCK";
         codes(&[Problem::ExtendsFieldNameDuplicated])
     );
 }
+
+mod bare_list_variables;
+mod list_variables;

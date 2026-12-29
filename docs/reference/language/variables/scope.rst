@@ -41,6 +41,15 @@ Scope Keywords
    * - ``VAR_EXTERNAL``
      - Reference to a global variable
      - Supported
+   * - ``VAR_TEMP``
+     - Temporary variable, initialized again on every execution
+     - Partial
+   * - ``VAR_INST``
+     - Method variable that keeps its value between calls (language extension)
+     - Partial
+   * - ``VAR_STAT``
+     - Variable that exists once and keeps its value between calls (language extension)
+     - Supported
 
 Example
 -------
@@ -65,6 +74,87 @@ Example
            running := FALSE;
        END_IF;
    END_FUNCTION_BLOCK
+
+Temporary Variables
+-------------------
+
+A :code:`PROGRAM`, :code:`FUNCTION_BLOCK` or :code:`FUNCTION` can declare
+temporary variables with :code:`VAR_TEMP`. A temporary variable does not keep
+its value between two executions of its POU: each execution starts it again
+from its initial value, or from its type's default when it has none.
+
+.. code-block::
+
+   PROGRAM main
+       VAR
+           total : INT;
+       END_VAR
+       VAR_TEMP
+           delta : INT := 1;
+       END_VAR
+
+       delta := delta + 1;   (* delta is 2 on every scan *)
+       total := total + delta;
+   END_PROGRAM
+
+In a :code:`FUNCTION_BLOCK` or a :code:`FUNCTION`, code generation does not
+yet support reading or writing an element or a field of an array or a
+structure declared in :code:`VAR_TEMP`; that is reported as
+:doc:`P9999 </reference/compiler/problems/P9999>`.
+
+IEC 61131-3 declares no function block instance in :code:`VAR_TEMP`;
+declaring one is reported as :doc:`P4106 </reference/compiler/problems/P4106>`.
+Declare the instance in :code:`VAR` instead, where it keeps its state.
+
+Method Instance Variables (Language Extension)
+----------------------------------------------
+
+.. include:: ../../../includes/requires-dialect-extension.rst
+
+A :code:`METHOD` of a function block can declare variables with
+:code:`VAR_INST`. They keep their values between calls, one copy for each
+instance of the block, and only the method that declares them can name them.
+The section takes no qualifier such as :code:`CONSTANT` or :code:`RETAIN`.
+
+.. code-block::
+
+   FUNCTION_BLOCK Sequence
+       METHOD Advance : INT
+           VAR_INST
+               stage : INT := 0;
+           END_VAR
+
+           stage := stage + 1;
+           Advance := stage;
+       END_METHOD
+   END_FUNCTION_BLOCK
+
+Enable with ``--allow-var-inst`` on the command line.
+
+Static Variables (Language Extension)
+-------------------------------------
+
+.. include:: ../../../includes/requires-dialect-extension.rst
+
+A :code:`FUNCTION`, :code:`FUNCTION_BLOCK` or :code:`METHOD` can declare
+variables with :code:`VAR_STAT`. Each exists once: every call of the
+function or method and every instance of the function block shares it, and
+it keeps its value between calls. It starts with its initial value once,
+when the program starts. Only the POU that declares it can name it. The
+section takes no qualifier such as :code:`CONSTANT` or :code:`RETAIN`.
+
+.. code-block::
+
+   FUNCTION Counter : INT
+       VAR_STAT
+           count : INT := 0;
+       END_VAR
+
+       count := count + 1;
+       Counter := count;
+   END_FUNCTION
+
+Enable with ``--allow-var-stat`` on the command line.
 
 Global Variables
 ----------------

@@ -9,8 +9,19 @@ being assigned to. IronPLC allows implicit widening between integer types (for e
 a function returning ``SINT`` assigned to a ``DINT`` variable), but rejects other type
 mismatches such as real to integer or narrowing conversions.
 
+The target may be a variable, a structure field or an array element. A function
+returning ``REAL`` assigned to an ``INT`` field (``t.f := GET_VALUE(x)``) is this error
+too.
+
+A target declared with an alias of another type (``TYPE Speed : INT; END_TYPE``)
+accepts the results a variable of that type does.
+
 For the full set of allowed implicit conversions, see
 :doc:`/explanation/type-conversions`.
+
+.. include:: /includes/integer-conversion-flag.rst
+
+.. include:: /includes/real-narrowing-flag.rst
 
 Example
 -------
@@ -61,3 +72,18 @@ which type it returns:
 
 Here ``INT_TO_REAL`` converts to ``REAL``, so the result does not fit ``result``.
 Either declare ``result`` as ``REAL``, or convert in the direction you meant.
+
+A function that returns ``LREAL`` does not fit a ``REAL`` variable. In the
+``twincat`` profile, ``EXPT`` returns ``LREAL`` whatever the type of its
+arguments, so convert its result:
+
+.. code-block::
+
+   PROGRAM main
+   VAR
+       side : REAL := 2.0;
+       area : REAL;
+   END_VAR
+       area := EXPT(side, 2);                 (* Error with --profile twincat *)
+       area := LREAL_TO_REAL(EXPT(side, 2));  (* accepted *)
+   END_PROGRAM

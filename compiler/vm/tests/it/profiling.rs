@@ -6,6 +6,7 @@
 use crate::common::{load_and_start, single_function_container, VmBuffers};
 use ironplc_container::opcode;
 use ironplc_vm::InstructionProfile;
+use std::time::Duration;
 
 #[test]
 fn profile_new_when_created_then_all_counts_zero() {
@@ -48,7 +49,7 @@ fn vm_stop_when_profiling_enabled_then_profile_has_counts() {
     let container = single_function_container(bytecode, 1, &[10, 20]);
     let mut bufs = VmBuffers::from_container(&container);
     let mut vm = load_and_start(&container, &mut bufs).unwrap();
-    vm.run_round(0).unwrap();
+    vm.run_round(Duration::ZERO).unwrap();
     let stopped = vm.stop();
 
     let profile = stopped.profile();

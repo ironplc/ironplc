@@ -225,7 +225,8 @@ END_PROGRAM
     const link = diagnosticsPanel.locator("a.diagnostic-code");
     await expect(link).toBeVisible();
     await expect(link).toHaveAttribute("href", /https:\/\/www\.ironplc\.com\/reference\/compiler\/problems\/P\d{4}\.html\?version=/);
-    await expect(link).toHaveAttribute("href", /channel=playground/);
+    // A user's own mistake has no compiler location to report.
+    await expect(link).toHaveAttribute("href", /channel=playground$/);
     await expect(link).toHaveAttribute("target", "_blank");
 
     // Diagnostic message should include the label context
@@ -242,6 +243,18 @@ END_PROGRAM
   %QX0.0 := TRUE;
 END_PROGRAM
 `;
+
+  test("start_when_p9999_then_documentation_link_carries_compiler_location", async ({ page }) => {
+    await page.locator('[data-testid="editor"]').fill(P9999_PROGRAM);
+    await page.click('[data-testid="start-btn"]');
+
+    const link = page.locator('[data-testid="diagnostics-panel"] a.diagnostic-code').first();
+    await expect(link).toHaveText("P9999", { timeout: 10000 });
+    const url = new URL((await link.getAttribute("href")) ?? "");
+    expect(url.searchParams.get("channel")).toBe("playground");
+    expect(url.searchParams.get("file")).toMatch(/\.rs$/);
+    expect(Number(url.searchParams.get("line"))).toBeGreaterThan(0);
+  });
 
   test("start_when_p9999_then_shows_submit_code_panel", async ({ page }) => {
     await page.locator('[data-testid="editor"]').fill(P9999_PROGRAM);
@@ -316,8 +329,7 @@ END_PROGRAM
     expect(decodeURIComponent(href)).toContain("%QX0.0");
   });
 
-  // A valid program that runs, used to trigger a cycle overrun by pairing it
-  // with a 1ms interval — the worker round-trip alone exceeds that.
+  // A valid program whose scan takes a fraction of a millisecond.
   const RUNNING_PROGRAM = `PROGRAM main
   VAR
     count : INT;
@@ -326,8 +338,21 @@ END_PROGRAM
 END_PROGRAM
 `;
 
+  // A valid program whose scan takes several milliseconds, used to trigger a
+  // cycle overrun by pairing it with a 1ms interval.
+  const OVERRUN_PROGRAM = `PROGRAM main
+  VAR
+    count : DINT;
+    i : DINT;
+  END_VAR
+  FOR i := 1 TO 100000 DO
+    count := count + 1;
+  END_FOR;
+END_PROGRAM
+`;
+
   test("start_when_cycle_overrun_then_shows_submit_code_panel", async ({ page }) => {
-    await page.locator('[data-testid="editor"]').fill(RUNNING_PROGRAM);
+    await page.locator('[data-testid="editor"]').fill(OVERRUN_PROGRAM);
     await page.fill('[data-testid="interval-input"]', "1");
     await page.click('[data-testid="start-btn"]');
 
@@ -341,7 +366,7 @@ END_PROGRAM
   });
 
   test("submit_code_when_cycle_overrun_then_captures_runtime_report", async ({ page }) => {
-    await page.locator('[data-testid="editor"]').fill(RUNNING_PROGRAM);
+    await page.locator('[data-testid="editor"]').fill(OVERRUN_PROGRAM);
     await page.fill('[data-testid="interval-input"]', "1");
     await page.click('[data-testid="start-btn"]');
 
@@ -384,7 +409,7 @@ END_PROGRAM
   });
 
   test("submit_code_when_cycle_overrun_then_github_link_is_prefilled", async ({ page }) => {
-    await page.locator('[data-testid="editor"]').fill(RUNNING_PROGRAM);
+    await page.locator('[data-testid="editor"]').fill(OVERRUN_PROGRAM);
     await page.fill('[data-testid="interval-input"]', "1");
     await page.click('[data-testid="start-btn"]');
 
@@ -394,6 +419,52 @@ END_PROGRAM
     expect(href).toContain("https://github.com/ironplc/ironplc/issues/new");
     expect(href).toContain("labels=playground-runtime");
     expect(decodeURIComponent(href)).toContain("count");
+  });
+
+  test("start_when_browser_thread_busy_during_step_then_no_cycle_overrun", async ({ page }) => {
+    // Block the browser thread for longer than the interval right after a step
+    // is posted, as a redraw or garbage collection can. The program itself
+    // still runs in well under the interval, so this is not an overrun.
+    await page.evaluate(() => {
+      const w = window as unknown as { __stallMs: number };
+      w.__stallMs = 0;
+      const proto = Worker.prototype;
+      const post = proto.postMessage;
+      proto.postMessage = function (this: Worker, message: unknown, ...rest: unknown[]) {
+        (post as (m: unknown, ...r: unknown[]) => void).call(this, message, ...rest);
+        const stall = w.__stallMs;
+        if ((message as { command?: string }).command === "step" && stall > 0) {
+          w.__stallMs = 0;
+          const start = performance.now();
+          while (performance.now() - start < stall) {
+            // Busy-wait so the worker's reply waits behind this work.
+          }
+        }
+      };
+    });
+
+    await page.locator('[data-testid="editor"]').fill(RUNNING_PROGRAM);
+    await page.fill('[data-testid="interval-input"]', "100");
+    await page.click('[data-testid="start-btn"]');
+
+    const cyclesDisplay = page.locator('[data-testid="cycles-display"]');
+    await expect(cyclesDisplay).not.toHaveText("0 cycles", { timeout: 10000 });
+    await page.evaluate(() => {
+      (window as unknown as { __stallMs: number }).__stallMs = 300;
+    });
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { __stallMs: number }).__stallMs))
+      .toBe(0);
+
+    // The run keeps going after the stall and offers no "Submit Code" panel.
+    const cyclesAfterStall = parseInt((await cyclesDisplay.textContent()) ?? "0", 10);
+    await expect
+      .poll(async () => parseInt((await cyclesDisplay.textContent()) ?? "0", 10), { timeout: 10000 })
+      .toBeGreaterThan(cyclesAfterStall);
+    await expect(page.locator('[data-testid="status"]')).toHaveText("Running");
+    await expect(page.locator('[data-testid="report-panel"]')).toHaveCount(0);
+
+    await page.click('[data-testid="stop-btn"]');
   });
 
   test("stop_when_user_stops_healthy_run_then_no_submit_code_panel", async ({ page }) => {
@@ -543,6 +614,35 @@ END_PROGRAM
     expect(content).toContain("MOD");
   });
 
+  // What the "Behavior Policies" example shows under each profile. TwinCAT has
+  // F_TRIG only in a library, so the example asks for another base set there.
+  const BEHAVIOR_POLICIES_RESULTS = [
+    { profile: "iec61131-3-ed2", baseSet: "", textWasCut: "FALSE", releaseCount: "1" },
+    { profile: "iec61131-3-ed3", baseSet: "", textWasCut: "FALSE", releaseCount: "1" },
+    { profile: "rusty", baseSet: "", textWasCut: "TRUE", releaseCount: "0" },
+    { profile: "codesys", baseSet: "", textWasCut: "TRUE", releaseCount: "0" },
+    { profile: "twincat", baseSet: "codesys", textWasCut: "TRUE", releaseCount: "0" },
+  ];
+
+  for (const { profile, baseSet, textWasCut, releaseCount } of BEHAVIOR_POLICIES_RESULTS) {
+    test(`behavior_policies_example_when_${profile}_then_shows_that_profiles_results`, async ({ page }) => {
+      await page.locator('[data-testid="examples-select"]').selectOption("Behavior Policies");
+      await page.locator('[data-testid="profile-select"]').selectOption(profile);
+      await page.locator('[data-testid="base-set-select"]').selectOption(baseSet);
+      await page.click('[data-testid="start-btn"]');
+
+      const value = (name: string) =>
+        page
+          .locator('[data-testid="variables-panel"] tr', { hasText: `${name} : ` })
+          .locator("td")
+          .nth(1);
+      await expect(value("text_was_cut")).toHaveText(textWasCut, { timeout: 10000 });
+      await expect(value("release_count")).toHaveText(releaseCount);
+
+      await page.click('[data-testid="stop-btn"]');
+    });
+  }
+
   test("examples_when_embed_mode_then_hidden", async ({ page }) => {
     await page.goto("/?embed=true");
     await expect(page.locator('[data-testid="status"]')).toHaveText("Ready", {
@@ -589,45 +689,89 @@ END_PROGRAM
     await page.click('[data-testid="stop-btn"]');
   });
 
-  test("dialect_select_when_loaded_then_defaults_to_ed2", async ({ page }) => {
-    const select = page.locator('[data-testid="dialect-select"]');
+  test("profile_select_when_loaded_then_defaults_to_ed2", async ({ page }) => {
+    const select = page.locator('[data-testid="profile-select"]');
     await expect(select).toBeVisible();
     await expect(select).toHaveValue("iec61131-3-ed2");
   });
 
-  test("dialect_select_when_embed_mode_then_hidden", async ({ page }) => {
+  test("profile_select_when_embed_mode_then_hidden", async ({ page }) => {
     await page.goto("/?embed=true");
     await expect(page.locator('[data-testid="status"]')).toHaveText("Ready", {
       timeout: 15000,
     });
 
-    await expect(page.locator('[data-testid="dialect-select"]')).toBeHidden();
+    await expect(page.locator('[data-testid="profile-select"]')).toBeHidden();
+    await expect(page.locator('[data-testid="base-set-select"]')).toBeHidden();
   });
 
-  test("dialect_badge_when_embed_with_dialect_ed3_then_shows_badge", async ({ page }) => {
+  test("profile_badge_when_embed_with_dialect_ed3_then_shows_badge", async ({ page }) => {
     await page.goto("/?embed=true&dialect=iec61131-3-ed3");
     await expect(page.locator('[data-testid="status"]')).toHaveText("Ready", {
       timeout: 15000,
     });
 
-    const badge = page.locator('[data-testid="dialect-badge"]');
+    const badge = page.locator('[data-testid="profile-badge"]');
     await expect(badge).toBeVisible();
-    await expect(badge).toHaveText("IEC 61131-3 Ed. 3");
+    await expect(badge).toHaveText("IEC 61131-3:2013 (Edition 3)");
   });
 
-  test("dialect_badge_when_allows_set_then_shows_custom_with_tooltip", async ({ page }) => {
+  test("profile_badge_when_allows_set_then_shows_custom_with_tooltip", async ({ page }) => {
     await page.goto("/?embed=true&dialect=iec61131-3-ed3&allows=sizeof,c-style-comments");
     await expect(page.locator('[data-testid="status"]')).toHaveText("Ready", {
       timeout: 15000,
     });
 
-    const badge = page.locator('[data-testid="dialect-badge"]');
+    const badge = page.locator('[data-testid="profile-badge"]');
     await expect(badge).toBeVisible();
     await expect(badge).toHaveText("Custom");
     await expect(badge).toHaveAttribute(
       "title",
-      "IEC 61131-3 Ed. 3 + --allow-sizeof, --allow-c-style-comments",
+      "IEC 61131-3:2013 (Edition 3) + --allow-sizeof, --allow-c-style-comments",
     );
+  });
+
+  test("profile_badge_when_embed_with_profile_twincat_then_shows_badge", async ({ page }) => {
+    await page.goto("/?embed=true&profile=twincat");
+    await expect(page.locator('[data-testid="status"]')).toHaveText("Ready", {
+      timeout: 15000,
+    });
+
+    const badge = page.locator('[data-testid="profile-badge"]');
+    await expect(badge).toBeVisible();
+    await expect(badge).toHaveText("Beckhoff TwinCAT 3");
+  });
+
+  test("base_set_select_when_loaded_then_defaults_to_profiles_own", async ({ page }) => {
+    const select = page.locator('[data-testid="base-set-select"]');
+    await expect(select).toBeVisible();
+    await expect(select).toHaveValue("");
+  });
+
+  // REQ-BSD-playground-001: Tc2_Standard, named by the caller, declares LEN
+  // with its STR input under the twincat profile.
+  test("start_when_twincat_profile_and_tc2_standard_then_len_runs", async ({ page }) => {
+    await page.goto("/?embed=true&profile=twincat&libraries=Tc2_Standard");
+    await expect(page.locator('[data-testid="status"]')).toHaveText("Ready", {
+      timeout: 15000,
+    });
+
+    const editor = page.locator('[data-testid="editor"]');
+    await editor.fill(`PROGRAM main
+  VAR
+    s : STRING := 'SUSI';
+    n : INT;
+  END_VAR
+  n := LEN(STR := s);
+END_PROGRAM
+`);
+
+    await page.click('[data-testid="start-btn"]');
+
+    const variablesPanel = page.locator('[data-testid="variables-panel"]');
+    await expect(variablesPanel).toContainText("4", { timeout: 10000 });
+
+    await page.click('[data-testid="stop-btn"]');
   });
 
   test("start_when_allows_sizeof_set_and_strict_dialect_then_compiles", async ({ page }) => {
@@ -656,7 +800,7 @@ END_PROGRAM
 
   test("start_when_dialect_ed3_and_ltime_program_then_runs", async ({ page }) => {
     const editor = page.locator('[data-testid="editor"]');
-    const select = page.locator('[data-testid="dialect-select"]');
+    const select = page.locator('[data-testid="profile-select"]');
 
     await select.selectOption("iec61131-3-ed3");
     await editor.fill(`PROGRAM main

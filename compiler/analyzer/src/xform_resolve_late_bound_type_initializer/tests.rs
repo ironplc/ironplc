@@ -33,7 +33,6 @@ END_FUNCTION_BLOCK
             LibraryElementKind::FunctionBlockDeclaration(FunctionBlockDeclaration {
                 name: TypeName::from("called"),
                 variables: vec![],
-                edge_variables: vec![],
                 body: FunctionBlockBodyKind::empty(),
                 span: SourceSpan::default(),
                 oop: None,
@@ -43,7 +42,6 @@ END_FUNCTION_BLOCK
             LibraryElementKind::FunctionBlockDeclaration(FunctionBlockDeclaration {
                 name: TypeName::from("caller"),
                 variables: vec![VarDecl::function_block("fb_var", "called")],
-                edge_variables: vec![],
                 body: FunctionBlockBodyKind::empty(),
                 span: SourceSpan::default(),
                 oop: None,
@@ -85,16 +83,17 @@ END_FUNCTION_BLOCK
                     type_name: TypeName::from("the_struct"),
                     elements: vec![StructureElementDeclaration {
                         name: Id::from("member"),
+                        address: None,
                         init: InitialValueAssignmentKind::simple_uninitialized(TypeName::from(
                             "BOOL",
                         )),
                     }],
+                    layout: MemberLayout::Sequential,
                 },
             )),
             LibraryElementKind::FunctionBlockDeclaration(FunctionBlockDeclaration {
                 name: TypeName::from("caller"),
                 variables: vec![VarDecl::structure("the_var", "the_struct")],
-                edge_variables: vec![],
                 body: FunctionBlockBodyKind::empty(),
                 span: SourceSpan::default(),
                 oop: None,
@@ -144,7 +143,6 @@ END_FUNCTION_BLOCK
             LibraryElementKind::FunctionBlockDeclaration(FunctionBlockDeclaration {
                 name: TypeName::from("caller"),
                 variables: vec![VarDecl::uninitialized_enumerated("the_var", "values")],
-                edge_variables: vec![],
                 body: FunctionBlockBodyKind::empty(),
                 span: SourceSpan::default(),
                 oop: None,
@@ -479,6 +477,60 @@ END_PROGRAM",
         InitialValueAssignmentKind::SimpleExpr(init)
             if init.type_name == TypeName::from("Count")
                 && matches!(&init.initial_value.kind, ironplc_dsl::textual::ExprKind::Variable(_))
+    ));
+}
+
+#[test]
+fn apply_when_dotted_value_on_enumeration_type_then_enumerated_initializer() {
+    let (decl, diagnostics) = resolve_first_var(
+        "
+TYPE
+    Color : (Red, Green);
+END_TYPE
+PROGRAM main
+VAR
+    c : Color := Color.Green;
+END_VAR
+END_PROGRAM",
+    );
+    assert!(diagnostics.is_empty());
+    assert!(matches!(
+        &decl.initializer,
+        InitialValueAssignmentKind::EnumeratedType(init)
+            if init.type_name == TypeName::from("Color")
+                && init.initial_value.as_ref().is_some_and(|v| v.dotted
+                    && v.value == Id::from("Green"))
+    ));
+}
+
+#[test]
+fn apply_when_dotted_value_on_alias_type_then_constant_expression_initializer() {
+    // TwinCAT accepts `a : T := GVL.limit` for an alias `T` of INT: the dotted
+    // name is a variable reference, not an enumerated value.
+    let (decl, diagnostics) = resolve_first_var(
+        "
+TYPE
+    Count : INT := 0;
+END_TYPE
+PROGRAM main
+VAR
+    n : Count := GVL.limit;
+END_VAR
+END_PROGRAM",
+    );
+    assert!(diagnostics.is_empty());
+    assert!(matches!(
+        &decl.initializer,
+        InitialValueAssignmentKind::SimpleExpr(init)
+            if init.type_name == TypeName::from("Count")
+                && matches!(
+                    &init.initial_value.kind,
+                    ironplc_dsl::textual::ExprKind::Variable(
+                        ironplc_dsl::textual::Variable::Symbolic(
+                            ironplc_dsl::textual::SymbolicVariableKind::Structured(_)
+                        )
+                    )
+                )
     ));
 }
 

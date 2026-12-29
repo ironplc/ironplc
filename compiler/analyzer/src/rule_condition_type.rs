@@ -1,18 +1,22 @@
 //! Semantic rule that the condition of an `IF`, `ELSIF`, `WHILE` or
-//! `REPEAT ... UNTIL` statement is a `BOOL`.
+//! `REPEAT ... UNTIL` statement is a `BOOL`. The conditional
+//! `RETURN(condition)` extension is parsed as an `IF`, so this rule checks
+//! its condition too.
 //!
 //! IEC 61131-3 defines each of these statements over a Boolean expression
 //! (see 3.3.2.3 and 3.3.2.4). A condition of another type is a C idiom --
 //! "non-zero is true" -- that the standard does not have, and a program that
 //! relies on it compiled before this rule existed but should not have.
 //!
-//! The condition is judged by the relation an assignment to a `BOOL`
-//! variable uses ([`value_type::check`]), so the two cannot disagree: a
+//! The condition is judged by the relation of types an assignment to a `BOOL`
+//! variable uses ([`value_type::check_by_type`]), so the two cannot disagree: a
 //! comparison, a `BOOL` variable, an alias of `BOOL`, a bit access (`w.3`),
 //! and a function result or function block output of type `BOOL` are
 //! accepted; an integer, a bit string, a real, a string, a time or an
-//! enumeration is reported, and so is an untyped integer literal, as
-//! `b := 1` is. No dialect is known to accept an integer condition, so no
+//! enumeration is reported. So is an untyped integer literal, although
+//! `b := 1` stores one in a `BOOL`: a condition stores nothing, and the
+//! literals 0 and 1 stand for Boolean data only where a value is stored
+//! (ADR-0086). No dialect is known to accept an integer condition, so no
 //! flag relaxes the rule.
 //!
 //! A condition the analyzer left without a type is skipped rather than
@@ -99,7 +103,7 @@ impl RuleConditionType<'_> {
     /// Reports `condition` when its value cannot be used where a `BOOL` is
     /// required. `statement` names the keyword the condition follows.
     fn check_condition(&mut self, condition: &Expr, statement: &str) {
-        let Err(mismatch) = value_type::check(
+        let Err(mismatch) = value_type::check_by_type(
             self.type_environment,
             &self.bool_type,
             condition,
@@ -211,6 +215,16 @@ END_PROGRAM"
     #[case::repeat("REPEAT y := 1; UNTIL c END_REPEAT;")]
     fn apply_when_condition_is_dint_then_p4072(#[case] statement: &str) {
         assert_eq!(codes_for(&program_with("DINT", statement)), vec![p4072()]);
+    }
+
+    #[test]
+    fn apply_when_conditional_return_condition_is_dint_then_p4072() {
+        let options = CompilerOptions {
+            allow_conditional_return: true,
+            ..CompilerOptions::default()
+        };
+        let program = program_with("DINT", "RETURN(c);");
+        assert_eq!(rule_codes(apply, &program, &options), vec![p4072()]);
     }
 
     #[rstest]

@@ -28,9 +28,9 @@ Signature
      END_VAR
    END_FUNCTION
 
-IEC 61131-3 declares each ``INn`` input as any type (``ANY``). IronPLC
-supports ``SINT``, ``INT``, ``DINT``, ``LINT``, ``USINT``, ``UINT``, ``UDINT``,
-``ULINT``, ``REAL``, ``LREAL``.
+IEC 61131-3 declares each ``INn`` input as any type (``ANY``).
+
+.. include:: ../../../includes/selection-input-types.rst
 
 .. include:: ../../../includes/widest-input-return-type.rst
 
@@ -87,6 +87,8 @@ Example
 
    result := MUX(0, 10, 20, 30);    (* result = 10 *)
    result := MUX(2, 10, 20, 30);    (* result = 30 *)
+
+.. include:: /includes/base-set-note.rst
 
 See Also
 --------

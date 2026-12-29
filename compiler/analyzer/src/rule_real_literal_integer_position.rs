@@ -78,7 +78,7 @@ use crate::{
     semantic_context::SemanticContext,
     symbol_environment::ScopeTracker,
     value_type,
-    variable_type::declared_type_id,
+    variable_type::type_id,
 };
 
 pub fn apply(
@@ -125,8 +125,9 @@ impl RuleRealLiteralIntegerPosition<'_> {
     /// is not an integer, which `rule_for_control_type` reports, or when it
     /// is not known.
     fn integer_control_type(&self, node: &For) -> Option<String> {
-        let id = declared_type_id(&node.control, self.context.symbols(), &self.scope.current())?;
         let types = self.context.types();
+        let scope = self.scope.current();
+        let id = type_id(&node.control, self.context.symbols(), types, &scope)?;
         if !is_countable(&types.get_by_id(id)?.representation) {
             return None;
         }

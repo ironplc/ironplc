@@ -3,20 +3,36 @@
 //! When a constant identifier is used in place of an integer literal in
 //! positions like STRING lengths or array bounds (e.g., `STRING[MY_CONST]`),
 //! this pass substitutes the constant's value so downstream analysis sees
-//! only concrete integer literals.
+//! only concrete integer literals. An array bound may also be a constant
+//! expression (`ARRAY[0..N - 1]`), which this pass evaluates the same way,
+//! and so may a string length (`STRING[N * 2]`), under a flag of its own,
+//! `--allow-string-length-expression`.
 //!
 //! This is an extension — the IEC 61131-3 standard requires integer
 //! literals in these positions. The `--allow-constant-type-params` flag
 //! controls whether unresolved references are accepted or rejected.
+//!
+//! The constant may be one that a TwinCAT global variable list (GVL, a
+//! `.TcGVL`) declares: `ARRAY[0..GVL.cLimit] OF INT`,
+//! `ARRAY[0..GVL.cLimit - 1] OF INT`, `UINT(1..GVL.cLimit)`.
+//! `xform_resolve_list_variables` has decided by then which names are a
+//! GVL's.
 
 use std::collections::HashMap;
 
 use ironplc_dsl::common::*;
-use ironplc_dsl::core::{Id, Located};
+use ironplc_dsl::core::{Id, Located, SourceSpan};
 use ironplc_dsl::diagnostic::{Diagnostic, Label};
 use ironplc_dsl::fold::Fold;
+use ironplc_dsl::scope::ScopeNode;
+use ironplc_dsl::textual::*;
 use ironplc_parser::options::CompilerOptions;
 use ironplc_problems::Problem;
+
+use crate::constant_folding::{
+    fold_error_to_diagnostic, fold_integer_binary, integer_value, FoldError,
+};
+use crate::constant_reference::ConstantReference;
 
 /// Stored information about an integer constant.
 #[derive(Debug, Clone)]
@@ -29,8 +45,9 @@ struct ConstantInfo {
 /// and `SignedIntegerRef::Constant` with their resolved literal values.
 ///
 /// Global constants are collected upfront and available everywhere. POU-local
-/// constants (VAR CONSTANT inside FUNCTION, FUNCTION_BLOCK, or PROGRAM) are
-/// scoped — they are only visible within their declaring POU.
+/// constants (VAR CONSTANT inside FUNCTION, FUNCTION_BLOCK, PROGRAM or
+/// METHOD) are scoped — they are only visible within their declaring POU,
+/// and a method also sees those of the POU that declares it.
 ///
 /// Using a constant reference in a type parameter is an extension. When
 /// `options.allow_constant_type_params` is false (strict IEC 61131-3), any such
@@ -51,10 +68,14 @@ pub fn apply(
     options: &CompilerOptions,
 ) -> Result<(Library, Vec<Diagnostic>), Vec<Diagnostic>> {
     let constants = collect_constants(&lib);
+    let in_gvls = collect_gvl_constants(&lib);
 
     let mut resolver = ConstantResolver {
         constants,
+        in_gvls,
+        scopes: vec![],
         allow_constant_type_params: options.allow_constant_type_params,
+        allow_string_length_expression: options.allow_string_length_expression,
         diagnostics: vec![],
     };
 
@@ -90,9 +111,26 @@ fn collect_constants(lib: &Library) -> HashMap<String, ConstantInfo> {
     constants
 }
 
-fn collect_from_var_decls(decls: &[VarDecl], constants: &mut HashMap<String, ConstantInfo>) {
+/// Scan the library for the integer constants of each global variable list
+/// (GVL), by the GVL's name. A GVL declared twice under one name keeps the
+/// constants of both.
+fn collect_gvl_constants(lib: &Library) -> HashMap<String, HashMap<String, ConstantInfo>> {
+    let mut gvls: HashMap<String, HashMap<String, ConstantInfo>> = HashMap::new();
+    for element in &lib.elements {
+        if let LibraryElementKind::GlobalVariableList(gvl) = element {
+            let constants = gvls.entry(gvl.name.to_string().to_uppercase()).or_default();
+            collect_from_var_decls(&gvl.variables, constants);
+        }
+    }
+    gvls
+}
+
+fn collect_from_var_decls<'a>(
+    decls: impl IntoIterator<Item = &'a VarDecl>,
+    constants: &mut HashMap<String, ConstantInfo>,
+) {
     for decl in decls {
-        if decl.qualifier != DeclarationQualifier::Constant {
+        if !decl.is_compile_time_constant() {
             continue;
         }
 
@@ -140,16 +178,95 @@ fn extract_integer_value(init: &InitialValueAssignmentKind) -> Option<u128> {
     }
 }
 
+/// What an expression in a type parameter gives, which decides the operands
+/// it may have and the problem that reports one it may not.
+#[derive(Clone, Copy, PartialEq)]
+enum Parameter {
+    ArrayBound,
+    StringLength,
+}
+
+impl Parameter {
+    fn describe(self) -> &'static str {
+        match self {
+            Parameter::ArrayBound => "an array bound",
+            Parameter::StringLength => "a string length",
+        }
+    }
+
+    /// The problem of an expression that is not a constant one the
+    /// parameter accepts.
+    fn not_constant(self) -> Problem {
+        match self {
+            Parameter::ArrayBound => Problem::ArrayBoundNotConstantExpression,
+            Parameter::StringLength => Problem::StringLengthNotConstantExpression,
+        }
+    }
+
+    fn not_constant_at(self, expr: &Expr) -> Diagnostic {
+        Diagnostic::problem(
+            self.not_constant(),
+            Label::span(
+                expr.span(),
+                format!(
+                    "Not an integer constant expression {} accepts",
+                    self.describe()
+                ),
+            ),
+        )
+    }
+}
+
 struct ConstantResolver {
     constants: HashMap<String, ConstantInfo>,
+    /// The constants of each global variable list (GVL), by the GVL's name.
+    in_gvls: HashMap<String, HashMap<String, ConstantInfo>>,
+    /// The constants known outside each scope the fold is inside, restored
+    /// when the fold leaves it, innermost last.
+    scopes: Vec<HashMap<String, ConstantInfo>>,
     /// Whether the `--allow-constant-type-params` extension is enabled.
     /// When false, a constant reference in a type parameter is rejected outright
     /// (P4029) rather than resolved.
     allow_constant_type_params: bool,
+    /// Whether the `--allow-string-length-expression` extension is enabled.
+    /// When false, a string length written as an expression is rejected
+    /// outright (P4139) rather than evaluated.
+    allow_string_length_expression: bool,
     diagnostics: Vec<Diagnostic>,
 }
 
 impl ConstantResolver {
+    /// The constant that `reference`, written at `span`, names, or P4030 when
+    /// it names none that is known here.
+    fn find(
+        &self,
+        reference: &ConstantReference,
+        span: SourceSpan,
+    ) -> Result<&ConstantInfo, Diagnostic> {
+        let key = |name: &Id| name.to_string().to_uppercase();
+        let found = match reference {
+            ConstantReference::Bare(name) => self.constants.get(&key(name)),
+            ConstantReference::InList { list, name } => self
+                .in_gvls
+                .get(&key(list))
+                .and_then(|constants| constants.get(&key(name))),
+            ConstantReference::Field { .. } => None,
+        };
+        found.ok_or_else(|| {
+            Diagnostic::problem(
+                Problem::UndefinedConstantReference,
+                Label::span(span, format!("Constant '{reference}' is not defined")),
+            )
+        })
+    }
+
+    /// Enters a scope that declares `variables`: their constants become
+    /// known until the fold leaves it.
+    fn enter<'a>(&mut self, variables: impl IntoIterator<Item = &'a VarDecl>) {
+        self.scopes.push(self.constants.clone());
+        collect_from_var_decls(variables, &mut self.constants);
+    }
+
     /// Records a P4029 diagnostic for a constant reference that appears in a type
     /// parameter while the extension is disabled. Returns `true` when the
     /// reference was rejected (flag off), so callers skip resolution.
@@ -169,56 +286,161 @@ impl ConstantResolver {
         );
         true
     }
+
+    /// Evaluates an array bound or a string length written as a constant
+    /// expression (`N - 1`).
+    ///
+    /// The operands are integer literals and the integer constants this pass
+    /// collected (with the same POU scoping as a bound that is a bare name);
+    /// the operators are `+`, `-`, `*` and unary minus, with parentheses.
+    /// Those are the operators TwinCAT (XAE 4024.66) has been confirmed to
+    /// accept in a bound; `/`, `MOD` and `**` have not been, so they are
+    /// rejected rather than accepted on IronPLC's own authority (ADR-0036).
+    /// `SIZEOF` of a type's name is a literal by now in a bound, and still a
+    /// call in a string length: RuSTy, which accepts an expression there,
+    /// does not evaluate `SIZEOF` in one.
+    /// Anything else does not reduce to a constant.
+    fn evaluate(&self, expr: &Expr, parameter: Parameter) -> Result<i128, Diagnostic> {
+        if let Some(reference) = ConstantReference::of(&expr.kind) {
+            return self
+                .find(&reference, expr.span())
+                .map(|info| info.value as i128);
+        }
+        match &expr.kind {
+            ExprKind::Const(ConstantKind::IntegerLiteral(lit)) => Ok(integer_value(lit)),
+            ExprKind::Expression(inner) => self.evaluate(inner, parameter),
+            ExprKind::UnaryOp(unary) if unary.op == UnaryOp::Neg => {
+                let value = self.evaluate(&unary.term, parameter)?;
+                value
+                    .checked_neg()
+                    .ok_or_else(|| fold_error_to_diagnostic(FoldError::Overflow, expr.span()))
+            }
+            ExprKind::BinaryOp(binary) => match binary.op {
+                Operator::Add | Operator::Sub | Operator::Mul => {
+                    let left = self.evaluate(&binary.left, parameter)?;
+                    let right = self.evaluate(&binary.right, parameter)?;
+                    fold_integer_binary(&binary.op, left, right)
+                        .map_err(|e| fold_error_to_diagnostic(e, expr.span()))
+                }
+                Operator::Div | Operator::Mod | Operator::Pow => Err(Diagnostic::problem(
+                    parameter.not_constant(),
+                    Label::span(
+                        expr.span(),
+                        format!(
+                            "Operator {} is not accepted in {}",
+                            binary.op,
+                            parameter.describe()
+                        ),
+                    ),
+                )),
+            },
+            _ => Err(parameter.not_constant_at(expr)),
+        }
+    }
+
+    /// The value of `expr`, a string length written as an expression.
+    fn string_length(&self, expr: &Expr) -> Result<Integer, Diagnostic> {
+        if !self.allow_string_length_expression {
+            return Err(Diagnostic::problem(
+                Problem::StringLengthExpressionNotAllowed,
+                Label::span(expr.span(), "Expression used as a string length"),
+            ));
+        }
+        let value = self.evaluate(expr, Parameter::StringLength)?;
+        let value = u128::try_from(value).map_err(|_| {
+            Diagnostic::problem(
+                Problem::StringLengthNotConstantExpression,
+                Label::span(expr.span(), format!("Length {value} is negative")),
+            )
+        })?;
+        Ok(Integer {
+            value,
+            span: expr.span(),
+        })
+    }
 }
 
 impl<E> Fold<E> for ConstantResolver {
     fn fold_integer_ref(&mut self, node: IntegerRef) -> Result<IntegerRef, E> {
         match node {
             IntegerRef::Literal(_) => Ok(node),
-            IntegerRef::Constant(ref id) => {
-                if self.reject_if_not_allowed(id) {
+            IntegerRef::Constant(ref constant) => {
+                if self.reject_if_not_allowed(&constant.name) {
                     return Ok(node);
                 }
-                let name = id.to_string().to_uppercase();
-                match self.constants.get(&name) {
-                    Some(info) => Ok(IntegerRef::Literal(Integer {
+                let span = constant.span();
+                match self.find(&constant.as_ref().into(), span.clone()) {
+                    Ok(info) => Ok(IntegerRef::Literal(Integer {
                         value: info.value,
-                        span: id.span(),
+                        span,
                     })),
-                    None => {
-                        self.diagnostics.push(Diagnostic::problem(
-                            Problem::UndefinedConstantReference,
-                            Label::span(id.span(), format!("Constant '{}' is not defined", id)),
-                        ));
+                    Err(diagnostic) => {
+                        self.diagnostics.push(diagnostic);
                         // Return the node as-is; the diagnostic will cause an error
                         Ok(node)
                     }
                 }
             }
+            IntegerRef::Expression(ref expr) => match self.string_length(expr) {
+                Ok(length) => Ok(IntegerRef::Literal(length)),
+                Err(diagnostic) => {
+                    self.diagnostics.push(diagnostic);
+                    Ok(node)
+                }
+            },
         }
     }
 
     fn fold_signed_integer_ref(&mut self, node: SignedIntegerRef) -> Result<SignedIntegerRef, E> {
         match node {
-            SignedIntegerRef::Literal(_) => Ok(node),
-            SignedIntegerRef::Constant(ref id) => {
-                if self.reject_if_not_allowed(id) {
+            // A typed integer is a CASE label's bound, which is no reference.
+            SignedIntegerRef::Literal(_) | SignedIntegerRef::Typed(_) => Ok(node),
+            SignedIntegerRef::Constant(ref constant) => {
+                if self.reject_if_not_allowed(&constant.name) {
                     return Ok(node);
                 }
-                let name = id.to_string().to_uppercase();
-                match self.constants.get(&name) {
-                    Some(info) => Ok(SignedIntegerRef::Literal(SignedInteger {
+                let span = constant.span();
+                match self.find(&constant.as_ref().into(), span.clone()) {
+                    Ok(info) => Ok(SignedIntegerRef::Literal(SignedInteger {
                         value: Integer {
                             value: info.value,
-                            span: id.span(),
+                            span,
                         },
                         is_neg: false,
                     })),
-                    None => {
-                        self.diagnostics.push(Diagnostic::problem(
-                            Problem::UndefinedConstantReference,
-                            Label::span(id.span(), format!("Constant '{}' is not defined", id)),
-                        ));
+                    Err(diagnostic) => {
+                        self.diagnostics.push(diagnostic);
+                        Ok(node)
+                    }
+                }
+            }
+            SignedIntegerRef::Expression(ref expr) => {
+                if !self.allow_constant_type_params {
+                    self.diagnostics.push(
+                        Diagnostic::problem(
+                            Problem::ConstantTypeParamNotAllowed,
+                            Label::span(expr.span(), "Constant expression used as an array bound"),
+                        )
+                        .with_help(
+                            "Use an integer literal as the array bound, or enable the \
+                             --allow-constant-type-params extension.",
+                        ),
+                    );
+                    return Ok(node);
+                }
+                match self.evaluate(expr, Parameter::ArrayBound) {
+                    Ok(value) => {
+                        let span = expr.span();
+                        Ok(SignedIntegerRef::Literal(SignedInteger {
+                            value: Integer {
+                                value: value.unsigned_abs(),
+                                span,
+                            },
+                            is_neg: value < 0,
+                        }))
+                    }
+                    Err(diagnostic) => {
+                        self.diagnostics.push(diagnostic);
                         Ok(node)
                     }
                 }
@@ -226,543 +448,43 @@ impl<E> Fold<E> for ConstantResolver {
         }
     }
 
-    fn fold_function_block_declaration(
-        &mut self,
-        node: FunctionBlockDeclaration,
-    ) -> Result<FunctionBlockDeclaration, E> {
-        let saved = self.constants.clone();
-        collect_from_var_decls(&node.variables, &mut self.constants);
-        let result = node.recurse_fold(self);
-        self.constants = saved;
-        result
+    /// Opens the scope of a declaration: the constants it declares become
+    /// known until the fold leaves it.
+    ///
+    /// The match is exhaustive so that a kind of scope that registers no
+    /// variables says so here, rather than being inferred from an absent
+    /// arm.
+    fn enter_scope(&mut self, node: ScopeNode<'_>) -> Result<(), E> {
+        match node {
+            ScopeNode::Function(node) => self.enter(&node.variables),
+            ScopeNode::FunctionBlock(node) => self.enter(&node.variables),
+            ScopeNode::Program(node) => self.enter(&node.variables),
+            // A method, or a property's accessor, sees its own constants,
+            // whether its `VAR CONSTANT` comes before or after the use, as
+            // well as those of the POU it is declared in.
+            ScopeNode::Method(node) => self.enter(node.all_variables()),
+            ScopeNode::MethodPrototype(_) => self.enter([]),
+            // An interface declares no variables of its own.
+            ScopeNode::Interface(_) => self.enter([]),
+            // A global variable list's constants are kept by the list's name
+            // (`in_gvls`), not by their own.
+            ScopeNode::GlobalVariableList(_) => self.enter([]),
+        }
+        Ok(())
     }
 
-    fn fold_function_declaration(
-        &mut self,
-        node: FunctionDeclaration,
-    ) -> Result<FunctionDeclaration, E> {
-        let saved = self.constants.clone();
-        collect_from_var_decls(&node.variables, &mut self.constants);
-        let result = node.recurse_fold(self);
-        self.constants = saved;
-        result
-    }
-
-    fn fold_program_declaration(
-        &mut self,
-        node: ProgramDeclaration,
-    ) -> Result<ProgramDeclaration, E> {
-        let saved = self.constants.clone();
-        collect_from_var_decls(&node.variables, &mut self.constants);
-        let result = node.recurse_fold(self);
-        self.constants = saved;
-        result
+    fn exit_scope(&mut self) {
+        if let Some(outer) = self.scopes.pop() {
+            self.constants = outer;
+        }
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use ironplc_dsl::core::FileId;
-    use ironplc_parser::parse_program;
-    use ironplc_test::cast;
+mod bound_expression_tests;
 
-    fn parse(src: &str) -> Library {
-        parse_program(
-            src,
-            &FileId::default(),
-            &ironplc_parser::options::CompilerOptions {
-                allow_top_level_var_global: true,
-                allow_constant_type_params: true,
-                ..Default::default()
-            },
-        )
-        .unwrap()
-    }
+#[cfg(test)]
+mod string_length_tests;
 
-    /// Options with the constant-type-params extension enabled, so the
-    /// transform resolves references instead of rejecting them (P4029).
-    fn enabled() -> CompilerOptions {
-        CompilerOptions {
-            allow_constant_type_params: true,
-            ..CompilerOptions::default()
-        }
-    }
-
-    /// Applies the pass and asserts it resolved everything cleanly, returning
-    /// the folded library.
-    fn resolved(lib: Library, options: &CompilerOptions) -> Library {
-        let (lib, diagnostics) = apply(lib, options).expect("fold produced a library");
-        assert!(
-            diagnostics.is_empty(),
-            "expected no diagnostics, got {diagnostics:?}"
-        );
-        lib
-    }
-
-    /// Applies the pass and returns the diagnostics it reported. The folded
-    /// library still comes back -- the pass is best effort -- so this asserts
-    /// the `Ok` arm rather than an `Err`.
-    fn diagnostics_of(lib: Library, options: &CompilerOptions) -> Vec<Diagnostic> {
-        apply(lib, options).expect("fold produced a library").1
-    }
-
-    /// Find the first VarDecl with the given name from a POU.
-    fn find_var_decl<'a>(lib: &'a Library, var_name: &str) -> &'a VarDecl {
-        for element in &lib.elements {
-            let vars = match element {
-                LibraryElementKind::FunctionBlockDeclaration(fb) => &fb.variables,
-                LibraryElementKind::FunctionDeclaration(f) => &f.variables,
-                LibraryElementKind::ProgramDeclaration(p) => &p.variables,
-                _ => continue,
-            };
-            for var in vars {
-                if var.identifier.to_string().eq_ignore_ascii_case(var_name) {
-                    return var;
-                }
-            }
-        }
-        panic!("Variable '{}' not found", var_name);
-    }
-
-    /// Extract the string length from a variable's initializer.
-    fn get_string_length(var: &VarDecl) -> u128 {
-        let s = cast!(&var.initializer, InitialValueAssignmentKind::String);
-        let lit = cast!(s.length.as_ref().unwrap(), IntegerRef::Literal);
-        lit.value
-    }
-
-    /// Extract array subranges from a variable's initializer.
-    fn get_array_subranges(var: &VarDecl) -> &[Subrange] {
-        let arr = cast!(&var.initializer, InitialValueAssignmentKind::Array);
-        let sub = cast!(&arr.spec, ArraySpecificationKind::Inline);
-        &sub.ranges
-    }
-
-    fn signed_integer_ref_value(r: &SignedIntegerRef) -> (bool, u128) {
-        let si = cast!(r, SignedIntegerRef::Literal);
-        (si.is_neg, si.value.value)
-    }
-
-    #[test]
-    fn apply_when_constant_in_string_length_then_resolves_to_value() {
-        let lib = parse(
-            "
-            VAR_GLOBAL CONSTANT
-                STRING_LENGTH : INT := 250;
-            END_VAR
-            FUNCTION_BLOCK fb1
-            VAR_INPUT
-                STR : STRING[STRING_LENGTH];
-            END_VAR
-            END_FUNCTION_BLOCK
-        ",
-        );
-
-        let lib = resolved(lib, &enabled());
-        let var = find_var_decl(&lib, "STR");
-        assert_eq!(get_string_length(var), 250);
-    }
-
-    #[test]
-    fn apply_when_constant_in_array_bounds_then_resolves_to_value() {
-        let lib = parse(
-            "
-            VAR_GLOBAL CONSTANT
-                ARRAY_SIZE : INT := 10;
-            END_VAR
-            FUNCTION_BLOCK fb1
-            VAR_INPUT
-                ARR : ARRAY[1..ARRAY_SIZE] OF INT;
-            END_VAR
-            END_FUNCTION_BLOCK
-        ",
-        );
-
-        let lib = resolved(lib, &enabled());
-        let var = find_var_decl(&lib, "ARR");
-        let subranges = get_array_subranges(var);
-        assert_eq!(subranges.len(), 1);
-        assert_eq!(signed_integer_ref_value(&subranges[0].start), (false, 1));
-        assert_eq!(signed_integer_ref_value(&subranges[0].end), (false, 10));
-    }
-
-    #[test]
-    fn apply_when_non_integer_type_constant_then_not_collected() {
-        let lib = parse(
-            "
-            VAR_GLOBAL CONSTANT
-                MY_REAL : REAL := 3.14;
-            END_VAR
-            FUNCTION_BLOCK fb1
-            VAR_INPUT
-                STR : STRING[MY_REAL];
-            END_VAR
-            END_FUNCTION_BLOCK
-        ",
-        );
-
-        let diagnostics = diagnostics_of(lib, &enabled());
-        assert_eq!(
-            diagnostics
-                .iter()
-                .map(|d| d.code.as_str())
-                .collect::<Vec<_>>(),
-            vec![Problem::UndefinedConstantReference.code()]
-        );
-    }
-
-    #[test]
-    fn apply_when_undefined_constant_then_error() {
-        let lib = parse(
-            "
-            FUNCTION_BLOCK fb1
-            VAR_INPUT
-                STR : STRING[UNDEFINED_CONST];
-            END_VAR
-            END_FUNCTION_BLOCK
-        ",
-        );
-
-        let diagnostics = diagnostics_of(lib, &enabled());
-        assert_eq!(
-            diagnostics
-                .iter()
-                .map(|d| d.code.as_str())
-                .collect::<Vec<_>>(),
-            vec![Problem::UndefinedConstantReference.code()]
-        );
-    }
-
-    /// One unresolvable reference must not un-resolve the declarations that
-    /// did resolve. Reverting the whole library on a per-declaration problem
-    /// is what made a source that analyzed cleanly alone fail once merged with
-    /// unrelated code.
-    #[test]
-    fn apply_when_one_reference_undefined_then_other_declarations_still_resolved() {
-        let lib = parse(
-            "
-            VAR_GLOBAL CONSTANT
-                GOOD_LEN : INT := 42;
-            END_VAR
-            FUNCTION_BLOCK fb1
-            VAR_INPUT
-                GOOD : STRING[GOOD_LEN];
-            END_VAR
-            END_FUNCTION_BLOCK
-            FUNCTION_BLOCK fb2
-            VAR_INPUT
-                BAD : STRING[UNDEFINED_CONST];
-            END_VAR
-            END_FUNCTION_BLOCK
-        ",
-        );
-
-        let (lib, diagnostics) = apply(lib, &enabled()).expect("fold produced a library");
-
-        assert_eq!(
-            diagnostics
-                .iter()
-                .map(|d| d.code.as_str())
-                .collect::<Vec<_>>(),
-            vec![Problem::UndefinedConstantReference.code()]
-        );
-        assert_eq!(get_string_length(find_var_decl(&lib, "GOOD")), 42);
-    }
-
-    #[test]
-    fn apply_when_multiple_constants_then_all_resolved() {
-        let lib = parse(
-            "
-            VAR_GLOBAL CONSTANT
-                LEN : UINT := 100;
-                SIZE : DINT := 5;
-            END_VAR
-            FUNCTION_BLOCK fb1
-            VAR_INPUT
-                STR : STRING[LEN];
-                ARR : ARRAY[1..SIZE] OF INT;
-            END_VAR
-            END_FUNCTION_BLOCK
-        ",
-        );
-
-        let lib = resolved(lib, &enabled());
-        assert_eq!(get_string_length(find_var_decl(&lib, "STR")), 100);
-
-        let subranges = get_array_subranges(find_var_decl(&lib, "ARR"));
-        assert_eq!(signed_integer_ref_value(&subranges[0].end), (false, 5));
-    }
-
-    #[test]
-    fn apply_when_var_global_not_constant_then_error() {
-        let lib = parse(
-            "
-            VAR_GLOBAL
-                NOT_A_CONST : INT := 100;
-            END_VAR
-            FUNCTION_BLOCK fb1
-            VAR_INPUT
-                STR : STRING[NOT_A_CONST];
-            END_VAR
-            END_FUNCTION_BLOCK
-        ",
-        );
-
-        let diagnostics = diagnostics_of(lib, &enabled());
-        assert_eq!(
-            diagnostics
-                .iter()
-                .map(|d| d.code.as_str())
-                .collect::<Vec<_>>(),
-            vec![Problem::UndefinedConstantReference.code()]
-        );
-    }
-
-    #[test]
-    fn apply_when_no_constants_referenced_then_unchanged() {
-        let lib = parse(
-            "
-            FUNCTION_BLOCK fb1
-            VAR_INPUT
-                STR : STRING[50];
-            END_VAR
-            END_FUNCTION_BLOCK
-        ",
-        );
-
-        let lib = resolved(lib, &enabled());
-        let var = find_var_decl(&lib, "STR");
-        assert_eq!(get_string_length(var), 50);
-    }
-
-    #[test]
-    fn apply_when_fb_local_constant_in_array_bounds_then_resolves() {
-        let lib = parse(
-            "
-            FUNCTION_BLOCK MY_FIFO
-            VAR
-                fifo : ARRAY[0..n] OF DWORD;
-            END_VAR
-            VAR CONSTANT
-                n : INT := 16;
-            END_VAR
-            END_FUNCTION_BLOCK
-        ",
-        );
-
-        let lib = resolved(lib, &enabled());
-        let var = find_var_decl(&lib, "fifo");
-        let subranges = get_array_subranges(var);
-        assert_eq!(subranges.len(), 1);
-        assert_eq!(signed_integer_ref_value(&subranges[0].start), (false, 0));
-        assert_eq!(signed_integer_ref_value(&subranges[0].end), (false, 16));
-    }
-
-    #[test]
-    fn apply_when_function_local_constant_in_string_length_then_resolves() {
-        let lib = parse(
-            "
-            FUNCTION my_func : INT
-            VAR_INPUT
-                STR : STRING[MAX_LEN];
-            END_VAR
-            VAR CONSTANT
-                MAX_LEN : INT := 80;
-            END_VAR
-            my_func := 0;
-            END_FUNCTION
-        ",
-        );
-
-        let lib = resolved(lib, &enabled());
-        let var = find_var_decl(&lib, "STR");
-        assert_eq!(get_string_length(var), 80);
-    }
-
-    #[test]
-    fn apply_when_program_local_constant_in_array_bounds_then_resolves() {
-        let lib = parse(
-            "
-            PROGRAM my_prog
-            VAR
-                buf : ARRAY[1..SIZE] OF INT;
-            END_VAR
-            VAR CONSTANT
-                SIZE : INT := 32;
-            END_VAR
-            END_PROGRAM
-        ",
-        );
-
-        let lib = resolved(lib, &enabled());
-        let var = find_var_decl(&lib, "buf");
-        let subranges = get_array_subranges(var);
-        assert_eq!(subranges.len(), 1);
-        assert_eq!(signed_integer_ref_value(&subranges[0].start), (false, 1));
-        assert_eq!(signed_integer_ref_value(&subranges[0].end), (false, 32));
-    }
-
-    #[test]
-    fn apply_when_fb_local_constant_not_visible_in_other_fb_then_error() {
-        let lib = parse(
-            "
-            FUNCTION_BLOCK fb1
-            VAR CONSTANT
-                LOCAL_SIZE : INT := 10;
-            END_VAR
-            END_FUNCTION_BLOCK
-            FUNCTION_BLOCK fb2
-            VAR
-                arr : ARRAY[1..LOCAL_SIZE] OF INT;
-            END_VAR
-            END_FUNCTION_BLOCK
-        ",
-        );
-
-        let diagnostics = diagnostics_of(lib, &enabled());
-        assert_eq!(
-            diagnostics
-                .iter()
-                .map(|d| d.code.as_str())
-                .collect::<Vec<_>>(),
-            vec![Problem::UndefinedConstantReference.code()]
-        );
-    }
-
-    #[test]
-    fn apply_when_fb_var_not_constant_then_error() {
-        let lib = parse(
-            "
-            FUNCTION_BLOCK fb1
-            VAR
-                NOT_CONST : INT := 10;
-                arr : ARRAY[1..NOT_CONST] OF INT;
-            END_VAR
-            END_FUNCTION_BLOCK
-        ",
-        );
-
-        let diagnostics = diagnostics_of(lib, &enabled());
-        assert_eq!(
-            diagnostics
-                .iter()
-                .map(|d| d.code.as_str())
-                .collect::<Vec<_>>(),
-            vec![Problem::UndefinedConstantReference.code()]
-        );
-    }
-
-    // ---------------------------------------------------------------------
-    // Enforcement of the `--allow-constant-type-params` extension.
-    // See ironplc/ironplc#1234.
-    // ---------------------------------------------------------------------
-
-    #[test]
-    fn apply_when_constant_in_string_length_and_flag_disabled_then_error() {
-        let lib = parse(
-            "
-            VAR_GLOBAL CONSTANT
-                STRING_LENGTH : INT := 250;
-            END_VAR
-            FUNCTION_BLOCK fb1
-            VAR_INPUT
-                STR : STRING[STRING_LENGTH];
-            END_VAR
-            END_FUNCTION_BLOCK
-        ",
-        );
-
-        let diagnostics = diagnostics_of(lib, &CompilerOptions::default());
-
-        assert_eq!(
-            diagnostics[0].code,
-            Problem::ConstantTypeParamNotAllowed.code()
-        );
-    }
-
-    #[test]
-    fn apply_when_constant_in_array_bounds_and_flag_disabled_then_error() {
-        let lib = parse(
-            "
-            VAR_GLOBAL CONSTANT
-                ARRAY_SIZE : INT := 10;
-            END_VAR
-            FUNCTION_BLOCK fb1
-            VAR_INPUT
-                ARR : ARRAY[1..ARRAY_SIZE] OF INT;
-            END_VAR
-            END_FUNCTION_BLOCK
-        ",
-        );
-
-        let diagnostics = diagnostics_of(lib, &CompilerOptions::default());
-
-        assert_eq!(
-            diagnostics[0].code,
-            Problem::ConstantTypeParamNotAllowed.code()
-        );
-    }
-
-    #[test]
-    fn apply_when_constant_type_param_rejected_then_diagnostic_has_help() {
-        let lib = parse(
-            "
-            VAR_GLOBAL CONSTANT
-                STRING_LENGTH : INT := 250;
-            END_VAR
-            FUNCTION_BLOCK fb1
-            VAR_INPUT
-                STR : STRING[STRING_LENGTH];
-            END_VAR
-            END_FUNCTION_BLOCK
-        ",
-        );
-
-        let diagnostics = diagnostics_of(lib, &CompilerOptions::default());
-
-        assert!(!diagnostics[0].help().is_empty());
-    }
-
-    #[test]
-    fn apply_when_flag_disabled_then_undefined_constant_still_reported_as_type_param() {
-        // With the flag off, even an *undefined* constant reference is rejected
-        // as a type-parameter violation (P4029), not P4030 — the construct is
-        // disallowed before resolution is attempted.
-        let lib = parse(
-            "
-            FUNCTION_BLOCK fb1
-            VAR_INPUT
-                STR : STRING[UNDEFINED_CONST];
-            END_VAR
-            END_FUNCTION_BLOCK
-        ",
-        );
-
-        let diagnostics = diagnostics_of(lib, &CompilerOptions::default());
-
-        assert_eq!(
-            diagnostics[0].code,
-            Problem::ConstantTypeParamNotAllowed.code()
-        );
-    }
-
-    #[test]
-    fn apply_when_literal_type_param_and_flag_disabled_then_ok() {
-        // A plain integer literal in a type parameter is standard IEC and must
-        // remain accepted regardless of the flag.
-        let lib = parse(
-            "
-            FUNCTION_BLOCK fb1
-            VAR_INPUT
-                STR : STRING[50];
-            END_VAR
-            END_FUNCTION_BLOCK
-        ",
-        );
-
-        let diagnostics = diagnostics_of(lib, &CompilerOptions::default());
-
-        assert!(diagnostics.is_empty());
-    }
-}
+#[cfg(test)]
+mod tests;

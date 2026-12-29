@@ -4,12 +4,14 @@
 use ironplc_analyzer::stages::analyze;
 use ironplc_analyzer::xform_resolve_initial_values;
 use ironplc_analyzer::CleanAnalysis;
-use ironplc_dsl::common::{FunctionBlockBodyKind, Library, LibraryElementKind};
-use ironplc_dsl::core::FileId;
+use ironplc_dsl::common::{FunctionBlockBodyKind, GlobalVariableList, Library, LibraryElementKind};
+use ironplc_dsl::core::{FileId, Id};
 use ironplc_dsl::textual::StmtKind;
-use ironplc_parser::options::CompilerOptions;
+use ironplc_parser::options::{BaseSetName, CompilerOptions};
 
-use ironplc_ir::lowered::{NonNumeric, ParseFailure, ParsePolicy, TypeTable, Variable};
+use ironplc_ir::lowered::{
+    Declaration, NonNumeric, ParseFailure, ParsePolicy, PouId, TypeTable, Variable,
+};
 
 use crate::{Body, Lowering, PartialProgram, Unlowered};
 
@@ -34,12 +36,28 @@ pub(crate) fn lower(source: &str, pou: &str) -> Outcome {
 /// `Block.Method`. The source may use `AND_THEN`, `OR_ELSE`, `CONTINUE`,
 /// explicit enumeration values and base types, `REF_TO`, partial access
 /// (`x.%B1`), `SIZEOF`, methods, an integer literal where a bit string is
-/// expected and an expression in a member initializer.
+/// expected, an expression in a member initializer, `PERSISTENT`,
+/// comparisons of more than two inputs, `ATAN2`, a function called as a
+/// statement, a function without a return type, a call of an element of an
+/// array of function block instances, `VAR_INPUT CONSTANT` and a shift of an
+/// integer.
 pub(crate) fn lower_bodies(source: &str, pous: &[&str]) -> Outcome {
-    let options = options();
-    let library = ironplc_parser::parse_program(source, &FileId::from_string("test.st"), &options)
-        .expect("the source parses");
-    let (library, context) = analyze(&[&library], &options).expect("the source analyzes");
+    let library =
+        ironplc_parser::parse_program(source, &FileId::from_string("test.st"), &options())
+            .expect("the source parses");
+    lower_library_bodies(&library, pous, &options())
+}
+
+/// Lowers the top-level statements of each POU of `pous` in `library`,
+/// analyzed with `options`, as [`lower_bodies`] does for source: for a
+/// library source text cannot spell, such as one holding a named global
+/// variable list.
+pub(crate) fn lower_library_bodies(
+    library: &Library,
+    pous: &[&str],
+    options: &CompilerOptions,
+) -> Outcome {
+    let (library, context) = analyze(&[library], options).expect("the source analyzes");
     let analysis = CleanAnalysis::new(&library, &context).expect("analysis reports nothing");
     let mut lowering = Lowering::new(&analysis, parse_policy());
     let mut statements = Vec::new();
@@ -73,10 +91,14 @@ pub(crate) fn lower_bodies(source: &str, pous: &[&str]) -> Outcome {
 /// Lowers the whole of `source`, with the options [`lower_bodies`] uses,
 /// from its library with every initializer completed.
 pub(crate) fn lower_whole(source: &str) -> PartialProgram {
-    let options = options();
-    let library = ironplc_parser::parse_program(source, &FileId::from_string("test.st"), &options)
+    lower_whole_with(source, &options())
+}
+
+/// Lowers the whole of `source` as [`lower_whole`] does, with `options`.
+pub(crate) fn lower_whole_with(source: &str, options: &CompilerOptions) -> PartialProgram {
+    let library = ironplc_parser::parse_program(source, &FileId::from_string("test.st"), options)
         .expect("the source parses");
-    let (library, context) = analyze(&[&library], &options).expect("the source analyzes");
+    let (library, context) = analyze(&[&library], options).expect("the source analyzes");
     // Codegen hands lowering an analysis of a copy whose initializers are
     // completed (specs/design/initial-values.md), as `init` reads them.
     let completed = xform_resolve_initial_values::apply(library, &context);
@@ -86,8 +108,41 @@ pub(crate) fn lower_whole(source: &str) -> PartialProgram {
         .unwrap_or_else(|diagnostics| panic!("lowering reported {diagnostics:?}"))
 }
 
+/// The `VAR_GLOBAL` blocks of `declarations` as the named global variable
+/// list `name`, the way `ironplc-sources` reads a TwinCAT `.TcGVL`: a
+/// library element source text alone cannot spell.
+pub(crate) fn global_variable_list(
+    name: &str,
+    declarations: &str,
+    options: &CompilerOptions,
+) -> LibraryElementKind {
+    let parsed = ironplc_parser::parse_program(declarations, &FileId::default(), options)
+        .expect("the declarations parse");
+    let variables = parsed
+        .elements
+        .into_iter()
+        .flat_map(|element| match element {
+            LibraryElementKind::GlobalVarDeclarations(decls) => decls,
+            other @ (LibraryElementKind::DataTypeDeclaration(_)
+            | LibraryElementKind::FunctionDeclaration(_)
+            | LibraryElementKind::FunctionBlockDeclaration(_)
+            | LibraryElementKind::ProgramDeclaration(_)
+            | LibraryElementKind::ConfigurationDeclaration(_)
+            | LibraryElementKind::GlobalVariableList(_)
+            | LibraryElementKind::InterfaceDeclaration(_)) => {
+                panic!("a list holds VAR_GLOBAL blocks, not {other:?}")
+            }
+        })
+        .collect();
+    LibraryElementKind::GlobalVariableList(GlobalVariableList {
+        name: Id::from(name),
+        qualified_only: ironplc_parser::attribute::is_qualified_only_list(declarations, options),
+        variables,
+    })
+}
+
 /// The options the source of a test is parsed and analyzed with.
-fn options() -> CompilerOptions {
+pub(crate) fn options() -> CompilerOptions {
     CompilerOptions {
         allow_short_circuit_operators: true,
         allow_continue: true,
@@ -97,8 +152,19 @@ fn options() -> CompilerOptions {
         allow_partial_access_syntax: true,
         allow_sizeof: true,
         allow_fb_inheritance: true,
-        allow_int_literal_to_bit_string: true,
+        allow_this_pointer: true,
+        allow_untyped_int_to_bit_string: true,
         allow_struct_initializer_expressions: true,
+        allow_persistent_var: true,
+        allow_var_inst: true,
+        allow_var_stat: true,
+        allow_function_call_statement: true,
+        allow_function_without_return_type: true,
+        allow_array_element_fb_call: true,
+        allow_array_element_for_control: true,
+        allow_input_constant: true,
+        base_set: BaseSetName::Iec61131_3Ed3,
+        allow_integer_bit_shift: true,
         ..CompilerOptions::default()
     }
 }
@@ -144,6 +210,7 @@ fn body_of<'a>(library: &'a Library, pou: &str) -> (Body<'a>, &'a [StmtKind]) {
             | LibraryElementKind::ProgramDeclaration(_)
             | LibraryElementKind::ConfigurationDeclaration(_)
             | LibraryElementKind::GlobalVarDeclarations(_)
+            | LibraryElementKind::GlobalVariableList(_)
             | LibraryElementKind::InterfaceDeclaration(_) => {}
         }
     }
@@ -155,4 +222,38 @@ fn statements(body: &FunctionBlockBodyKind) -> &[StmtKind] {
         FunctionBlockBodyKind::Statements(statements) => &statements.body,
         FunctionBlockBodyKind::Sfc(_) | FunctionBlockBodyKind::Empty => &[],
     }
+}
+
+/// The POU named `name`.
+pub(crate) fn pou(program: &PartialProgram, name: &str) -> PouId {
+    let pous = program.pous();
+    pous.ids()
+        .find(|pou| pous.name(*pou).is_some_and(|n| n.to_string() == name))
+        .unwrap_or_else(|| panic!("no POU {name}"))
+}
+
+/// What each declaration of the body of the POU `name` declares, by kind
+/// and name.
+pub(crate) fn declared(program: &PartialProgram, name: &str) -> Vec<String> {
+    let pou = pou(program, name);
+    let variable = |var| program.variables().get(var).unwrap().name().to_string();
+    let instance = program.parts(pou).unwrap().instance;
+    let fields = instance.map(|this| {
+        let ty = program.variables().get(this).unwrap().ty();
+        let (instance_type, _) = program.types().reference(ty).unwrap();
+        program.types().fields(instance_type).unwrap().to_vec()
+    });
+    program
+        .declarations(pou)
+        .unwrap()
+        .iter()
+        .map(|declaration| match declaration {
+            Declaration::Field(field) => {
+                let fields = fields.as_ref().unwrap();
+                format!("field {}", fields[field.index() as usize].name)
+            }
+            Declaration::Variable(var) => format!("variable {}", variable(*var)),
+            Declaration::External(var) => format!("external {}", variable(*var)),
+        })
+        .collect()
 }

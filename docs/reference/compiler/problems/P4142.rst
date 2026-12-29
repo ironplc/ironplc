@@ -1,0 +1,51 @@
+=====
+P4142
+=====
+
+.. problem-summary:: P4142
+
+This error occurs when a function block or program declares a ``PROPERTY``
+without the ``--allow-property`` compiler flag.
+
+A property is read and written like a variable, but runs a ``GET`` or ``SET``
+accessor when it is. Some toolchains have methods, inheritance and interfaces
+but no ``PROPERTY``, so it has a flag of its own, apart from
+``--allow-fb-inheritance``.
+
+Example
+-------
+
+The following code will generate error P4142 when ``--allow-fb-inheritance``
+is enabled and ``--allow-property`` is not:
+
+.. code-block::
+
+   FUNCTION_BLOCK FB_Motor
+       VAR
+           actual : INT;
+       END_VAR
+       PROPERTY Speed : INT
+           GET
+               Speed := actual;
+           END_GET
+       END_PROPERTY
+   END_FUNCTION_BLOCK
+
+To fix this error, declare a :doc:`method
+</reference/language/object-orientation/method>` that returns the value:
+
+.. code-block::
+
+   FUNCTION_BLOCK FB_Motor
+       VAR
+           actual : INT;
+       END_VAR
+       METHOD GetSpeed : INT
+           GetSpeed := actual;
+       END_METHOD
+   END_FUNCTION_BLOCK
+
+Or enable the extension:
+
+.. |flag| replace:: ``--allow-property``
+.. include:: /includes/enabled-by-flag.rst

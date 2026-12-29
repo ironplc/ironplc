@@ -5,14 +5,14 @@
 //! program. Under a real clock that is fine — `ironplcvm run` measures elapsed
 //! time and never needs the rate. Under *simulated* time (the `run` MCP tool,
 //! the debugger) there is no clock to measure, so nothing advances program time
-//! and a run driven by `next_due_us()` stops after a single cycle.
+//! and a run driven by `next_due()` stops after a single cycle.
 //!
 //! The resolution is to make the rate an input with a documented default rather
 //! than a number the runtime invents silently. A freewheeling task plus an
 //! assumed cycle time is exactly a cyclic task at that interval, so the
 //! assumption is applied by rewriting the container's task table before the VM
 //! loads it: [`Vm::load`](crate::Vm::load) copies the task type and interval
-//! into each `TaskState`, so the scheduler, `next_due_us()`, and every
+//! into each `TaskState`, so the scheduler, `next_due()`, and every
 //! cycle-derived timestamp follow from the rewrite with no special case
 //! anywhere else.
 //!
@@ -179,7 +179,7 @@ pub fn resolve_cycle_time(
 /// A `Duration` as the whole microseconds the container format and the VM
 /// clock both count in, saturating rather than wrapping.
 pub fn interval_us(interval: Duration) -> u64 {
-    u64::try_from(interval.as_micros()).unwrap_or(u64::MAX)
+    crate::clock::whole_micros(interval)
 }
 
 /// Bit 0 of a `TaskEntry`'s flags marks the task enabled, matching the test

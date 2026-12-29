@@ -11,6 +11,8 @@ P0009,TwinCatMalformed,TwinCAT XML file has invalid structure
 P0010,Std2013Feature,Feature requires IEC 61131-3:2013 (use --dialect iec61131-3-ed3)
 P0011,EmptyVarBlock,Empty variable block requires choosing a dialect or --allow-empty-var-blocks flag
 P0012,InvalidStringEscape,Character string literal contains an escape that is not defined
+P0013,SubMillisecondUnitNotAllowed,Duration unit us or ns requires choosing a dialect or --allow-sub-millisecond-units flag
+P0014,TimeOfDayWithoutSecondsNotAllowed,Time of day without seconds requires choosing a dialect or --allow-time-of-day-without-seconds flag
 P2001,StructureDuplicatedElement,Structure has more than one element with name
 P2002,SubrangeMinStrictlyLessMax,Subrange declaration minimum value is not less than the maximum
 P2003,EnumTypeDeclDuplicateItem,Enumeration type declaration has duplicated value
@@ -45,7 +47,7 @@ P2032,ReferenceTypeMismatch,Reference type mismatch in assignment
 P2033,ArithmeticOnReference,Arithmetic operations are not allowed on reference types
 P2034,NullRequiresReferenceType,NULL can only be assigned to a REF_TO type
 P2035,OrderingOnReference,Ordering comparison on reference types (only = and <> are allowed)
-P2036,NestedRefToNotSupported,Nested REF_TO (multi-level indirection) is not supported
+P2036,NestedRefToNotSupported,Nested REFERENCE TO (a reference to a reference) is not supported
 P4001,FunctionCallMixedArgTypes,Function call mixes named (formal) and positional (non-format) input arguments
 P4002,FunctionInvocationMissingInput,Function invocation assigns named (formal) input that is not defined
 P4003,FunctionInvocationRequiresFormal,Function invocation requires non-formal inputs but the invocation has formal inputs
@@ -73,7 +75,7 @@ P4024,FunctionCallDuplicateNamedArg,Function call has duplicate named argument
 P4025,BitAccessOutOfRange,Bit access index is out of range for the variable type
 P4026,FunctionCallArgTypeMismatch,Function call argument type does not match parameter type
 P4027,FunctionCallReturnTypeMismatch,Function return type does not match assignment destination type
-P4028,TopLevelVarGlobalNotAllowed,Top-level VAR_GLOBAL requires choosing a dialect or --allow-top-level-var-global flag
+P4028,TopLevelVarGlobalNotAllowed,VAR_GLOBAL outside a CONFIGURATION requires choosing a dialect or --allow-top-level-var-global flag
 P4029,ConstantTypeParamNotAllowed,Constant reference in type parameter requires choosing a dialect or --allow-constant-type-params flag
 P4030,UndefinedConstantReference,Constant referenced in type parameter is not defined
 P4031,ConstantNotIntegerType,Constant referenced in type parameter is not an integer type
@@ -86,7 +88,7 @@ P4037,ConstantInitializerExpressionNotAllowed,Constant expression in VAR initial
 P4038,InitializerNotConstantExpression,Variable initializer expression does not reduce to a constant value
 P4039,ConstantExpressionDivisionByZero,Constant expression divides or takes the modulo of a value by zero
 P4040,ConstantExpressionOverflow,Constant expression result cannot be represented
-P4041,BitStringCaseLabelNotAllowed,Hex/binary/octal bit-string literal as a CASE label requires choosing a dialect or --allow-bit-string-case-labels flag
+P4041,RadixCaseLabelNotAllowed,Hex/binary/octal literal as a CASE label requires choosing a dialect or --allow-radix-case-labels flag
 P4042,ParenStringLengthNotAllowed,STRING(n)/WSTRING(n) parenthesis length delimiter requires choosing a dialect or --allow-paren-string-length flag
 P4043,StructInitializerExpressionNotAllowed,General expression as a struct/FB-instance initializer value requires choosing a dialect or --allow-struct-initializer-expressions flag
 P4044,ExtendsFieldNameDuplicated,Function block field name is already declared in a base function block via EXTENDS
@@ -107,10 +109,13 @@ P6009,OutputPathConflictsWithInput,Output path conflicts with an input file
 P6010,LibraryManifestInvalid,Compatibility library manifest is malformed or missing a required field
 P6011,LibraryNotFound,Referenced compatibility library not found
 P6012,ProjectManifestUnresolvable,Project manifest does not resolve to a project
+P6013,FileOutsideProject,File is read only through the project that lists it
 P8001,McpInputValidation,MCP tool input validation error
 P9001,UnsupportedStdLibType,Referenced type is valid but not implemented
 P9002,NoContent,Set of valid source files has no content
 P9003,XmlBodyTypeNotSupported,POU body language is not supported
+P9004,StandardFunctionNotImplemented,Standard function is declared but not implemented
+P9005,OipOutputNotPossible,Program cannot be written as an OIP controller module
 P9997,NotSupported,Capability is not supported
 P9998,InternalError,Internal error indicating a bug in the compiler
 P9999,NotImplemented,Capability is not implemented (yet!)
@@ -163,3 +168,62 @@ P4092,EdgeInputNotAllowed,R_EDGE or F_EDGE input is declared by a function or me
 P4093,ForStepZero,FOR step is zero
 P4094,RealLiteralInIntegerPosition,FOR bound or step or array subscript is a real literal rather than an integer
 P4095,KeywordAsNameNotAllowed,Keyword used as a name requires choosing a dialect or --allow-keywords-as-names flag
+P4096,RadixSubrangeBoundNotAllowed,Hex/binary/octal literal as a subrange or array bound requires choosing a dialect or --allow-radix-subrange-bounds flag
+P4097,SubscriptNotArray,Subscripted variable is not an array
+P4098,ConditionalReturnNotAllowed,RETURN(condition) conditional return requires choosing a dialect or --allow-conditional-return flag
+P4099,PersistentVarInFunction,PERSISTENT variable is declared by a function
+P4100,PouHeaderSemicolonNotAllowed,Semicolon after a POU header requires choosing a dialect or --allow-pou-header-semicolon flag
+P2045,EnumValueTypeMismatch,Enumerated value names a type other than the enumeration it is used as
+P4101,CaseLabelTypeMismatch,CASE label is not a value of the selector type
+P4102,OmittedCallArgumentNotAllowed,Call argument with no value requires choosing a dialect or --allow-omitted-call-argument flag
+P4103,TrailingCallCommaNotAllowed,Trailing comma in a call's argument list requires choosing a dialect or --allow-trailing-call-comma flag
+P4104,DottedEnumValueNotAllowed,Type.value enumerated value requires choosing a dialect or --allow-dotted-enum-value flag
+P2046,QualifiedTypeNameLibraryMismatch,Library prefix on a type name does not name the library or project that declares the type
+P2047,QualifiedTypeNameOwnLibrary,Library prefix on a type name names the library or project the name is written in
+P4105,QualifiedTypeNameNotAllowed,Library prefix on a type name requires choosing a dialect or --allow-qualified-names flag
+P4106,VarTempFunctionBlockNotAllowed,Function block instance in VAR_TEMP requires choosing a dialect or --allow-var-temp-fb-instances flag
+P4107,MemberDeclarationNotAllowed,METHOD or PROPERTY declaration requires choosing a dialect or --allow-fb-inheritance flag
+P4108,ProgramMemberNotAllowed,METHOD or PROPERTY in a PROGRAM requires choosing a dialect or --allow-program-methods flag
+P4109,InitializerFieldNotFound,Structure or function block instance initializer names a field the type does not declare
+P4110,UnaryPlusNotAllowed,Unary plus operator requires choosing a dialect or --allow-unary-plus flag
+P2048,QualifiedFunctionNameLibraryMismatch,Library prefix on a function call does not name the library or project that declares the function
+P2049,QualifiedFunctionNameOwnLibrary,Library prefix on a function call names the library or project the call is written in
+P2050,BitTypeNotAllowedHere,BIT is allowed only as the type of a structure or union member or a function block variable
+P2051,RefBindCallNotReference,REF= binds to a call whose result is not a reference
+P2052,TemporalLiteralNotExact,Temporal literal has a part finer than its type stores
+P2053,BooleanConstantNotZeroOrOne,Integer literal stored as a BOOL or BIT is not 0 or 1
+P2054,QualifiedTypeNameLevelNotLibrary,Level of a library prefix on a type name names no library the level before it references
+P4111,QualifiedFunctionNameNotAllowed,Library prefix on a function call requires choosing a dialect or --allow-qualified-names flag
+P4112,EdgeInputNotBool,R_EDGE or F_EDGE input is not declared BOOL
+P4113,FunctionCallStatementNotAllowed,Function called as a statement requires choosing a dialect or --allow-function-call-statement flag
+P4114,FunctionWithoutReturnTypeNotAllowed,Function without a return type requires choosing a dialect or --allow-function-without-return-type flag
+P4115,FunctionCallWithoutReturnValue,Function has no return value and cannot be used in an expression
+P4116,ArraySubrangeElementNotAllowed,Subrange spelled in place as an array element type requires choosing a dialect or --allow-array-subrange-element flag
+P4117,ArrayBoundNotConstantExpression,Array bound expression is not an integer constant expression a bound accepts
+P4118,SubrangeReturnTypeNotAllowed,Subrange spelled in place as a return type requires choosing a dialect or --allow-subrange-return-type flag
+P4119,ConstantAddressTaken,Address of a variable declared CONSTANT is taken
+P4120,InOutConstantNotAllowed,VAR_IN_OUT CONSTANT requires choosing a dialect or --allow-in-out-constant flag
+P4121,InOutConstantArgNotPassable,VAR_IN_OUT CONSTANT argument is a constant or a property
+P4122,InOutConstantInAccessor,VAR_IN_OUT CONSTANT is not allowed in a property accessor
+P4123,ArrayElementFbCallNotAllowed,Calling an element of an array of function block instances requires choosing a dialect or --allow-array-element-fb-call flag
+P4124,FunctionBlockInFunctionNotAllowed,Function block instance in a function requires choosing a dialect or --allow-function-fb-instances flag
+P4126,InputConstantNotAllowed,VAR_INPUT CONSTANT requires choosing a dialect or --allow-input-constant flag
+P4127,EnableNotBool,EN input or ENO output that a function block declares is not BOOL
+P4128,VariableLengthArrayNotAllowed,Variable-length array requires choosing a dialect or --allow-variable-length-arrays flag
+P4129,VariableLengthArrayPlacement,"Variable-length array is allowed only as a VAR_IN_OUT parameter of a function, function block or method"
+P4130,ArrayBoundArgumentInvalid,LOWER_BOUND or UPPER_BOUND argument is not a variable-length array or a literal number of one of its dimensions
+P4131,IntegerBitShiftNotAllowed,Shifting or rotating an integer requires choosing a dialect or --allow-integer-bit-shift flag
+P4132,GlobalVariableAmbiguous,Name is a global variable of more than one global variable list
+P4133,BitStringCaseSelectorNotAllowed,Selecting on a bit string in a CASE requires choosing a dialect or --allow-bit-string-case-selector flag
+P4134,ArrayElementForControlNotAllowed,An array element as the control variable of a FOR loop requires choosing a dialect or --allow-array-element-for-control flag
+P4135,ForControlSubscriptNotLiteral,A subscript of the array element that is the control variable of a FOR loop is not an integer literal
+P4136,TypedCaseLabelNotAllowed,An integer written with its type as a CASE label requires choosing a dialect or --allow-typed-case-labels flag
+P4137,TypedSubrangeDefaultNotAllowed,An integer written with its type as the default of a subrange requires choosing a dialect or --allow-typed-subrange-default flag
+P4138,StructureMemberAddressNotAllowed,An address on an element of a structure requires choosing a dialect or --allow-structure-member-address flag
+P4139,StringLengthExpressionNotAllowed,An expression as the length of a string requires choosing a dialect or --allow-string-length-expression flag
+P4140,StringLengthNotConstantExpression,String length expression is not a constant expression a length accepts
+P4141,AtAsNameNotAllowed,The keyword AT as a name requires choosing a dialect or --allow-at-as-name flag
+P4142,PropertyNotAllowed,PROPERTY declaration requires choosing a dialect or --allow-property flag
+P4143,ThisPointerNotAllowed,THIS as a pointer requires choosing a dialect or --allow-this-pointer flag
+P4144,OverloadNoImplementation,No implementation of the overload takes the argument's type
+P4145,PositionalAfterNamedCallNotAllowed,A call that names its first inputs and passes the rest by position requires choosing a dialect or --allow-positional-after-named-call flag

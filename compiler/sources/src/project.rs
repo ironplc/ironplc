@@ -7,8 +7,11 @@ use ironplc_parser::options::CompilerOptions;
 use log::{debug, info, trace};
 
 use crate::file_type::FileType;
-use crate::libraries::{LibraryName, LibraryRegistry};
+use crate::libraries::{
+    is_definition, CompatLibrary, LibraryName, LibraryReference, LibraryRegistry,
+};
 use crate::source::Source;
+use crate::task_configuration::ProjectTaskFiles;
 
 /// A project consisting of one or more source files
 pub struct SourceProject {
@@ -22,6 +25,46 @@ pub struct SourceProject {
     /// reference or an explicit CLI/playground request) and is never inferred
     /// from source content (`REQ-CL-sources-005`).
     activated_libraries: Vec<LibraryName>,
+    /// Names of library references to ignore when discovering a project
+    /// (`REQ-CL-sources-010`).
+    ignored_libraries: Vec<LibraryName>,
+    /// The project each source file came from, by the name the project goes
+    /// by (see [`crate::discovery::NamedProject`]). A file that came from no
+    /// project is not recorded.
+    file_projects: HashMap<FileId, String>,
+    /// The files of [`Self::file_projects`], in the order they were first
+    /// recorded: for a discovered project, the order its `.plcproj` lists
+    /// them.
+    file_order: Vec<FileId>,
+    /// The manifest each project came from, by the name the project goes by.
+    project_manifests: HashMap<String, FileId>,
+    /// The references each project's `.plcproj` declares, by the name the
+    /// project goes by (`REQ-CL-sources-015`).
+    project_references: HashMap<String, Vec<LibraryReference>>,
+}
+
+/// The libraries of a project's sources, ready to analyze together.
+pub struct SourceLibraries<'a> {
+    /// The library of each source that parsed, ordered by file, except the
+    /// task files of a project, which are in [`Self::configurations`].
+    pub libraries: Vec<&'a Library>,
+    /// One configuration for each project with a task file, gathering its
+    /// task files (REQ-TTF-sources-008).
+    pub configurations: Vec<Library>,
+    /// What parsing the sources reported.
+    pub diagnostics: Vec<Diagnostic>,
+    /// Whether any source failed to parse.
+    pub any_failed: bool,
+}
+
+impl SourceLibraries<'_> {
+    /// Every library, the sources' first and then the configurations.
+    pub fn all(&self) -> impl Iterator<Item = &Library> {
+        self.libraries
+            .iter()
+            .copied()
+            .chain(self.configurations.iter())
+    }
 }
 
 impl Default for SourceProject {
@@ -37,6 +80,11 @@ impl SourceProject {
             sources: HashMap::new(),
             compiler_options: CompilerOptions::default(),
             activated_libraries: Vec::new(),
+            ignored_libraries: Vec::new(),
+            file_projects: HashMap::new(),
+            file_order: Vec::new(),
+            project_manifests: HashMap::new(),
+            project_references: HashMap::new(),
         }
     }
 
@@ -46,7 +94,17 @@ impl SourceProject {
             sources: HashMap::new(),
             compiler_options,
             activated_libraries: Vec::new(),
+            ignored_libraries: Vec::new(),
+            file_projects: HashMap::new(),
+            file_order: Vec::new(),
+            project_manifests: HashMap::new(),
+            project_references: HashMap::new(),
         }
+    }
+
+    /// The options every source of the project is parsed with.
+    pub fn compiler_options(&self) -> &CompilerOptions {
+        &self.compiler_options
     }
 
     /// Set the activated compatibility libraries by name (in activation order).
@@ -58,30 +116,84 @@ impl SourceProject {
         self.activated_libraries = names;
     }
 
+    /// Set the names of the library references that discovering a project
+    /// ignores: such a reference activates nothing and reports nothing
+    /// (`REQ-CL-sources-010`). Applies to directories discovered afterwards.
+    pub fn set_ignored_libraries(&mut self, names: Vec<LibraryName>) {
+        self.ignored_libraries = names;
+    }
+
     /// The names of the activated compatibility libraries, in activation order.
     pub fn activated_libraries(&self) -> &[LibraryName] {
         &self.activated_libraries
     }
 
+    /// Records that the source file `file` came from the project named
+    /// `project`. A file recorded again keeps the project it was recorded
+    /// with first.
+    pub fn set_file_project(&mut self, file: FileId, project: &str) {
+        if let std::collections::hash_map::Entry::Vacant(entry) =
+            self.file_projects.entry(file.clone())
+        {
+            entry.insert(project.to_string());
+            self.file_order.push(file);
+        }
+    }
+
+    /// Records that the project named `project` came from the manifest
+    /// `manifest`, such as its `.plcproj`. What IronPLC builds for the
+    /// project with no text of its own, such as the configuration of its
+    /// task files, is labelled there.
+    pub fn set_project_manifest(&mut self, project: &str, manifest: FileId) {
+        self.project_manifests
+            .entry(project.to_string())
+            .or_insert(manifest);
+    }
+
+    /// The references each discovered project's `.plcproj` declares, by the
+    /// name the project goes by.
+    pub fn project_references(&self) -> &HashMap<String, Vec<LibraryReference>> {
+        &self.project_references
+    }
+
+    /// The project each recorded source file came from.
+    pub fn file_projects(&self) -> &HashMap<FileId, String> {
+        &self.file_projects
+    }
+
     /// Load the activated compatibility libraries from the bundled registry.
     ///
-    /// Returns the parsed [`Library`] for each activated library that resolves,
+    /// Returns each activated library that resolves, its declarations parsed,
     /// plus one diagnostic per library that could not be loaded (unshipped name
     /// or malformed manifest). The libraries are returned in activation order,
     /// which callers inject ahead of user source; once merged they are ordinary
     /// declarations, so a user declaration of the same name in the same scope
     /// is a duplicate (`REQ-CL-analyzer-007`).
-    pub fn load_activated_libraries(&self) -> (Vec<Library>, Vec<Diagnostic>) {
+    pub fn load_activated_libraries(&self) -> (Vec<CompatLibrary>, Vec<Diagnostic>) {
         let registry = LibraryRegistry::bundled();
         let mut libraries = Vec::new();
         let mut diagnostics = Vec::new();
-        for name in &self.activated_libraries {
+        // A library definition has no sources to load: the analyzer declares
+        // its entries (see `activated_definitions`).
+        for name in self
+            .activated_libraries
+            .iter()
+            .filter(|name| !is_definition(name))
+        {
             match registry.load(name) {
-                Ok(loaded) => libraries.push(loaded.library),
+                Ok(loaded) => libraries.push(loaded),
                 Err(diagnostic) => diagnostics.push(diagnostic),
             }
         }
         (libraries, diagnostics)
+    }
+
+    /// The activated libraries that are library definitions, which the
+    /// analyzer declares rather than loading sources for.
+    pub fn activated_definitions(&self) -> impl Iterator<Item = &LibraryName> {
+        self.activated_libraries
+            .iter()
+            .filter(|name| is_definition(name))
     }
 
     /// Add a source file to the project by file ID
@@ -146,6 +258,10 @@ impl SourceProject {
     pub fn initialize_from_directory(&mut self, dir: &Path) -> Vec<Diagnostic> {
         self.sources.clear();
         self.activated_libraries.clear();
+        self.file_projects.clear();
+        self.file_order.clear();
+        self.project_manifests.clear();
+        self.project_references.clear();
         self.discover_and_add(dir)
     }
 
@@ -161,6 +277,10 @@ impl SourceProject {
     pub fn initialize_from_directories(&mut self, dirs: &[&Path]) -> Vec<Diagnostic> {
         self.sources.clear();
         self.activated_libraries.clear();
+        self.file_projects.clear();
+        self.file_order.clear();
+        self.project_manifests.clear();
+        self.project_references.clear();
         let mut errors = vec![];
         for dir in dirs {
             errors.extend(self.discover_and_add(dir));
@@ -192,9 +312,10 @@ impl SourceProject {
         // against the bundled registry; a referenced-but-unshipped library
         // contributes a diagnostic naming it (`REQ-CL-sources-004`) but does not
         // abort discovery. Activation is out of band -- the source text is never
-        // touched.
-        let (activated, reference_diagnostics) =
-            LibraryRegistry::bundled().resolve_references(&discovered.library_references);
+        // touched. A reference the caller named to ignore activates nothing and
+        // reports nothing (`REQ-CL-sources-010`).
+        let (activated, reference_diagnostics) = LibraryRegistry::bundled()
+            .resolve_references_with(&discovered.library_references, &[], &self.ignored_libraries);
         for name in activated {
             if !self.activated_libraries.contains(&name) {
                 debug!("Auto-activating referenced library: {name}");
@@ -209,17 +330,84 @@ impl SourceProject {
                 errors.push(err);
             }
         }
+        for project in &discovered.projects {
+            for file_path in &project.files {
+                self.set_file_project(FileId::from_path(file_path), &project.name);
+            }
+            self.set_project_manifest(&project.name, FileId::from_path(&project.manifest));
+            self.project_references
+                .entry(project.name.clone())
+                .or_insert_with(|| project.references.clone());
+        }
         errors
     }
 
     /// Remove a source file from the project
     pub fn remove_source(&mut self, file_id: &FileId) -> Option<Source> {
+        if self.file_projects.remove(file_id).is_some() {
+            self.file_order.retain(|file| file != file_id);
+        }
         self.sources.remove(file_id)
     }
 
     /// Clear all sources from the project
     pub fn clear(&mut self) {
         self.sources.clear();
+        self.file_projects.clear();
+        self.file_order.clear();
+        self.project_manifests.clear();
+        self.project_references.clear();
+    }
+
+    /// Parses every source and returns the libraries to analyze together.
+    ///
+    /// The sources are ordered by file, so the merged order, and everything
+    /// analysis decides from it, is the same from run to run. The task files
+    /// of each project are gathered into one configuration
+    /// (REQ-TTF-sources-008).
+    pub fn libraries(&mut self) -> SourceLibraries<'_> {
+        let positions: HashMap<&FileId, usize> = self
+            .file_order
+            .iter()
+            .enumerate()
+            .map(|(position, file)| (file, position))
+            .collect();
+        let mut project_positions: HashMap<&str, usize> = HashMap::new();
+        for file in &self.file_order {
+            let next = project_positions.len();
+            project_positions
+                .entry(self.file_projects[file].as_str())
+                .or_insert(next);
+        }
+
+        let mut sources: Vec<&mut Source> = self.sources.values_mut().collect();
+        sources.sort_by_key(|source| source.file_id().to_string());
+
+        let mut libraries = Vec::new();
+        let mut diagnostics = Vec::new();
+        let mut any_failed = false;
+        let mut task_files = ProjectTaskFiles::default();
+        for source in sources {
+            let file_id = source.file_id().clone();
+            let project = self
+                .file_projects
+                .get(&file_id)
+                .map(|name| (name.as_str(), positions[&file_id]));
+            match source.library() {
+                Ok(library) => libraries.extend(task_files.take(&file_id, project, library)),
+                Err(errors) => {
+                    any_failed = true;
+                    diagnostics.extend(errors);
+                }
+            }
+        }
+
+        SourceLibraries {
+            libraries,
+            configurations: task_files.configurations(&project_positions, &self.project_manifests),
+            diagnostics,
+            any_failed,
+        }
     }
 
     /// Get the number of sources in the project
@@ -415,6 +603,95 @@ mod tests {
 
         assert!(errors.is_empty(), "Expected no errors, got: {:?}", errors);
         assert_eq!(project.len(), 1);
+    }
+
+    #[spec_test_macro::spec_test(REQ_BSD_sources_003)]
+    fn activated_libraries_when_twincat_and_no_project_file_then_only_named_definitions() {
+        use ironplc_parser::options::{CompilerOptions, Profile};
+
+        let mut project =
+            SourceProject::with_options(CompilerOptions::from_profile(Profile::TwinCat));
+        project.add_source(
+            FileId::from_string("main.st"),
+            "PROGRAM main END_PROGRAM".to_string(),
+        );
+        assert!(project.activated_libraries().is_empty());
+
+        project.set_activated_libraries(vec![LibraryName::from("Tc2_Standard")]);
+        assert_eq!(
+            project.activated_libraries(),
+            [LibraryName::from("Tc2_Standard")]
+        );
+    }
+
+    #[spec_test_macro::spec_test(REQ_BSD_sources_005)]
+    fn initialize_from_directory_when_plcproj_has_no_references_then_activates_nothing() {
+        let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("resources/test/discovery/plcproj_only");
+
+        let mut project = SourceProject::new();
+        let errors = project.initialize_from_directory(&dir);
+
+        assert!(errors.is_empty(), "unexpected: {errors:?}");
+        assert!(project.activated_libraries().is_empty());
+    }
+
+    #[spec_test_macro::spec_test(REQ_BSD_sources_001)]
+    fn initialize_from_directory_when_plcproj_then_base_set_unchanged() {
+        use ironplc_parser::options::{BaseSetName, CompilerOptions};
+        let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("resources/test/discovery/plcproj_only");
+        let options = CompilerOptions {
+            base_set: BaseSetName::Codesys,
+            ..CompilerOptions::default()
+        };
+
+        let mut project = SourceProject::with_options(options);
+        project.initialize_from_directory(&dir);
+
+        assert_eq!(project.len(), 1);
+        assert_eq!(project.compiler_options().base_set, BaseSetName::Codesys);
+    }
+
+    #[test]
+    fn initialize_from_directory_when_twincat_solution_then_records_project_of_each_file() {
+        let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("resources/test/discovery/two_plcproj_directories");
+
+        let mut project = SourceProject::new();
+        project.initialize_from_directory(&dir);
+
+        let mut projects: Vec<(String, String)> = project
+            .file_projects()
+            .iter()
+            .map(|(file, name)| {
+                let path = file.to_string();
+                let file_name = Path::new(&path).file_name().unwrap().to_string_lossy();
+                (file_name.into_owned(), name.clone())
+            })
+            .collect();
+        projects.sort();
+        assert_eq!(
+            projects,
+            [
+                ("FB_Shared.TcPOU".to_string(), "SharedLib".to_string()),
+                ("MAIN.TcPOU".to_string(), "Main".to_string()),
+            ]
+        );
+    }
+
+    #[test]
+    fn set_file_project_when_file_recorded_twice_then_first_project_kept() {
+        let mut project = SourceProject::new();
+        project.set_file_project(FileId::from_string("shared.st"), "ProjectA");
+        project.set_file_project(FileId::from_string("shared.st"), "ProjectB");
+
+        assert_eq!(
+            project
+                .file_projects()
+                .get(&FileId::from_string("shared.st")),
+            Some(&"ProjectA".to_string())
+        );
     }
 
     #[test]

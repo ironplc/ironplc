@@ -5,7 +5,9 @@
 
 use std::path::Path;
 
-use ironplc_analyzer::{stages::analyze, CleanAnalysis, SemanticContext};
+use ironplc_analyzer::{
+    stages::analyze_with_library_files, CleanAnalysis, LibraryFiles, SemanticContext,
+};
 use ironplc_dsl::{
     common::Library,
     core::{FileId, SourceSpan},
@@ -14,8 +16,20 @@ use ironplc_dsl::{
 use ironplc_ir::lowered::Program;
 use ironplc_parser::{options::CompilerOptions, token::Token, tokenize_program};
 use ironplc_problems::Problem;
-use ironplc_sources::{FileType, LibraryName, Source, SourceProject};
+use ironplc_sources::{libraries::CompatLibrary, FileType, LibraryName, Source, SourceProject};
 use log::{debug, trace};
+
+/// A compatibility library whose text the caller fetched and parsed itself,
+/// one file at a time (the playground, see `REQ-CL-playground-001`).
+#[derive(Clone, Debug)]
+pub struct PreparsedLibrary {
+    /// The library's name, as the bundled registry knows it (`Tc2_System`).
+    pub name: LibraryName,
+    /// The file the declarations were parsed from. Their spans name it.
+    pub file_id: FileId,
+    /// The declarations.
+    pub library: Library,
+}
 
 /// What one semantic analysis of a project made.
 struct Analyzed {
@@ -29,6 +43,49 @@ struct Analyzed {
     /// The lowered program, when analysis reported nothing and lowering
     /// expressed every construct.
     program: Option<Program>,
+}
+
+/// The library each source file of an analysis belongs to: the files of each
+/// compatibility library, bundled or pre-parsed, and the files each project
+/// brought; the activated library definitions; and the libraries each of
+/// them references, from a library's manifest or a project's `.plcproj`.
+fn library_files(
+    source_project: &SourceProject,
+    loaded_libraries: &[CompatLibrary],
+    preparsed_libraries: &[PreparsedLibrary],
+) -> LibraryFiles {
+    let mut files = LibraryFiles::new();
+    for loaded in loaded_libraries {
+        for file in &loaded.files {
+            files.insert(file.clone(), &loaded.manifest.name);
+        }
+        for reference in &loaded.manifest.library_references {
+            files.insert_reference(
+                &loaded.manifest.name,
+                &reference.name,
+                reference.namespace.as_deref(),
+            );
+        }
+    }
+    for preparsed in preparsed_libraries {
+        files.insert(preparsed.file_id.clone(), preparsed.name.as_str());
+    }
+    for (file, project) in source_project.file_projects() {
+        files.insert(file.clone(), project);
+    }
+    for (project, references) in source_project.project_references() {
+        for reference in references {
+            files.insert_reference(
+                project,
+                reference.name.as_str(),
+                reference.namespace.as_deref(),
+            );
+        }
+    }
+    for definition in source_project.activated_definitions() {
+        files.activate_definition(definition.as_str());
+    }
+    files
 }
 
 /// Runs semantic analysis on the given source project and compiler options,
@@ -47,9 +104,9 @@ struct Analyzed {
 fn run_semantic_analysis(
     source_project: &mut SourceProject,
     compiler_options: &CompilerOptions,
-    preparsed_libraries: &[Library],
+    preparsed_libraries: &[PreparsedLibrary],
 ) -> Analyzed {
-    let mut all_libraries = vec![];
+    let mut all_libraries: Vec<&Library> = vec![];
     let mut all_diagnostics: Vec<Diagnostic> = vec![];
 
     // Load the activated compatibility libraries first. Any that fail to load
@@ -58,34 +115,21 @@ fn run_semantic_analysis(
     // of user source (base stdlib -> library -> user) and merge as ordinary
     // source: a user declaration of the same name in the same scope is a
     // duplicate, not an override (`REQ-CL-analyzer-007`).
-    let (mut compat_libraries, compat_diagnostics) = source_project.load_activated_libraries();
-    compat_libraries.extend(preparsed_libraries.iter().cloned());
+    let (loaded_libraries, compat_diagnostics) = source_project.load_activated_libraries();
     all_diagnostics.extend(compat_diagnostics);
+    let library_files = library_files(source_project, &loaded_libraries, preparsed_libraries);
+    let compat_libraries: Vec<Library> = loaded_libraries
+        .into_iter()
+        .map(|loaded| loaded.library)
+        .chain(preparsed_libraries.iter().map(|pre| pre.library.clone()))
+        .collect();
 
-    // Sources are backed by a HashMap, so iteration order is randomized
-    // per-process by its hasher's random seed. Merging them in that order
-    // made the combined Library's declaration order -- and therefore
-    // semantic analysis's outcome for a given multi-file project -- vary
-    // from run to run of the identical binary and identical input. Sort by
-    // FileId first so the merged order (and every downstream result) is
-    // deterministic.
-    let mut sources = source_project.sources_mut();
-    sources.sort_by_key(|source| source.file_id().to_string());
-
-    let mut any_source_failed_to_parse = false;
-    for source in sources {
-        match source.library() {
-            Ok(library) => {
-                all_libraries.push(library);
-            }
-            Err(diagnostics) => {
-                any_source_failed_to_parse = true;
-                for diagnostic in diagnostics {
-                    all_diagnostics.push(diagnostic.clone());
-                }
-            }
-        }
-    }
+    // The sources in a deterministic order, with each project's task files
+    // gathered into one configuration (REQ-TTF-sources-008).
+    let source_libraries = source_project.libraries();
+    all_diagnostics.extend(source_libraries.diagnostics.iter().cloned());
+    let any_source_failed_to_parse = source_libraries.any_failed;
+    all_libraries.extend(source_libraries.all());
 
     // Nothing parsed, and parsing is why. Analysis of an empty set reports
     // `NoContent` (P9002), which is true but useless here: the syntax error
@@ -110,7 +154,7 @@ fn run_semantic_analysis(
         .chain(all_libraries.iter().copied())
         .collect();
 
-    match analyze(&analyze_input, compiler_options) {
+    match analyze_with_library_files(&analyze_input, &library_files, compiler_options) {
         Ok((library, context)) => {
             debug!("Semantic analysis completed {context:?}");
             all_diagnostics.extend(context.diagnostics().iter().cloned());
@@ -295,12 +339,31 @@ impl FileBackedProject {
         self.source_project.set_activated_libraries(names);
     }
 
+    /// Name the library references that discovering a project directory
+    /// ignores (`REQ-CL-sources-010`), as the language server's
+    /// `ignoredLibraries` option asks (`REQ-CL-cli-002`).
+    pub fn set_ignored_libraries(&mut self, names: Vec<LibraryName>) {
+        self.source_project.set_ignored_libraries(names);
+    }
+
     /// Load the activated compatibility libraries from the bundled registry.
     ///
-    /// Returns the parsed declarations to inject ahead of user source, plus one
-    /// diagnostic per library that could not be loaded.
-    pub fn load_activated_libraries(&self) -> (Vec<Library>, Vec<Diagnostic>) {
+    /// Returns each library's declarations to inject ahead of user source,
+    /// plus one diagnostic per library that could not be loaded.
+    pub fn load_activated_libraries(&self) -> (Vec<CompatLibrary>, Vec<Diagnostic>) {
         self.source_project.load_activated_libraries()
+    }
+
+    /// Records that the source file `file_id` came from the project named
+    /// `project`, a project loaded alongside the others (`REQ-CL-sources-009`).
+    pub fn set_file_project(&mut self, file_id: FileId, project: &str) {
+        self.source_project.set_file_project(file_id, project);
+    }
+
+    /// Records that the project named `project` came from the manifest
+    /// `manifest`, such as its `.plcproj`.
+    pub fn set_project_manifest(&mut self, project: &str, manifest: FileId) {
+        self.source_project.set_project_manifest(project, manifest);
     }
 }
 
@@ -398,7 +461,7 @@ pub struct MemoryBackedProject {
     lowered_program: Option<Program>,
     /// Compatibility libraries the caller parsed itself, injected ahead of
     /// user source alongside any the bundled registry loads.
-    preparsed_libraries: Vec<Library>,
+    preparsed_libraries: Vec<PreparsedLibrary>,
 }
 
 impl MemoryBackedProject {
@@ -451,8 +514,14 @@ impl MemoryBackedProject {
     /// The playground fetches that text over HTTP and parses it itself
     /// (`REQ-CL-playground-001`); the result arrives here. Both sets are
     /// injected ahead of user source, registry-loaded first.
-    pub fn set_preparsed_libraries(&mut self, libraries: Vec<Library>) {
+    pub fn set_preparsed_libraries(&mut self, libraries: Vec<PreparsedLibrary>) {
         self.preparsed_libraries = libraries;
+    }
+
+    /// Records that the source `file_id` belongs to the project named
+    /// `project`, so a library prefix on a type name may name it.
+    pub fn set_file_project(&mut self, file_id: FileId, project: &str) {
+        self.source_project.set_file_project(file_id, project);
     }
 }
 
@@ -625,81 +694,13 @@ mod test {
         );
     }
 
-    const BOOL_TO_STRING_PROGRAM: &str =
-        "PROGRAM main VAR s : STRING; END_VAR s := BOOL_TO_STRING(TRUE); END_PROGRAM";
-
-    /// Implicit activation (`REQ-CL-sources-008`): a `.plcproj` with **no**
-    /// library references still activates the implicit `Tc2_BuiltIns`, so
-    /// `BOOL_TO_STRING` resolves -- mirroring TwinCAT, where the built-in
-    /// conversion operators exist in every project.
-    #[test]
-    fn semantic_when_plcproj_has_no_references_then_bool_to_string_resolves() {
-        use std::fs;
-        use tempfile::TempDir;
-
-        let dir = TempDir::new().unwrap();
-        fs::write(dir.path().join("main.st"), BOOL_TO_STRING_PROGRAM).unwrap();
-        fs::write(
-            dir.path().join("proj.plcproj"),
-            r#"<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
-  <ItemGroup>
-    <Compile Include="main.st" />
-  </ItemGroup>
-</Project>"#,
-        )
-        .unwrap();
-
-        let mut project = FileBackedProject::with_options(library_options());
-        let errors = project.initialize(dir.path());
-        assert!(errors.is_empty(), "unexpected discovery errors: {errors:?}");
-
-        let result = project.semantic();
-        assert!(
-            result.is_empty(),
-            "expected clean analysis, got: {:?}",
-            result
-        );
-    }
-
-    #[test]
-    fn semantic_when_bare_source_then_bool_to_string_undefined() {
-        let mut project = MemoryBackedProject::new(library_options());
-        project.add_source(
-            FileId::from_string("main.st"),
-            BOOL_TO_STRING_PROGRAM.to_owned(),
-        );
-
-        // Dormant by default: no project context, no implicit activation.
-        let result = project.semantic();
-        assert!(!result.is_empty());
-    }
-
-    #[test]
-    fn semantic_when_tc2_builtins_activated_explicitly_then_bool_to_string_resolves() {
-        let mut project = MemoryBackedProject::new(library_options());
-        project.set_activated_libraries(vec![LibraryName::from("Tc2_BuiltIns")]);
-        project.add_source(
-            FileId::from_string("main.st"),
-            BOOL_TO_STRING_PROGRAM.to_owned(),
-        );
-
-        // The CLI `--library Tc2_BuiltIns` path: explicit activation works for
-        // source with no project context.
-        let result = project.semantic();
-        assert!(
-            result.is_empty(),
-            "expected clean analysis, got: {:?}",
-            result
-        );
-    }
-
     const TC2_MATH_PROGRAM: &str =
-        "PROGRAM main VAR a : LREAL; b : LREAL; c : LREAL; d : LREAL; END_VAR \
+        "PROGRAM main VAR a : LREAL; b : LREAL; c : LREAL; d : LREAL; e : LREAL; END_VAR \
          a := LTRUNC(2.8); b := LMOD(400.56, 360.0); c := MODABS(-400.56, 360.0); d := FRAC(2.8); \
-         END_PROGRAM";
+         e := FLOOR(-2.8); END_PROGRAM";
 
     #[test]
-    fn semantic_when_tc2_math_activated_then_all_four_functions_resolve() {
+    fn semantic_when_tc2_math_activated_then_all_five_functions_resolve() {
         let mut project = MemoryBackedProject::new(library_options());
         project.set_activated_libraries(vec![LibraryName::from("Tc2_Math")]);
         project.add_source(FileId::from_string("main.st"), TC2_MATH_PROGRAM.to_owned());
@@ -773,14 +774,20 @@ mod test {
     const CALLS_LIB_FUNCTION: &str =
         "PROGRAM main VAR a : LREAL; END_VAR a := LIB_DOUBLE(2.0); END_PROGRAM";
 
-    fn parse_library(source: &str) -> ironplc_dsl::common::Library {
-        ironplc_sources::parse_source(
+    fn parse_library(source: &str) -> super::PreparsedLibrary {
+        let file_id = FileId::from_string("lib.st");
+        let library = ironplc_sources::parse_source(
             ironplc_sources::FileType::StructuredText,
             source,
-            &FileId::from_string("lib.st"),
+            &file_id,
             &CompilerOptions::default(),
         )
-        .expect("fixture library must parse")
+        .expect("fixture library must parse");
+        super::PreparsedLibrary {
+            name: LibraryName::from("Lib"),
+            file_id,
+            library,
+        }
     }
 
     #[test]
@@ -1261,3 +1268,15 @@ END_CONFIGURATION
         assert!(project.analyzed_library().is_some());
     }
 }
+
+#[cfg(test)]
+mod library_files_tests;
+
+#[cfg(test)]
+mod tc2_standard_tests;
+
+#[cfg(test)]
+mod tc2_utilities_tests;
+
+#[cfg(test)]
+mod twincat_base_set_tests;

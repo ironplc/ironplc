@@ -145,8 +145,41 @@ values may lose precision when converted to ``REAL``.
 Real to Integer
 ^^^^^^^^^^^^^^^
 
-Conversions from floating-point types to integer types. The fractional
-part is truncated.
+Conversions from floating-point types to integer types. Each function
+rounds to the nearest integer. A value exactly halfway between two
+integers rounds to the even one, as IEC 61131-3 requires. Use
+:doc:`trunc` to discard the fractional part instead.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 35 35
+
+   * - Value
+     - ``REAL_TO_INT``
+     - ``TRUNC``
+   * - ``1.4``
+     - 1
+     - 1
+   * - ``1.6``
+     - 2
+     - 1
+   * - ``-1.6``
+     - -2
+     - -1
+   * - ``1.5``
+     - 2
+     - 1
+   * - ``2.5``
+     - 2
+     - 2
+   * - ``-2.5``
+     - -2
+     - -2
+
+The unsigned integer conversions, such as ``REAL_TO_UDINT``, round the
+same way. So do the conversions from a real type to a bit string, duration,
+date, or time type, such as ``REAL_TO_DWORD`` and ``LREAL_TO_TIME``.
+IEC 61131-3 leaves these conversions to the implementation.
 
 .. list-table::
    :header-rows: 1
@@ -371,7 +404,7 @@ Conversions from numeric types to string representation.
      - Supported
    * - ``LINT_TO_STRING``
      - 64-bit signed to string
-     - Not yet supported
+     - Supported
    * - ``USINT_TO_STRING``
      - 8-bit unsigned to string
      - Supported
@@ -380,6 +413,9 @@ Conversions from numeric types to string representation.
      - Supported
    * - ``UDINT_TO_STRING``
      - 32-bit unsigned to string
+     - Supported
+   * - ``ULINT_TO_STRING``
+     - 64-bit unsigned to string
      - Supported
    * - ``BYTE_TO_STRING``
      - Byte to string
@@ -390,12 +426,63 @@ Conversions from numeric types to string representation.
    * - ``DWORD_TO_STRING``
      - Double word to string
      - Supported
+   * - ``LWORD_TO_STRING``
+     - Long word to string
+     - Supported
    * - ``REAL_TO_STRING``
      - Single-precision to string
      - Supported
    * - ``LREAL_TO_STRING``
      - Double-precision to string
-     - Not yet supported
+     - Supported
+
+Time and Date to String
+^^^^^^^^^^^^^^^^^^^^^^^
+
+Conversions from a duration, a time of day, a date or a date and time to
+the literal that writes it. Every profile writes the same text.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 30 30
+
+   * - Function
+     - Example value
+     - Result
+   * - ``TIME_TO_STRING``
+     - ``T#12H34M15S10MS``
+     - ``'T#12h34m15s10ms'``
+   * - ``LTIME_TO_STRING``
+     - ``LTIME#1D2US``
+     - ``'LTIME#1d2us'``
+   * - ``TOD_TO_STRING``, ``TIME_OF_DAY_TO_STRING``
+     - ``TOD#6:21:11.492``
+     - ``'TOD#06:21:11.492'``
+   * - ``DATE_TO_STRING``
+     - ``DATE#1996-5-6``
+     - ``'D#1996-05-06'``
+   * - ``DT_TO_STRING``, ``DATE_AND_TIME_TO_STRING``
+     - ``DT#1998-02-13-14:20``
+     - ``'DT#1998-02-13-14:20:00'``
+
+The text is a literal of the type, as IEC 61131-3 requires:
+
+* the short keyword, ``T#``, ``LTIME#``, ``TOD#``, ``D#`` or ``DT#``,
+  whichever way the type is spelled;
+* for a duration, each unit that is not zero, largest first, in lower case:
+  ``d``, ``h``, ``m``, ``s`` and ``ms``, and also ``us`` and ``ns`` for an
+  ``LTIME``. A zero duration is ``T#0ms`` or ``LTIME#0ns``. Where ``TIME``
+  is signed, a negative duration has a ``-`` after the keyword, as in
+  ``T#-1s500ms``;
+* for a time of day, two digits each of hours, minutes and seconds, and
+  three of milliseconds;
+* for a date, a four-digit year and two digits each of month and day; a date
+  and time adds the time of day in seconds.
+
+Like every conversion to a ``STRING``, the result has the default string
+length, and a literal longer than the string it is stored in is cut. The long
+date and time types, ``LDATE``, ``LTOD`` and ``LDT``, have no conversion to a
+``STRING``.
 
 String to Numeric
 ^^^^^^^^^^^^^^^^^
@@ -441,13 +528,17 @@ selects it at compile time with two behavior policies; see
    * - ``STRING_TO_LREAL``
      - String to double-precision
 
+.. _string-to-numeric-policies:
+
 String to Numeric Policies
 ^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Real PLC platforms disagree about what ``STRING_TO_INT('12abc')`` returns,
 and IronPLC does not guess. Two behavior policies select the result at
-compile time. A dialect selects the alternatives its platform documents,
-and the ``--policy-*`` flags replace the dialect's selection. The
+compile time. A profile selects the alternatives its platform documents,
+and the ``--policy-*`` flags replace the profile's selection. The page of
+each platform's base set, under :doc:`/reference/base-sets/index`, says which
+alternatives its profile selects. The
 alternatives are encoded in the compiled program, so the same
 :file:`.iplc` behaves the same on every runtime.
 
@@ -457,18 +548,16 @@ alternatives are encoded in the compiled program, so the same
 
    ``reject`` *(default)*
       The whole string, less surrounding whitespace, must be one literal.
-      ``'12abc'`` is a failure. The strict choice, also what RuSTy does.
+      ``'12abc'`` is a failure. The strict choice.
 
    ``ignore-trailing``
       The literal at the start of the string is converted and the rest is
       ignored. ``'12abc'`` converts to 12; ``'abc12'`` is a failure.
-      CODESYS and TwinCAT stop at the first invalid character.
 
    ``ignore-surrounding``
       Characters that cannot start a literal are skipped, then the literal
       is converted and the rest is ignored. ``'abc12'`` and ``'x=12;'`` both
-      convert to 12. Rockwell Logix ``STOD`` skips leading non-numeric
-      characters this way.
+      convert to 12.
 
 ``--policy-string-to-num-failure``
    What happens when the string is not convertible: not a literal under the
@@ -482,8 +571,7 @@ alternatives are encoded in the compiled program, so the same
       offending string.
 
    ``zero``
-      The conversion produces zero and the program continues. CODESYS,
-      TwinCAT and RuSTy return 0.
+      The conversion produces zero and the program continues.
 
 Under every alternative the accepted literal is the IEC 61131-3 literal of
 the target type. For an integer target that is decimal digits with optional
@@ -494,7 +582,7 @@ and fraction (``'9.876'``, ``'5'``, ``'.5'``) and an optional exponent
 (``'1.2E-34'``), optionally signed. A typed prefix (``'UDINT#5'``) is not
 accepted, and neither are the words ``inf`` and ``nan``. A decimal point is
 not part of an integer literal: ``STRING_TO_INT('12.5')`` is a failure under
-``reject`` and 12 under ``ignore-trailing``, which is what CODESYS documents.
+``reject`` and 12 under ``ignore-trailing``.
 
 .. list-table:: Results of ``STRING_TO_UDINT`` by policy
    :header-rows: 1
@@ -531,30 +619,8 @@ not part of an integer literal: ``STRING_TO_INT('12.5')`` is a failure under
      - 0
      - 0
 
-The dialects select the following alternatives:
-
-.. list-table::
-   :header-rows: 1
-   :widths: 40 30 30
-
-   * - Dialect
-     - Non-numeric
-     - Failure
-   * - ``iec61131-3-ed2``, ``iec61131-3-ed3``
-     - ``reject``
-     - ``trap``
-   * - ``rusty``
-     - ``reject``
-     - ``zero``
-   * - ``codesys``, ``twincat``
-     - ``ignore-trailing``
-     - ``zero``
-
-For a literal that does not fit the target type, the CODESYS documentation
-says the result depends on the processor. IronPLC does not emulate an
-undefined result: under the ``codesys`` and ``twincat`` dialects the failure
-policy applies and the result is zero. That is IronPLC's choice, not a
-CODESYS behavior.
+The ``iec61131-3-ed2`` and ``iec61131-3-ed3`` profiles select the defaults,
+``reject`` and ``trap``.
 
 A literal outside the target's range is a failure under every non-numeric
 alternative, never a wrap: ``STRING_TO_SINT('300')`` halts with V4006 or
@@ -690,11 +756,15 @@ Example
 -------
 
 .. playground-with-program::
-   :vars: int_val : INT; real_val : REAL; big_val : DINT;
+   :vars: int_val : INT; up_val : INT; tie_val : INT; real_val : REAL; big_val : DINT;
 
    int_val := REAL_TO_INT(REAL#3.14);     (* int_val = 3 *)
+   up_val := REAL_TO_INT(REAL#3.7);       (* up_val = 4, rounds to nearest *)
+   tie_val := REAL_TO_INT(REAL#2.5);      (* tie_val = 2, a tie rounds to even *)
    real_val := INT_TO_REAL(42);            (* real_val = 42.0 *)
    big_val := INT_TO_DINT(1000);           (* big_val = 1000, widening *)
+
+.. include:: /includes/base-set-note.rst
 
 See Also
 --------
@@ -704,7 +774,7 @@ See Also
 References
 ----------
 
-* IEC 61131-3 §2.5.1.5.1
+* IEC 61131-3 §2.5.1.5.1, Table 22
 * `CODESYS: Operators (overview) <https://content.helpme-codesys.com/en/CODESYS%20Development%20System/_cds_struct_reference_operators.html>`_
 * `Beckhoff TwinCAT 3: Type conversion (overview) <https://infosys.beckhoff.com/content/1033/tc3_plc_intro/63050398781277579.html>`_
 * `Fernhill SCADA: Conversion Functions <https://www.fernhillsoftware.com/help/iec-61131/common-elements/conversion-functions/index.html>`_

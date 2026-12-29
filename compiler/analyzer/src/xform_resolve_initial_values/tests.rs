@@ -6,6 +6,7 @@
 
 use ironplc_dsl::common::*;
 use ironplc_dsl::core::{FileId, Id, Located};
+use ironplc_dsl::temporal_storage::TemporalPolicies;
 use ironplc_dsl::textual::ExprKind;
 use ironplc_parser::options::CompilerOptions;
 use ironplc_parser::parse_program;
@@ -125,7 +126,7 @@ fn shown(initializer: &InitialValueAssignmentKind) -> String {
         Kind::Subrange(SubrangeInitialValueAssignment {
             initial_value: Some(value),
             ..
-        }) => mark(value.value.span.is_synthesized(), value.to_string()),
+        }) => mark(value.value.value.span.is_synthesized(), value.to_string()),
         Kind::Reference(ReferenceInitializer {
             initial_value: Some(ReferenceInitialValue::Null(span)),
             ..
@@ -157,11 +158,23 @@ fn constant_text(constant: &ConstantKind) -> String {
     let text = match constant {
         ConstantKind::RealLiteral(literal) => format!("{:?}", literal.value),
         ConstantKind::Duration(literal) => {
-            format!("T#{}ms", literal.interval.whole_milliseconds())
+            format!(
+                "T#{}ms",
+                literal.stored_count(TemporalPolicies::default()).count
+            )
         }
-        ConstantKind::TimeOfDay(literal) => format!("TOD#{}ms", literal.whole_milliseconds()),
-        ConstantKind::Date(literal) => format!("D#{}s", literal.seconds_since_epoch()),
-        ConstantKind::DateAndTime(literal) => format!("DT#{}s", literal.seconds_since_epoch()),
+        ConstantKind::TimeOfDay(literal) => format!(
+            "TOD#{}ms",
+            literal.stored_count(TemporalPolicies::default()).count
+        ),
+        ConstantKind::Date(literal) => format!(
+            "D#{}s",
+            literal.stored_count(TemporalPolicies::default()).count
+        ),
+        ConstantKind::DateAndTime(literal) => format!(
+            "DT#{}s",
+            literal.stored_count(TemporalPolicies::default()).count
+        ),
         other => other.to_string(),
     };
     mark(constant.span().is_synthesized(), text)
@@ -180,6 +193,7 @@ fn elements_text(elements: &[ArrayInitialElementKind]) -> String {
             ArrayInitialElementKind::Structure(members) => members_text(members),
             ArrayInitialElementKind::Expression(expr) => expression_text(&expr.kind),
             ArrayInitialElementKind::Repeated(_) => "repeated".to_owned(),
+            ArrayInitialElementKind::Array(_) => "nested".to_owned(),
         })
         .collect();
     format!("[{}]", texts.join(", "))
@@ -601,6 +615,38 @@ fn apply_when_array_of_structures_then_every_element_at_structure_default() {
     );
 }
 
+#[spec_test(REQ_IV_analyzer_035)]
+fn apply_when_array_element_given_structure_initializer_then_fields_over_structure_default() {
+    let library = resolve(&program(
+        "VAR a : ARRAY[1..4] OF P := [(y := 4), 2((x := 20))]; END_VAR",
+    ));
+
+    assert_eq!(
+        value(&library, "main", "a"),
+        "[(~x := ~10, y := 4), (x := 20, ~y := ~3), (x := 20, ~y := ~3), (~x := ~10, ~y := ~3)]"
+    );
+}
+
+#[spec_test(REQ_IV_analyzer_036)]
+fn apply_when_array_of_arrays_given_array_initializers_then_each_element_starts_at_its_values() {
+    let source = "
+TYPE ROW : ARRAY[1..2] OF MYINT := [8, 9]; END_TYPE
+PROGRAM main
+VAR
+  a : ARRAY[1..3] OF ROW := [[1, 2], [3]];
+  b : ARRAY[1..4] OF ROW := [2([4, 5]), 1(), [6]];
+END_VAR
+END_PROGRAM";
+    let library = resolve(&format!("{TYPES}{source}"));
+
+    // An element given an array initializer starts as a variable of its type
+    // with that initializer does: the values it lists, then the element
+    // type's default. An element the initializer does not reach starts at
+    // the inner array type's default.
+    assert_eq!(value(&library, "main", "a"), "[1, 2, 3, ~7, ~8, ~9]");
+    assert_eq!(value(&library, "main", "b"), "[4, 5, 4, 5, ~8, ~9, 6, ~7]");
+}
+
 #[spec_test(REQ_IV_analyzer_033)]
 fn apply_when_array_has_more_values_than_elements_then_initializer_as_written() {
     let library = parse_program(
@@ -654,6 +700,30 @@ END_PROGRAM";
         value(&library, "main", "b"),
         "(~limit := ~10, gain := 3, ~count := ~1)"
     );
+}
+
+#[spec_test(REQ_IV_analyzer_043)]
+fn apply_when_block_extends_then_inherited_fields_start_first_at_declared_values() {
+    let source = "
+FUNCTION_BLOCK root
+VAR x : INT := 1; END_VAR
+END_FUNCTION_BLOCK
+FUNCTION_BLOCK middle EXTENDS root
+VAR_INPUT y : INT := 2; END_VAR
+END_FUNCTION_BLOCK
+FUNCTION_BLOCK leaf EXTENDS middle
+VAR_OUTPUT z : INT := 3; END_VAR
+END_FUNCTION_BLOCK
+PROGRAM main
+VAR l : leaf; i : leaf := (x := 5); END_VAR
+END_PROGRAM";
+    let library = resolve_with(source, &fb_inheritance_options());
+
+    assert_eq!(
+        value(&library, "main", "l"),
+        "(~x := ~1, ~y := ~2, ~z := ~3)"
+    );
+    assert_eq!(value(&library, "main", "i"), "(x := 5, ~y := ~2, ~z := ~3)");
 }
 
 #[spec_test(REQ_IV_analyzer_042)]
@@ -739,4 +809,76 @@ END_PROGRAM
         InitialValueAssignmentKind::Structure(_)
     ));
     assert_eq!(value(&library, "", "phys"), "(~a := ~4, ~b := ~0)");
+}
+
+/// Each call of a function in `library`, with its inputs as text, an input
+/// with a synthesized span marked `~`, and an omitted input that holds a
+/// declaration shown as `name := value`.
+fn function_calls(library: &Library) -> Vec<String> {
+    use ironplc_dsl::textual::{ExprKind, Function, ParamAssignmentKind};
+    use ironplc_dsl::visitor::Visitor;
+    struct Calls(Vec<String>);
+    impl Visitor<()> for Calls {
+        type Value = ();
+        fn visit_function(&mut self, node: &Function) -> Result<(), ()> {
+            let args: Vec<String> = node
+                .param_assignment
+                .iter()
+                .map(|param| match param {
+                    ParamAssignmentKind::NamedInput(input) => match &input.expr.kind {
+                        ExprKind::OmittedInput(omitted) => match &omitted.start {
+                            Some(start) => format!(
+                                "{} := ~({} := {})",
+                                input.name,
+                                start.identifier,
+                                shown(&start.initializer)
+                            ),
+                            None => format!("{} := ~{}", input.name, input.expr),
+                        },
+                        _ if input.expr.span.is_synthesized() => {
+                            format!("{} := ~{}", input.name, input.expr)
+                        }
+                        _ => param.to_string(),
+                    },
+                    other => other.to_string(),
+                })
+                .collect();
+            self.0.push(format!("{}({})", node.name, args.join(", ")));
+            node.recurse_visit(self)
+        }
+    }
+    let mut calls = Calls(vec![]);
+    let _ = calls.walk(library);
+    calls.0
+}
+
+/// An input a call of a standard function omits takes the default of the
+/// type the call gives it, which a type may declare; one of a structure type
+/// has no expression to write and is left as it is.
+#[spec_test(REQ_IV_analyzer_045)]
+#[rstest]
+#[case::integer("x := LIMIT(IN := x, MX := 5);", "LIMIT(MN := ~0, IN := x, MX := 5)")]
+#[case::duration("t := ADD(IN1 := t);", "ADD(IN1 := t, IN2 := ~TIME#0ms)")]
+#[case::string("s := CONCAT(IN1 := s);", "CONCAT(IN1 := s, IN2 := ~'')")]
+#[case::declared_default("m := SEL(IN1 := m);", "SEL(G := ~FALSE, IN0 := ~7, IN1 := m)")]
+#[case::structure(
+    "p := SEL(G := TRUE, IN1 := p);",
+    "SEL(G := TRUE, IN0 := ~(IN0 := (~x := ~1, ~y := ~2)), IN1 := p)"
+)]
+fn apply_when_call_omits_standard_function_input_then_default_of_its_type(
+    #[case] statement: &str,
+    #[case] expected: &str,
+) {
+    let program = format!(
+        "TYPE MYINT : INT := 7; END_TYPE
+         TYPE Point : STRUCT x : INT := 1; y : INT := 2; END_STRUCT; END_TYPE
+         PROGRAM main
+         VAR x : INT; t : TIME; s : STRING; m : MYINT; p : Point; END_VAR
+         {statement}
+         END_PROGRAM"
+    );
+    assert_eq!(
+        vec![expected.to_string()],
+        function_calls(&resolve(&program))
+    );
 }

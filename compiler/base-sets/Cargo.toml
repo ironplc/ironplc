@@ -1,0 +1,20 @@
+[package]
+name = "ironplc-base-sets"
+description = "The bundled base sets: which standard functions and function blocks a compilation has with no library reference"
+version = "0.267.0"
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+toml = "1.1"
+
+[build-dependencies]
+ironplc-spec-requirements-gen = { path = "../spec_requirements_gen" }
+
+[dev-dependencies]
+spec_test_macro = { path = "../spec_test_macro" }
+
+[lints]
+workspace = true

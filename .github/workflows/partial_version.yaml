@@ -56,7 +56,7 @@ jobs:
         
         steps:
           # Checkout the repository including the tags
-          - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+          - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
             with:
               fetch-depth: 0
               # This is a workaround for branch protections. In general, we want to
@@ -69,9 +69,11 @@ jobs:
               git pull --tags
           
           # Configure the execution environment
-          - uses: taiki-e/install-action@01159adff8f38113be7211e869405f6f6abf02d7 # just
-          - uses: actions-rust-lang/setup-rust-toolchain@a0b538fa0b742a6aa35d6e2c169b4bd06d225a98 # v1
-          - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+          - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+            with:
+              tool: just
+          - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v1
+          - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
 
           # Execute build recipe
           - name: Get the next version number
@@ -93,7 +95,7 @@ jobs:
           - name: Create Github Release
             if: ${{ !inputs.dryrun }}
             id: create-release
-            uses: softprops/action-gh-release@718ea10b132b3b2eba29c1007bb80653f286566b # v3.0.1
+            uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
             with:
               token: "${{ secrets.GITHUB_TOKEN }}"
               tag_name: v${{ steps.nextversion.outputs.version }}

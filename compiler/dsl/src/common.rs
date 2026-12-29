@@ -2,8 +2,6 @@
 //!
 //! See section 2.
 use core::str::FromStr;
-use lazy_static::lazy_static;
-use regex::Regex;
 use std::fmt::{self, Display};
 use std::hash::{Hash, Hasher};
 
@@ -19,6 +17,8 @@ use crate::time::*;
 use crate::type_id::TypeId;
 use crate::visitor::Visitor;
 
+pub use crate::direct_address::{AddressAssignment, LocationPrefix, SizePrefix};
+pub use crate::global_variable_list::GlobalVariableList;
 pub use crate::oop::*;
 
 /// Container for elementary constants.
@@ -116,19 +116,15 @@ impl Located for ConstantKind {
 impl fmt::Display for ConstantKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            ConstantKind::IntegerLiteral(lit) => write!(f, "{}", lit.value),
-            ConstantKind::RealLiteral(lit) => write!(f, "{}", lit.value),
-            ConstantKind::Boolean(lit) => write!(f, "{}", lit.value),
-            ConstantKind::CharacterString(lit) => {
-                let delimiter = lit.width.delimiter();
-                let text = crate::string_escape::encode(&lit.value, &lit.width);
-                write!(f, "{delimiter}{text}{delimiter}")
-            }
-            ConstantKind::Duration(lit) => write!(f, "{:?}", lit),
-            ConstantKind::TimeOfDay(lit) => write!(f, "{:?}", lit),
-            ConstantKind::Date(lit) => write!(f, "{:?}", lit),
-            ConstantKind::DateAndTime(lit) => write!(f, "{:?}", lit),
-            ConstantKind::BitStringLiteral(lit) => write!(f, "{:?}", lit),
+            ConstantKind::IntegerLiteral(lit) => write!(f, "{lit}"),
+            ConstantKind::RealLiteral(lit) => write!(f, "{lit}"),
+            ConstantKind::Boolean(lit) => write!(f, "{lit}"),
+            ConstantKind::CharacterString(lit) => write!(f, "{lit}"),
+            ConstantKind::Duration(lit) => write!(f, "{lit}"),
+            ConstantKind::TimeOfDay(lit) => write!(f, "{lit}"),
+            ConstantKind::Date(lit) => write!(f, "{lit}"),
+            ConstantKind::DateAndTime(lit) => write!(f, "{lit}"),
+            ConstantKind::BitStringLiteral(lit) => write!(f, "{lit}"),
         }
     }
 }
@@ -375,14 +371,18 @@ impl SignedInteger {
 #[derive(Clone, Debug, PartialEq, Recurse)]
 pub enum IntegerRef {
     Literal(Integer),
-    Constant(Id),
+    Constant(Box<ConstantRef>),
+    /// A constant expression such as `N * 2`, accepted only as a string
+    /// length. An extension, evaluated to a `Literal` before the type
+    /// environment is built.
+    Expression(Box<Expr>),
 }
 
 impl IntegerRef {
     pub fn as_integer(&self) -> Option<&Integer> {
         match self {
             IntegerRef::Literal(i) => Some(i),
-            IntegerRef::Constant(_) => None,
+            IntegerRef::Constant(_) | IntegerRef::Expression(_) => None,
         }
     }
 }
@@ -393,14 +393,65 @@ impl IntegerRef {
 #[derive(Clone, Debug, PartialEq, Recurse)]
 pub enum SignedIntegerRef {
     Literal(SignedInteger),
-    Constant(Id),
+    /// Boxed, as a name through a GVL makes it larger than a literal, and a
+    /// subrange spelled in place as an array's element type holds two.
+    Constant(Box<ConstantRef>),
+    /// A constant expression such as `N - 1`, accepted only as an array
+    /// bound. An extension under the same flag as `Constant`, evaluated to a
+    /// `Literal` before the type environment is built.
+    Expression(Box<Expr>),
+    /// An integer written with its type (`INT#5`), accepted only as a bound
+    /// of a `CASE` label. An extension.
+    Typed(Box<TypedInteger>),
 }
 
 impl SignedIntegerRef {
     pub fn as_signed_integer(&self) -> Option<&SignedInteger> {
         match self {
             SignedIntegerRef::Literal(si) => Some(si),
-            SignedIntegerRef::Constant(_) => None,
+            SignedIntegerRef::Typed(typed) => Some(&typed.value),
+            SignedIntegerRef::Constant(_) | SignedIntegerRef::Expression(_) => None,
+        }
+    }
+}
+
+/// The name of a constant used where an integer literal is expected.
+///
+/// A constant that a TwinCAT global variable list (GVL) declares is named by
+/// the GVL and the constant (`GVL.cLimit`), so the reference carries the
+/// GVL's name too (see [`GlobalVariableList`]). The parser records what the
+/// source writes; `xform_resolve_list_variables` adds the GVL to a constant
+/// that is one of a GVL's and is written by its name alone (`cLimit`).
+#[derive(Clone, Debug, PartialEq, Recurse)]
+pub struct ConstantRef {
+    /// The name of the GVL that declares the constant, or `None` for a
+    /// constant that no GVL declares.
+    pub list: Option<Id>,
+    /// The constant's name.
+    pub name: Id,
+}
+
+impl ConstantRef {
+    /// A reference to a constant by its name alone.
+    pub fn bare(name: Id) -> Self {
+        ConstantRef { list: None, name }
+    }
+}
+
+impl Located for ConstantRef {
+    fn span(&self) -> SourceSpan {
+        match &self.list {
+            Some(list) => SourceSpan::join2(list, &self.name),
+            None => self.name.span(),
+        }
+    }
+}
+
+impl Display for ConstantRef {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &self.list {
+            Some(list) => write!(f, "{list}.{}", self.name),
+            None => write!(f, "{}", self.name),
         }
     }
 }
@@ -478,6 +529,32 @@ impl fmt::Display for IntegerLiteral {
             Some(dt) => write!(f, "{}#{}", dt, self.value),
             None => write!(f, "{}", self.value),
         }
+    }
+}
+
+/// An integer written with its type, such as `INT#5` or `WORD#16#5`, as a
+/// `CASE` label or a bound of one.
+///
+/// Edition 2 takes a plain integer there, so this is not an
+/// [`IntegerLiteral`], whose type is optional: the type is what makes it an
+/// extension, and what the rule that gates it looks for.
+#[derive(Clone, Debug, PartialEq, Recurse)]
+pub struct TypedInteger {
+    /// An integer or bit-string type.
+    #[recurse(ignore)]
+    pub type_name: ElementaryTypeName,
+    pub value: SignedInteger,
+}
+
+impl Located for TypedInteger {
+    fn span(&self) -> SourceSpan {
+        self.value.value.span()
+    }
+}
+
+impl fmt::Display for TypedInteger {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}#{}", self.type_name.as_id(), self.value)
     }
 }
 
@@ -593,9 +670,16 @@ impl RealLiteral {
 
 impl fmt::Display for RealLiteral {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match &self.data_type {
-            Some(dt) => write!(f, "{}#{}", dt, self.value),
-            None => write!(f, "{}", self.value),
+        if let Some(dt) = &self.data_type {
+            write!(f, "{dt}#")?;
+        }
+        // A real literal always carries a decimal point; `f64::to_string`
+        // drops it for whole values.
+        let value = self.value.to_string();
+        if self.value.is_finite() && !value.contains(['.', 'e', 'E']) {
+            write!(f, "{value}.0")
+        } else {
+            write!(f, "{value}")
         }
     }
 }
@@ -658,10 +742,12 @@ impl CharacterStringLiteral {
 }
 
 impl fmt::Display for CharacterStringLiteral {
+    /// The literal's spelling: its characters, `$`-escaped where they cannot
+    /// appear as themselves, inside the delimiter its width selects.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let s: String = self.value.iter().collect();
         let delimiter = self.width.delimiter();
-        write!(f, "{delimiter}{s}{delimiter}")
+        let text = crate::string_escape::encode(&self.value, &self.width);
+        write!(f, "{delimiter}{text}{delimiter}")
     }
 }
 
@@ -686,8 +772,19 @@ impl fmt::Display for BitStringLiteral {
 /// Types are all identifiers but we use a separate structure
 /// because it is convenient to treat types and other identifiers
 /// separately.
-#[derive(Clone, Debug, PartialEq, Recurse, Located)]
+#[derive(Clone, Debug, Recurse, Located)]
 pub struct TypeName {
+    /// The library prefix written before the name, outermost level first
+    /// (`[BROTLib]` in `BROTLib.E_Blink`), or empty for a name written
+    /// without one.
+    ///
+    /// The prefix is kept so the source text is reproduced as written. It
+    /// takes no part in equality, hashing or lookup: a library's names are
+    /// flat (`specs/design/compatibility-libraries.md`), so `BROTLib.E_Blink`
+    /// finds the type `E_Blink` names. That the prefix names the library
+    /// that declares the type is a rule of the analyzer.
+    #[recurse(ignore)]
+    pub prefix: Vec<Id>,
     #[located(delegate)]
     pub id: Id,
 }
@@ -695,11 +792,29 @@ pub struct TypeName {
 impl TypeName {
     /// Converts a `&str` into an `Identifier`.
     pub fn from(str: &str) -> Self {
-        Self { id: Id::from(str) }
+        Self {
+            prefix: Vec::new(),
+            id: Id::from(str),
+        }
     }
 
     pub fn from_id(id: &Id) -> Self {
-        Self { id: id.clone() }
+        Self {
+            prefix: Vec::new(),
+            id: id.clone(),
+        }
+    }
+
+    /// A name written with the library prefix `prefix`, outermost level
+    /// first.
+    pub fn prefixed(prefix: Vec<Id>, id: Id) -> Self {
+        Self { prefix, id }
+    }
+}
+
+impl PartialEq for TypeName {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
     }
 }
 
@@ -713,6 +828,15 @@ impl Hash for TypeName {
 
 impl fmt::Display for TypeName {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // The category of an untyped literal, or of a bitwise operation on
+        // untyped literals, has a name no source text writes; a diagnostic
+        // shows it as the IEC 61131-3 category it is closest to.
+        if let Ok(
+            generic @ (GenericTypeName::UnsignedIntLiteral | GenericTypeName::UntypedBitString),
+        ) = GenericTypeName::try_from(&self.id)
+        {
+            return f.write_str(generic.as_str());
+        }
         write!(f, "{}", self.id)
     }
 }
@@ -855,6 +979,10 @@ pub enum ElementaryTypeName {
     DWORD,
     LWORD,
     WSTRING,
+    /// The CODESYS/TwinCAT one-bit Boolean (`allow_bit_type`). It is a type
+    /// of its own, not an alias of `BOOL`, and matches no generic type but
+    /// `ANY`.
+    BIT,
 }
 
 /// Type family for widening classification. See ADR-0031.
@@ -894,6 +1022,7 @@ impl ElementaryTypeName {
             ElementaryTypeName::DWORD => Id::from("DWORD"),
             ElementaryTypeName::LWORD => Id::from("LWORD"),
             ElementaryTypeName::WSTRING => Id::from("WSTRING"),
+            ElementaryTypeName::BIT => Id::from("BIT"),
         }
     }
 
@@ -990,8 +1119,8 @@ impl ElementaryTypeName {
     /// Widening moves a value into a type that can hold strictly more: only
     /// bit-string → integer, and only where the target is strictly wider.
     /// Integer → bit-string never widens, and equal-width pairs widen
-    /// nothing, so neither is answered here. For the one equal-width pair
-    /// that converts implicitly, see [`Self::can_convert_cross_family_to`].
+    /// nothing, so neither is answered here. For the equal-width pairs that
+    /// convert implicitly, see [`Self::can_convert_cross_family_to`].
     pub fn can_widen_cross_family_to(&self, target: &ElementaryTypeName) -> bool {
         use TypeFamily::*;
         let Some((src_family, src_bits)) = self.type_properties() else {
@@ -1014,15 +1143,15 @@ impl ElementaryTypeName {
     /// conversion is a bit-pattern no-op and runs in both directions. It is
     /// also the one case where integer → bit-string is implicit.
     ///
-    /// Exactly one pair qualifies: `UDINT` ↔ `DWORD` (32-bit). Beckhoff's own
-    /// documentation states no implicit conversion exists between bit-string
-    /// and integer types even at equal width, but this was confirmed
-    /// permissive against a real TcXaeShell build. Other same-width
-    /// bit-string/unsigned-integer pairs (`BYTE`↔`USINT`, `WORD`↔`UINT`,
-    /// `LWORD`↔`ULINT`) and signed integers are not verified and must not be
-    /// assumed to behave the same.
+    /// The pairs are each bit string and the unsigned integer of its width:
+    /// `BYTE`↔`USINT`, `WORD`↔`UINT`, `DWORD`↔`UDINT` and `LWORD`↔`ULINT`.
+    /// Beckhoff's own documentation states no implicit conversion exists
+    /// between bit-string and integer types even at equal width, but a real
+    /// TcXaeShell build accepted `UDINT`↔`DWORD`, and the TwinCAT library
+    /// AstroBROT assigns a `UINT` to a `WORD`. The other pairs and directions
+    /// follow from the same rule rather than from a build of their own (see
+    /// ADR-0031). Signed integers are excluded even at equal width.
     pub fn can_convert_cross_family_to(&self, target: &ElementaryTypeName) -> bool {
-        use ElementaryTypeName::{DWORD, UDINT};
         use TypeFamily::*;
         let Some((src_family, src_bits)) = self.type_properties() else {
             return false;
@@ -1030,15 +1159,41 @@ impl ElementaryTypeName {
         let Some((tgt_family, tgt_bits)) = target.type_properties() else {
             return false;
         };
-        if src_bits != tgt_bits {
-            return false;
-        }
-        match (&src_family, &tgt_family) {
-            (BitString, UnsignedInteger) | (UnsignedInteger, BitString) => {
-                matches!(self, DWORD | UDINT) && matches!(target, DWORD | UDINT)
-            }
-            _ => false,
-        }
+        src_bits == tgt_bits
+            && matches!(
+                (&src_family, &tgt_family),
+                (BitString, UnsignedInteger) | (UnsignedInteger, BitString)
+            )
+    }
+
+    /// Returns true if both types are integers or bit strings, so that a
+    /// value of `self` converts to `target` by keeping its low bits (requires
+    /// `--allow-implicit-integer-conversion`, ADR-0079).
+    ///
+    /// `target` may be unable to hold every value of `self`: the conversion
+    /// narrows (`DINT` to `INT`), changes how the sign bit is read (`DINT` to
+    /// `UDINT`), or both. `BOOL` is neither an integer nor a bit string here.
+    pub fn can_convert_integer_to(&self, target: &ElementaryTypeName) -> bool {
+        use TypeFamily::*;
+        [self, target].iter().all(|name| {
+            matches!(
+                name.type_properties(),
+                Some((SignedInteger | UnsignedInteger | BitString, _))
+            )
+        })
+    }
+
+    /// Returns true if a value of `self` converts to `target` by rounding it
+    /// to the nearest value of `target` (requires
+    /// `--allow-implicit-real-narrowing`, ADR-0083): only `LREAL` to `REAL`.
+    ///
+    /// An integer that `REAL` does not hold every value of (`DINT`) rounds
+    /// too, and is not included.
+    pub fn can_round_to(&self, target: &ElementaryTypeName) -> bool {
+        matches!(
+            (self, target),
+            (ElementaryTypeName::LREAL, ElementaryTypeName::REAL)
+        )
     }
 }
 
@@ -1076,6 +1231,7 @@ impl From<ElementaryTypeName> for Id {
             ElementaryTypeName::DWORD => Id::from("DWORD"),
             ElementaryTypeName::LWORD => Id::from("LWORD"),
             ElementaryTypeName::WSTRING => Id::from("WSTRING"),
+            ElementaryTypeName::BIT => Id::from("BIT"),
         }
     }
 }
@@ -1108,6 +1264,7 @@ impl From<ElementaryTypeName> for TypeName {
             ElementaryTypeName::DWORD => TypeName::from("DWORD"),
             ElementaryTypeName::LWORD => TypeName::from("LWORD"),
             ElementaryTypeName::WSTRING => TypeName::from("WSTRING"),
+            ElementaryTypeName::BIT => TypeName::from("BIT"),
         }
     }
 }
@@ -1141,6 +1298,10 @@ impl TryFrom<&Id> for ElementaryTypeName {
             "dword" => Ok(ElementaryTypeName::DWORD),
             "lword" => Ok(ElementaryTypeName::LWORD),
             "wstring" => Ok(ElementaryTypeName::WSTRING),
+            // `BIT` is a type only under `allow_bit_type`; without the flag the
+            // type environment does not register it, and a program may name a
+            // type of its own `BIT`.
+            "bit" => Ok(ElementaryTypeName::BIT),
             _ => Err(()),
         }
     }
@@ -1245,10 +1406,43 @@ pub enum GenericTypeName {
     AnyString,
     /// Matches date/time types (DATE, TIME_OF_DAY, DATE_AND_TIME)
     AnyDate,
+    /// The category of an unsigned integer literal written without a type
+    /// prefix, such as `16#A5`, `2#1010` or `165`.
+    ///
+    /// This is not an IEC 61131-3 generic type, and no declaration can name
+    /// it: its name ([`GenericTypeName::UNSIGNED_INT_LITERAL_NAME`]) is not
+    /// an identifier. It exists so that an untyped literal can be told apart
+    /// from an integer whose type its context picks, such as the result of
+    /// `TRUNC`, which is `ANY_INT`. It matches what `ANY_INT` matches, and is
+    /// shown as `ANY_INT`; where a bit string is expected, the analyzer also
+    /// accepts it as one (ADR-0067).
+    UnsignedIntLiteral,
+    /// The category of a bitwise operation (`AND`, `OR`, `XOR`, `NOT`, a
+    /// shift or a rotation) on untyped integer literals, such as
+    /// `16#0F AND 16#F0`: a bit string whose width its context picks.
+    ///
+    /// Like [`GenericTypeName::UnsignedIntLiteral`], it is not an IEC
+    /// 61131-3 generic type and no declaration can name it
+    /// ([`GenericTypeName::UNTYPED_BIT_STRING_NAME`]). It matches `BYTE`,
+    /// `WORD`, `DWORD` and `LWORD`, and is shown as `ANY_BIT`.
+    UntypedBitString,
 }
 
 impl GenericTypeName {
-    /// Returns the string representation of the generic type name.
+    /// The name of [`GenericTypeName::UnsignedIntLiteral`] in a [`TypeName`]
+    /// or an [`Id`]. It contains spaces, so no source text names it.
+    pub const UNSIGNED_INT_LITERAL_NAME: &'static str = "unsigned integer literal";
+
+    /// The name of [`GenericTypeName::UntypedBitString`] in a [`TypeName`] or
+    /// an [`Id`]. It contains a space, so no source text names it.
+    pub const UNTYPED_BIT_STRING_NAME: &'static str = "untyped bit string";
+
+    /// Returns the generic type name as a diagnostic shows it.
+    ///
+    /// This is the name a [`TypeName`] or an [`Id`] holds for every IEC
+    /// 61131-3 generic type. [`GenericTypeName::UnsignedIntLiteral`] is shown
+    /// as `ANY_INT` and [`GenericTypeName::UntypedBitString`] as `ANY_BIT`,
+    /// but each has a name of its own (see [`GenericTypeName::name`]).
     pub fn as_str(&self) -> &'static str {
         match self {
             GenericTypeName::Any => "ANY",
@@ -1261,6 +1455,18 @@ impl GenericTypeName {
             GenericTypeName::AnyBit => "ANY_BIT",
             GenericTypeName::AnyString => "ANY_STRING",
             GenericTypeName::AnyDate => "ANY_DATE",
+            GenericTypeName::UnsignedIntLiteral => "ANY_INT",
+            GenericTypeName::UntypedBitString => "ANY_BIT",
+        }
+    }
+
+    /// Returns the name a [`TypeName`] or an [`Id`] holds for this generic
+    /// type: the name [`GenericTypeName::try_from`] reads back.
+    pub fn name(&self) -> &'static str {
+        match self {
+            GenericTypeName::UnsignedIntLiteral => GenericTypeName::UNSIGNED_INT_LITERAL_NAME,
+            GenericTypeName::UntypedBitString => GenericTypeName::UNTYPED_BIT_STRING_NAME,
+            other => other.as_str(),
         }
     }
 
@@ -1273,7 +1479,9 @@ impl GenericTypeName {
         match self {
             GenericTypeName::Any => true,
             GenericTypeName::AnyDerived => false, // Elementary types are not derived
-            GenericTypeName::AnyElementary => true,
+            // `BIT` is a CODESYS/TwinCAT type outside the standard's
+            // generic hierarchy; only `ANY` takes it.
+            GenericTypeName::AnyElementary => *elementary != ElementaryTypeName::BIT,
             GenericTypeName::AnyMagnitude => {
                 matches!(
                     elementary,
@@ -1312,7 +1520,7 @@ impl GenericTypeName {
                     ElementaryTypeName::REAL | ElementaryTypeName::LREAL
                 )
             }
-            GenericTypeName::AnyInt => {
+            GenericTypeName::AnyInt | GenericTypeName::UnsignedIntLiteral => {
                 matches!(
                     elementary,
                     ElementaryTypeName::SINT
@@ -1330,6 +1538,15 @@ impl GenericTypeName {
                     elementary,
                     ElementaryTypeName::BOOL
                         | ElementaryTypeName::BYTE
+                        | ElementaryTypeName::WORD
+                        | ElementaryTypeName::DWORD
+                        | ElementaryTypeName::LWORD
+                )
+            }
+            GenericTypeName::UntypedBitString => {
+                matches!(
+                    elementary,
+                    ElementaryTypeName::BYTE
                         | ElementaryTypeName::WORD
                         | ElementaryTypeName::DWORD
                         | ElementaryTypeName::LWORD
@@ -1355,13 +1572,13 @@ impl GenericTypeName {
 
 impl From<GenericTypeName> for Id {
     fn from(value: GenericTypeName) -> Id {
-        Id::from(value.as_str())
+        Id::from(value.name())
     }
 }
 
 impl From<GenericTypeName> for TypeName {
     fn from(value: GenericTypeName) -> TypeName {
-        TypeName::from(value.as_str())
+        TypeName::from(value.name())
     }
 }
 
@@ -1379,6 +1596,8 @@ impl TryFrom<&Id> for GenericTypeName {
             "any_bit" => Ok(GenericTypeName::AnyBit),
             "any_string" => Ok(GenericTypeName::AnyString),
             "any_date" => Ok(GenericTypeName::AnyDate),
+            GenericTypeName::UNSIGNED_INT_LITERAL_NAME => Ok(GenericTypeName::UnsignedIntLiteral),
+            GenericTypeName::UNTYPED_BIT_STRING_NAME => Ok(GenericTypeName::UntypedBitString),
             _ => Err(()),
         }
     }
@@ -1399,7 +1618,9 @@ pub enum DataTypeDeclarationKind {
     /// Derived data type that specifies required storage space for each instance.
     Array(ArrayDeclaration),
     Structure(StructureDeclaration),
-    StructureInitialization(StructureInitializationDeclaration),
+    /// Derived structure type that names another structure type and may
+    /// give some of its elements new default values.
+    StructureInitialization(StructureInitializationTypeDeclaration),
     String(StringDeclaration),
     /// Reference type declaration (REF_TO).
     Reference(ReferenceDeclaration),
@@ -1450,8 +1671,9 @@ impl Located for LateBoundDeclaration {
 
 /// The target of a REF_TO declaration.
 ///
-/// A reference can point to either a named type (e.g., `REF_TO INT`) or an
-/// inline array type (e.g., `REF_TO ARRAY[1..10] OF INT`).
+/// A reference can point to a named type (`REF_TO INT`), an inline array
+/// type (`REF_TO ARRAY[1..10] OF INT`), or a reference type spelled in
+/// place (`REF_TO REF_TO INT`).
 ///
 /// See IEC 61131-3 Edition 3, section 2.3.3.1.
 #[derive(Clone, Debug, PartialEq, Recurse)]
@@ -1460,16 +1682,46 @@ pub enum ReferenceTarget {
     Named(TypeName),
     /// Reference to an inline array type: `REF_TO ARRAY[1..10] OF INT`
     Array(ArraySubranges),
+    /// Reference to a reference type spelled in place: the `REF_TO INT` of
+    /// `REF_TO REF_TO INT`, or the `POINTER TO INT` of
+    /// `POINTER TO POINTER TO INT`.
+    Reference(Box<ReferenceSpec>),
 }
 
 impl ReferenceTarget {
-    /// Returns the type name for named targets, or `None` for inline array targets.
+    /// Returns the type name for named targets, or `None` for inline array
+    /// and reference targets.
     pub fn type_name(&self) -> Option<&TypeName> {
         match self {
             ReferenceTarget::Named(tn) => Some(tn),
-            ReferenceTarget::Array(_) => None,
+            ReferenceTarget::Array(_) | ReferenceTarget::Reference(_) => None,
         }
     }
+
+    /// The named type the target is spelled from: the type itself, the
+    /// element type of an inline array, or the named type a reference
+    /// spelled in place ends in (`INT` for `REF_TO REF_TO INT`). `None`
+    /// when that element type has no name (see
+    /// [`ArrayElementType::named_type`]).
+    pub fn innermost_type_name(&self) -> Option<TypeName> {
+        match self {
+            ReferenceTarget::Named(tn) => Some(tn.clone()),
+            ReferenceTarget::Array(subranges) => subranges.type_name.named_type(),
+            ReferenceTarget::Reference(spec) => spec.target.innermost_type_name(),
+        }
+    }
+}
+
+/// A reference type spelled in place as what another reference refers to:
+/// the `ref_spec` of IEC 61131-3 Edition 3, section 2.3.3.1, with the
+/// keyword that spelled it. `REF_TO REF_TO INT` is a `ReferenceTarget`
+/// holding the spec `REF_TO INT`.
+#[derive(Clone, Debug, PartialEq, Recurse)]
+pub struct ReferenceSpec {
+    /// The surface keyword that produced this level.
+    #[recurse(ignore)]
+    pub syntax: RefSyntax,
+    pub target: ReferenceTarget,
 }
 
 /// The surface syntax that produced a reference declaration or initializer.
@@ -1494,6 +1746,18 @@ pub enum RefSyntax {
     /// with explicit `^` dereference. See
     /// `specs/design/adr-and-pointer-to.md`.
     PointerTo,
+}
+
+impl RefSyntax {
+    /// The keyword as it is written: `REF_TO`, `REFERENCE TO` or
+    /// `POINTER TO`.
+    pub fn keyword(&self) -> &'static str {
+        match self {
+            RefSyntax::RefTo => "REF_TO",
+            RefSyntax::ReferenceTo => "REFERENCE TO",
+            RefSyntax::PointerTo => "POINTER TO",
+        }
+    }
 }
 
 /// Reference type declaration (`REF_TO` or `REFERENCE TO`).
@@ -1557,6 +1821,7 @@ impl EnumeratedSpecificationKind {
             .map(|v| EnumeratedValue {
                 type_name: None,
                 value: Id::from(v),
+                dotted: false,
                 explicit_value: None,
             })
             .collect();
@@ -1613,10 +1878,17 @@ impl HasEnumeratedValues for EnumeratedSpecificationValues {
 /// ambiguous.)
 ///
 /// See section 2.3.3.1.
-#[derive(Clone, Debug, PartialEq, Recurse)]
+#[derive(Clone, Debug, Recurse)]
 pub struct EnumeratedValue {
     pub type_name: Option<TypeName>,
     pub value: Id,
+    /// The type name was separated from the value by a period (`Type.value`,
+    /// the TwinCAT/CODESYS spelling) rather than by `#` (`Type#value`). The two
+    /// name the same value; only the rendered text differs. TwinCAT rejects the
+    /// `#` spelling for enumerations, so a rendering must keep the one it was
+    /// given. Not part of equality.
+    #[recurse(ignore)]
+    pub dotted: bool,
     /// Present when this member's value was assigned explicitly
     /// (`member := 5`) in an enum *declaration's* value list -- a
     /// an extension (also standard as of IEC 61131-3:2013).
@@ -1627,11 +1899,20 @@ pub struct EnumeratedValue {
     pub explicit_value: Option<SignedInteger>,
 }
 
+impl PartialEq for EnumeratedValue {
+    fn eq(&self, other: &Self) -> bool {
+        self.type_name == other.type_name
+            && self.value == other.value
+            && self.explicit_value == other.explicit_value
+    }
+}
+
 impl EnumeratedValue {
     pub fn new(value: &str) -> Self {
         EnumeratedValue {
             type_name: None,
             value: Id::from(value),
+            dotted: false,
             explicit_value: None,
         }
     }
@@ -1664,7 +1945,9 @@ impl fmt::Display for EnumeratedValue {
 pub struct SubrangeDeclaration {
     pub type_name: TypeName,
     pub spec: SubrangeSpecificationKind,
-    pub default: Option<SignedInteger>,
+    /// The value written after `:=`, if any. One written with its type
+    /// (`INT#3`) is an extension.
+    pub default: Option<IntegerLiteral>,
 }
 
 /// Subrange specification: either a reference to a named subrange type
@@ -1727,9 +2010,15 @@ pub enum ArrayInitialElementKind {
     EnumValue(EnumeratedValue),
     Repeated(Repeated),
     /// The fields of an element that is a structure or function block
-    /// instance. Only the analyzer makes one, when it completes an
-    /// initializer (see `xform_resolve_initial_values`).
+    /// instance: `(a := 1)` in `[(a := 1), (a := 2)]`. The analyzer also
+    /// makes one when it completes an initializer (see
+    /// `xform_resolve_initial_values`).
     Structure(Vec<StructureElementInit>),
+    /// The elements of an element that is itself an array: `[1, 2]` in
+    /// `[[1, 2], [3, 4]]`. The analyzer lists them flat when it completes
+    /// an initializer (see `xform_resolve_initial_values`), so no later
+    /// stage sees one.
+    Array(Vec<ArrayInitialElementKind>),
     /// An element that is not a literal: `NULL`, or a reference to a
     /// variable. Only the analyzer makes one.
     Expression(Expr),
@@ -1741,6 +2030,23 @@ impl ArrayInitialElementKind {
             size,
             init: Box::new(init),
         })
+    }
+
+    /// Whether the element is an array initializer, `[1, 2]`, or a
+    /// repetition of one, `2([1, 2])`.
+    pub fn is_array(&self) -> bool {
+        match self {
+            ArrayInitialElementKind::Array(_) => true,
+            ArrayInitialElementKind::Repeated(repeated) => repeated
+                .init
+                .as_ref()
+                .as_ref()
+                .is_some_and(ArrayInitialElementKind::is_array),
+            ArrayInitialElementKind::Constant(_)
+            | ArrayInitialElementKind::EnumValue(_)
+            | ArrayInitialElementKind::Structure(_)
+            | ArrayInitialElementKind::Expression(_) => false,
+        }
     }
 }
 
@@ -1776,9 +2082,46 @@ impl Repeated {
     }
 }
 
+/// How the members of a structured type share storage.
+///
+/// A `STRUCT` and a `UNION` have the same members, member access and
+/// declaration rules, and differ only in where the members are stored, so
+/// both are a [`StructureDeclaration`] that records which it is here.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MemberLayout {
+    /// `STRUCT ... END_STRUCT`: each member has its own storage, one after
+    /// another.
+    Sequential,
+    /// `UNION ... END_UNION`: every member starts at the same place, so
+    /// the members share one storage the size of the largest. A vendor
+    /// extension behind `--allow-union`.
+    Overlapping,
+}
+
+impl MemberLayout {
+    /// The keyword that opens a declaration with this layout.
+    pub fn keyword(&self) -> &'static str {
+        match self {
+            MemberLayout::Sequential => "STRUCT",
+            MemberLayout::Overlapping => "UNION",
+        }
+    }
+
+    /// The keyword that closes a declaration with this layout.
+    pub fn end_keyword(&self) -> &'static str {
+        match self {
+            MemberLayout::Sequential => "END_STRUCT",
+            MemberLayout::Overlapping => "END_UNION",
+        }
+    }
+}
+
 /// Structure declaration creates a combination of multiple elements (each having
 /// a specific type) as a single unit. Components are accessed by a name. Structures
 /// may be nested but must not contain an instance of itself.
+///
+/// A `UNION` is also a structure declaration, one whose members overlap
+/// (see [`MemberLayout`]).
 ///
 /// See section 2.3.3.1.
 #[derive(Clone, Debug, PartialEq, Recurse)]
@@ -1787,6 +2130,10 @@ pub struct StructureDeclaration {
     pub type_name: TypeName,
     /// The elements (components) of the structure declaration.
     pub elements: Vec<StructureElementDeclaration>,
+    /// Whether the elements have their own storage (`STRUCT`) or share it
+    /// (`UNION`).
+    #[recurse(ignore)]
+    pub layout: MemberLayout,
 }
 
 /// Declares an element contained within a structure.
@@ -1795,7 +2142,24 @@ pub struct StructureDeclaration {
 #[derive(Clone, Debug, PartialEq, Recurse)]
 pub struct StructureElementDeclaration {
     pub name: Id,
+    /// The incomplete address the element is declared at (`AT %I*`), an
+    /// extension. The I/O configuration completes it.
+    pub address: Option<AddressAssignment>,
     pub init: InitialValueAssignmentKind,
+}
+
+/// Declares a structure type from another structure type, optionally
+/// giving some of its elements new default values:
+/// `TYPE S2 : S := (f := 1); END_TYPE`.
+///
+/// See section 2.3.3.1.
+#[derive(Clone, Debug, PartialEq, Recurse)]
+pub struct StructureInitializationTypeDeclaration {
+    /// The name of the type this declares (`S2`).
+    pub type_name: TypeName,
+    /// The base structure type (`S`) and the element values that replace
+    /// its defaults.
+    pub init: StructureInitializationDeclaration,
 }
 
 /// See section 2.3.3.1.
@@ -1862,89 +2226,6 @@ pub struct StringDeclaration {
     pub init: Option<CharacterStringLiteral>,
 }
 
-/// Location prefix for directly represented variables.
-///
-/// See section 2.4.1.1.
-#[derive(Clone, Debug, PartialEq)]
-pub enum LocationPrefix {
-    /// Input location
-    I,
-    /// Output location
-    Q,
-    /// Memory location
-    M,
-}
-
-impl TryFrom<Option<char>> for LocationPrefix {
-    type Error = &'static str;
-
-    fn try_from(value: Option<char>) -> Result<Self, Self::Error> {
-        match value {
-            Some('I') => Ok(LocationPrefix::I),
-            Some('Q') => Ok(LocationPrefix::Q),
-            Some('M') => Ok(LocationPrefix::M),
-            _ => Err("Value must be one of I, Q, M"),
-        }
-    }
-}
-
-impl TryFrom<&str> for LocationPrefix {
-    type Error = &'static str;
-
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
-        let c = value.chars().nth(0);
-        LocationPrefix::try_from(c)
-    }
-}
-
-/// Size prefix for directly represented variables. Defines how many bits
-/// are associated with the variable.
-///
-/// See section 2.4.1.1.
-#[derive(Clone, Debug, PartialEq)]
-pub enum SizePrefix {
-    /// Unspecified (indicated by asterisk)
-    Unspecified,
-    /// Single bit size
-    Nil,
-    /// Single bit size
-    X,
-    /// 8-bit size
-    B,
-    /// 16-bit size
-    W,
-    /// 32-bit size
-    D,
-    /// 64-bit size
-    L,
-}
-
-impl TryFrom<Option<char>> for SizePrefix {
-    type Error = &'static str;
-
-    fn try_from(value: Option<char>) -> Result<Self, Self::Error> {
-        match value {
-            Some('*') => Ok(SizePrefix::Unspecified),
-            Some('X') => Ok(SizePrefix::X),
-            Some('B') => Ok(SizePrefix::B),
-            Some('W') => Ok(SizePrefix::W),
-            Some('D') => Ok(SizePrefix::D),
-            Some('L') => Ok(SizePrefix::L),
-            None => Ok(SizePrefix::Nil),
-            _ => Err("Value must be one of *, X, B, W, D, L, NIL"),
-        }
-    }
-}
-
-impl TryFrom<&str> for SizePrefix {
-    type Error = &'static str;
-
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
-        let c = value.chars().nth(0);
-        SizePrefix::try_from(c)
-    }
-}
-
 /// Array specification: either a reference to a named array type
 /// or an inline array definition with explicit subranges.
 ///
@@ -1971,8 +2252,9 @@ impl ArraySpecificationKind {
 
 /// The element type of an array declaration.
 ///
-/// Distinguishes between named types (e.g. `INT`, `MY_TYPE`) and sized string
-/// types (e.g. `STRING[10]`, `WSTRING[100]`). Modeled after [`FunctionReturnType`].
+/// Distinguishes between named types (e.g. `INT`, `MY_TYPE`), sized string
+/// types (e.g. `STRING[10]`, `WSTRING[100]`) and subrange types spelled in
+/// place (e.g. `UINT(1..10)`). Modeled after [`FunctionReturnType`].
 #[derive(Clone, Debug, PartialEq, Recurse)]
 pub enum ArrayElementType {
     /// A named type (elementary or derived), e.g. `INT`, `REAL`, `MY_TYPE`.
@@ -1981,31 +2263,62 @@ pub enum ArrayElementType {
     String(StringSpecification),
     /// `WSTRING` with optional length, e.g. `WSTRING[100]`.
     WString(StringSpecification),
+    /// A subrange type spelled in place, e.g. `UINT(1..10)`. A dialect
+    /// extension: IEC 61131-3 names the element type.
+    Subrange(SubrangeSpecification),
 }
 
 impl ArrayElementType {
-    /// Returns the type name suitable for type resolution.
+    /// The name of the type the element type is looked up by, or `None`
+    /// when the element type has no name of its own.
     ///
-    /// For `Named`, returns the inner `TypeName`.
-    /// For `String`/`WString`, returns `TypeName::from("STRING")` or `TypeName::from("WSTRING")`.
-    pub fn to_type_name(&self) -> TypeName {
+    /// For `Named`, the inner `TypeName`. For `String`/`WString`,
+    /// `STRING` or `WSTRING`: a sized string is looked up by the name of
+    /// the elementary string type. A subrange spelled in place is an
+    /// anonymous type, so it has none.
+    pub fn named_type(&self) -> Option<TypeName> {
         match self {
-            ArrayElementType::Named(tn) => tn.clone(),
-            ArrayElementType::String(_) => TypeName::from("STRING"),
-            ArrayElementType::WString(_) => TypeName::from("WSTRING"),
+            ArrayElementType::Named(tn) => Some(tn.clone()),
+            ArrayElementType::String(_) => Some(TypeName::from("STRING")),
+            ArrayElementType::WString(_) => Some(TypeName::from("WSTRING")),
+            ArrayElementType::Subrange(_) => None,
         }
     }
 }
 
 #[derive(Clone, Debug, PartialEq, Recurse)]
 pub struct ArraySubranges {
-    pub ranges: Vec<Subrange>,
+    pub bounds: ArrayBounds,
     pub type_name: ArrayElementType,
     /// The reference syntax of the element type, if any. `None` for a
     /// non-reference element; `Some(_)` when the element is wrapped in a
     /// reference keyword (`REF_TO` or `REFERENCE TO`), tagged with which one.
     #[recurse(ignore)]
     pub ref_to: Option<RefSyntax>,
+}
+
+/// The bounds an array declares, for each of its dimensions.
+#[derive(Clone, Debug, PartialEq, Recurse)]
+pub enum ArrayBounds {
+    /// Bounds the declaration states: `ARRAY[1..3, 0..1]`.
+    Fixed(Vec<Subrange>),
+    /// A variable-length array, which takes the bounds of the array passed
+    /// for it: `ARRAY[*, *]`. One star for each dimension.
+    Variable(Vec<VariableBound>),
+}
+
+/// The `*` that stands for the bounds of one dimension of a variable-length
+/// array.
+#[derive(Clone, Debug, PartialEq, Recurse)]
+pub struct VariableBound {
+    #[recurse(ignore)]
+    pub span: SourceSpan,
+}
+
+impl Located for VariableBound {
+    fn span(&self) -> SourceSpan {
+        self.span.clone()
+    }
 }
 
 /// Subrange of an array.
@@ -2087,6 +2400,10 @@ pub struct VarDecl {
     /// analyzer and left out of `PartialEq` like `type_id`.
     #[recurse(ignore)]
     pub reset_on_call: bool,
+    /// The edge a `VAR_INPUT` detects, when it is declared `R_EDGE` or
+    /// `F_EDGE` (`x : BOOL R_EDGE`); `None` for any other declaration.
+    #[recurse(ignore)]
+    pub edge: Option<EdgeDirection>,
 }
 
 impl PartialEq for VarDecl {
@@ -2095,10 +2412,34 @@ impl PartialEq for VarDecl {
             && self.var_type == other.var_type
             && self.qualifier == other.qualifier
             && self.initializer == other.initializer
+            && self.edge == other.edge
     }
 }
 
 impl VarDecl {
+    /// Whether the declaration names a value the program fixes when it is
+    /// compiled: declared `CONSTANT` in any section but `VAR_INPUT` and
+    /// `VAR_IN_OUT`. A `CONSTANT` parameter is also read-only, but the caller
+    /// supplies its value: a `VAR_IN_OUT CONSTANT` has no initial value, and
+    /// that of a `VAR_INPUT CONSTANT` is only its default, so there is none
+    /// to require, fold or substitute.
+    pub fn is_compile_time_constant(&self) -> bool {
+        self.qualifier == DeclarationQualifier::Constant
+            && !matches!(self.var_type, VariableType::Input | VariableType::InOut)
+    }
+
+    /// Whether the declaration is a `VAR_INPUT CONSTANT` input: passed like
+    /// any `VAR_INPUT`, but read-only in the POU that declares it.
+    pub fn is_input_constant(&self) -> bool {
+        self.qualifier == DeclarationQualifier::Constant && self.var_type == VariableType::Input
+    }
+
+    /// Whether the declaration is a `VAR_IN_OUT CONSTANT` parameter: passed
+    /// like a `VAR_IN_OUT`, but read-only in the POU that declares it.
+    pub fn is_in_out_constant(&self) -> bool {
+        self.qualifier == DeclarationQualifier::Constant && self.var_type == VariableType::InOut
+    }
+
     /// Creates a variable declaration for simple type and no initialization.
     /// The declaration has type `VAR` and no qualifier.
     pub fn simple(name: &str, type_name: &str) -> Self {
@@ -2112,6 +2453,7 @@ impl VarDecl {
             block: next_block_id(),
             type_id: None,
             reset_on_call: false,
+            edge: None,
         }
     }
 
@@ -2129,6 +2471,7 @@ impl VarDecl {
             block: next_block_id(),
             type_id: None,
             reset_on_call: false,
+            edge: None,
         }
     }
 
@@ -2148,6 +2491,7 @@ impl VarDecl {
             block: next_block_id(),
             type_id: None,
             reset_on_call: false,
+            edge: None,
         }
     }
 
@@ -2167,6 +2511,7 @@ impl VarDecl {
             block: next_block_id(),
             type_id: None,
             reset_on_call: false,
+            edge: None,
         }
     }
 
@@ -2183,6 +2528,7 @@ impl VarDecl {
                     initial_value: Some(EnumeratedValue {
                         type_name: None,
                         value: Id::from(initial_value),
+                        dotted: false,
                         explicit_value: None,
                     }),
                 },
@@ -2190,6 +2536,7 @@ impl VarDecl {
             block: next_block_id(),
             type_id: None,
             reset_on_call: false,
+            edge: None,
         }
     }
 
@@ -2209,6 +2556,7 @@ impl VarDecl {
             block: next_block_id(),
             type_id: None,
             reset_on_call: false,
+            edge: None,
         }
     }
 
@@ -2227,6 +2575,7 @@ impl VarDecl {
             block: next_block_id(),
             type_id: None,
             reset_on_call: false,
+            edge: None,
         }
     }
 
@@ -2246,6 +2595,7 @@ impl VarDecl {
             block: next_block_id(),
             type_id: None,
             reset_on_call: false,
+            edge: None,
         }
     }
 
@@ -2319,6 +2669,14 @@ pub enum VariableType {
     /// Local to a POU. Does not need to be maintained
     /// between calls to a POU.
     VarTemp,
+    /// Declared by a method and kept in the instance of its function block,
+    /// so it keeps its value between calls. Only the method can name it.
+    VarInst,
+    /// Declared by a function, a function block or a method, and held once
+    /// for the whole application: every call, and every instance of a
+    /// function block, shares it, and it keeps its value between calls.
+    /// Only the declaring POU can name it.
+    VarStat,
     /// Variable that is visible to a calling POU as an input.
     Input,
     /// Variable that is visible to calling POU and can only
@@ -2359,18 +2717,6 @@ impl VariableType {
             VariableType::Input | VariableType::Output | VariableType::InOut
         )
     }
-}
-
-/// Declaration (that does not permit a location).
-///
-/// See section 2.4.3.
-#[derive(Clone, Debug, PartialEq, Recurse)]
-pub struct EdgeVarDecl {
-    pub identifier: Id,
-    #[recurse(ignore)]
-    pub direction: EdgeDirection,
-    #[recurse(ignore)]
-    pub qualifier: DeclarationQualifier,
 }
 
 /// Ways of identifying variable data objects. These are used
@@ -2486,96 +2832,13 @@ pub enum DeclarationQualifier {
     /// Stored so that the value is NOT retained through power loss.
     NonRetain,
     /// Stored so that the value survives a download, reset, or power loss
-    /// (Beckhoff TwinCAT/CODESYS extension, not part of the IEC standard).
+    /// (`--allow-persistent-var` extension, not part of the IEC standard).
     Persistent,
-}
-
-/// Location assignment for a variable.
-///
-/// See section 2.4.3.1.
-#[derive(Clone, PartialEq, Recurse)]
-pub struct AddressAssignment {
-    #[recurse(ignore)]
-    pub location: LocationPrefix,
-    #[recurse(ignore)]
-    pub size: SizePrefix,
-    #[recurse(ignore)]
-    pub address: Vec<u32>,
-    pub position: SourceSpan,
-}
-
-impl AddressAssignment {
-    /// Returns this address with `position` as its source position.
-    ///
-    /// [`AddressAssignment::try_from`] parses the address out of the token
-    /// text alone, which carries no position, so the caller puts the token's
-    /// span back.
-    pub fn with_position(mut self, position: SourceSpan) -> Self {
-        self.position = position;
-        self
-    }
-}
-
-lazy_static! {
-    static ref DIRECT_ADDRESS_UNASSIGNED: Regex = Regex::new(r"%([IQM])\*").unwrap();
-    // Accepts what the `DirectAddress` token accepts, so `[0-9]` rather than
-    // the Unicode-aware `\d`.
-    static ref DIRECT_ADDRESS: Regex =
-        Regex::new(r"%([IQM])([XBWDL])?([0-9](\.[0-9])*)").unwrap();
-}
-
-impl TryFrom<&str> for AddressAssignment {
-    type Error = &'static str;
-
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
-        if let Some(cap) = DIRECT_ADDRESS_UNASSIGNED.captures(value) {
-            let location_prefix = LocationPrefix::try_from(&cap[1])?;
-            return Ok(AddressAssignment {
-                location: location_prefix,
-                size: SizePrefix::Unspecified,
-                address: vec![],
-                position: SourceSpan::default(),
-            });
-        }
-
-        if let Some(cap) = DIRECT_ADDRESS.captures(value) {
-            let location_prefix = LocationPrefix::try_from(&cap[1])?;
-            // The size letter is optional (`%I1`); without it the size is `Nil`.
-            let size_prefix = SizePrefix::try_from(cap.get(2).map_or("", |m| m.as_str()))?;
-            let pos = cap[3]
-                .split('.')
-                .map(|v| v.parse::<u32>())
-                .collect::<Result<Vec<u32>, _>>()
-                .map_err(|_| "Address field is not a number")?;
-
-            return Ok(AddressAssignment {
-                location: location_prefix,
-                size: size_prefix,
-                address: pos,
-                position: SourceSpan::default(),
-            });
-        }
-
-        Err("Value not convertible to direct variable")
-    }
-}
-
-impl fmt::Debug for AddressAssignment {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("AddressAssignment")
-            .field("location", &self.location)
-            .field("size", &self.size)
-            .finish()
-    }
-}
-
-impl fmt::Display for AddressAssignment {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("AddressAssignment")
-            .field("location", &self.location)
-            .field("size", &self.size)
-            .finish()
-    }
+    /// `RETAIN PERSISTENT` or `PERSISTENT RETAIN`: both keywords on one
+    /// block (`--allow-persistent-var` extension). The two orders mean the
+    /// same thing, and CODESYS documents the combination as having the same
+    /// effect as `PERSISTENT` alone.
+    RetainPersistent,
 }
 
 // Container for variable specifications.
@@ -2665,6 +2928,10 @@ pub enum LateResolvedInitialValue {
     /// `Red`: an enumeration's value, or a named constant for any other
     /// type.
     Value(Id),
+    /// `Colors.Red`: an enumeration's value written with its type, or a
+    /// constant reached through a name (`GVL.limit`). TwinCAT allows the
+    /// second for any type, so only the type resolver can tell which this is.
+    Dotted(Box<EnumeratedValue>),
 }
 
 impl InitialValueAssignmentKind {
@@ -2717,6 +2984,27 @@ impl InitialValueAssignmentKind {
             InitialValueAssignmentKind::StringExpr(string_expr_initializer) => {
                 TypeReference::Named(string_expr_initializer.type_name())
             }
+        }
+    }
+
+    /// The named type a variable this initializer declares is spelled
+    /// from: the type it names, the element type of an array spelled in
+    /// place, or the type a reference spelled in place refers to (see
+    /// [`ReferenceTarget::innermost_type_name`]). `None` when that type has
+    /// no name, such as an inline subrange or enumeration.
+    pub fn innermost_type_name(&self) -> Option<TypeName> {
+        match self {
+            InitialValueAssignmentKind::Array(array) => match &array.spec {
+                SpecificationKind::Named(name) => Some(name.clone()),
+                SpecificationKind::Inline(subranges) => subranges.type_name.named_type(),
+            },
+            InitialValueAssignmentKind::Reference(reference) => {
+                reference.target.innermost_type_name()
+            }
+            other => match other.type_reference() {
+                TypeReference::Named(name) => Some(name),
+                TypeReference::Inline | TypeReference::Unspecified => None,
+            },
         }
     }
 
@@ -3000,8 +3288,9 @@ pub struct ArrayInitialValueAssignment {
 pub struct SubrangeInitialValueAssignment {
     pub spec: SubrangeSpecificationKind,
     /// The value written after `:=`, if any. Without one, the variable
-    /// starts at the lower bound of the range.
-    pub initial_value: Option<SignedInteger>,
+    /// starts at the lower bound of the range. One written with its type
+    /// (`INT#3`) is an extension.
+    pub initial_value: Option<IntegerLiteral>,
 }
 
 impl SubrangeInitialValueAssignment {
@@ -3035,7 +3324,9 @@ pub struct StringSpecification {
     pub keyword_span: SourceSpan,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+/// The edge an `R_EDGE` or `F_EDGE` input detects (see
+/// [`VarDecl::edge`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EdgeDirection {
     Rising,
     Falling,
@@ -3059,6 +3350,10 @@ pub enum LibraryElementKind {
     /// CONFIGURATION/RESOURCE blocks. This variant enables the common
     /// extension of declaring globals at the top level.
     GlobalVarDeclarations(Vec<VarDecl>),
+    /// A named global variable list (extension): the `VAR_GLOBAL` blocks
+    /// of a TwinCAT `.TcGVL` object, reached through the list's name. See
+    /// [`GlobalVariableList`].
+    GlobalVariableList(GlobalVariableList),
     /// `INTERFACE ... END_INTERFACE` (extension). See
     /// `InterfaceDeclaration`.
     InterfaceDeclaration(InterfaceDeclaration),
@@ -3076,6 +3371,95 @@ pub enum FunctionReturnType {
     String(StringSpecification),
     /// `WSTRING` with optional length, e.g. `WSTRING[100]`.
     WString(StringSpecification),
+    /// A subrange spelled in place, e.g. `UINT(0..100)` (extension, gated
+    /// by `--allow-subrange-return-type`). A named subrange is a `Named`
+    /// return type.
+    Subrange(SubrangeReturnType),
+    /// A reference or pointer type spelled in place, e.g. the
+    /// `REFERENCE TO ST_R` of `METHOD M : REFERENCE TO ST_R` (extension,
+    /// gated by `--allow-reference-to` or `--allow-pointer-to`). A named
+    /// reference type is a `Named` return type.
+    Reference(ReferenceReturnType),
+}
+
+/// A reference or pointer type spelled in place as the return type of a
+/// function, method or property, e.g. the `REFERENCE TO ST_R` of
+/// `METHOD M : REFERENCE TO ST_R`.
+///
+/// Like a variable declared `r : REFERENCE TO ST_R`, the type is the one
+/// reference type to its target, which the analyzer enters in the type
+/// environment and records here. See `specs/design/reference-to-twincat.md`.
+#[derive(Clone, Debug, Recurse, Located)]
+pub struct ReferenceReturnType {
+    /// The keyword that spelled the type and what it refers to.
+    pub spec: ReferenceSpec,
+    /// The id of the reference type, set by the analyzer. `None` before
+    /// then or when the target could not be resolved. Left out of
+    /// `PartialEq`: it is derived from `spec`, as `VarDecl::type_id` is.
+    #[recurse(ignore)]
+    pub type_id: Option<TypeId>,
+    /// Where the type is written, from its keyword to its target. Left out
+    /// of `PartialEq`, so a test can build the node without knowing where it
+    /// is written.
+    #[located(position)]
+    pub span: SourceSpan,
+}
+
+impl ReferenceReturnType {
+    /// A reference return type, written at `span`, that the analyzer has not
+    /// resolved yet.
+    pub fn new(spec: ReferenceSpec, span: SourceSpan) -> Self {
+        Self {
+            spec,
+            type_id: None,
+            span,
+        }
+    }
+}
+
+impl PartialEq for ReferenceReturnType {
+    fn eq(&self, other: &Self) -> bool {
+        self.spec == other.spec
+    }
+}
+
+/// A subrange spelled in place as the return type of a function, method or
+/// property, e.g. the `UINT(0..100)` of `METHOD M : UINT(0..100)`.
+///
+/// The type has no name, so like a variable declared `x : UINT(0..100)` it
+/// is a type of its own, entered in the type environment by the analyzer,
+/// which records its id here.
+#[derive(Clone, Debug, Recurse, Located)]
+pub struct SubrangeReturnType {
+    pub spec: SubrangeSpecificationKind,
+    /// The id of the anonymous subrange type, set by the analyzer. `None`
+    /// before then or when the type could not be resolved. Left out of
+    /// `PartialEq`: it is derived from `spec`, as `VarDecl::type_id` is.
+    #[recurse(ignore)]
+    pub type_id: Option<TypeId>,
+    /// Where the type is written, from its type name to its `)`. Left out of
+    /// `PartialEq`, so a test can build the node without knowing where it is
+    /// written.
+    #[located(position)]
+    pub span: SourceSpan,
+}
+
+impl SubrangeReturnType {
+    /// A subrange return type, written at `span`, that the analyzer has not
+    /// resolved yet.
+    pub fn new(spec: SubrangeSpecificationKind, span: SourceSpan) -> Self {
+        Self {
+            spec,
+            type_id: None,
+            span,
+        }
+    }
+}
+
+impl PartialEq for SubrangeReturnType {
+    fn eq(&self, other: &Self) -> bool {
+        self.spec == other.spec
+    }
 }
 
 impl FunctionReturnType {
@@ -3083,11 +3467,33 @@ impl FunctionReturnType {
     ///
     /// For `Named`, returns the inner `TypeName`.
     /// For `String`/`WString`, returns `TypeName::from("STRING")` or `TypeName::from("WSTRING")`.
+    /// For an inline `Subrange`, returns the base type it restricts, the
+    /// type a subrange value is operated at.
+    /// For an inline `Reference`, returns its spelling (`REFERENCE TO ST_R`),
+    /// which names no type: the reference type is known only by the id the
+    /// analyzer records in it.
     pub fn to_type_name(&self) -> TypeName {
         match self {
             FunctionReturnType::Named(tn) => tn.clone(),
             FunctionReturnType::String(_) => TypeName::from("STRING"),
             FunctionReturnType::WString(_) => TypeName::from("WSTRING"),
+            FunctionReturnType::Subrange(subrange) => match &subrange.spec {
+                SpecificationKind::Named(tn) => tn.clone(),
+                SpecificationKind::Inline(spec) => spec.type_name.clone().into(),
+            },
+            FunctionReturnType::Reference(reference) => TypeName::from(
+                format!(
+                    "{} {}",
+                    reference.spec.syntax.keyword(),
+                    reference
+                        .spec
+                        .target
+                        .innermost_type_name()
+                        .map(|name| name.to_string())
+                        .unwrap_or_default()
+                )
+                .trim_end(),
+            ),
         }
     }
 }
@@ -3109,9 +3515,10 @@ impl From<TypeName> for FunctionReturnType {
 #[recurse(scope)]
 pub struct FunctionDeclaration {
     pub name: Id,
-    pub return_type: FunctionReturnType,
+    /// The type of the function's result, or `None` for a function
+    /// declared without one (as `MethodDeclaration::return_type`).
+    pub return_type: Option<FunctionReturnType>,
     pub variables: Vec<VarDecl>,
-    pub edge_variables: Vec<EdgeVarDecl>,
     pub body: Vec<StmtKind>,
     /// The variable that holds the result (see [`ResultVariable`]).
     #[recurse(ignore)]
@@ -3160,7 +3567,6 @@ impl HasVariables for FunctionDeclaration {
 pub struct FunctionBlockDeclaration {
     pub name: TypeName,
     pub variables: Vec<VarDecl>,
-    pub edge_variables: Vec<EdgeVarDecl>,
     pub body: FunctionBlockBodyKind,
     #[located(position)]
     pub span: SourceSpan,
@@ -3206,6 +3612,14 @@ pub struct ProgramDeclaration {
     pub variables: Vec<VarDecl>,
     pub access_variables: Vec<ProgramAccessDecl>,
     pub body: FunctionBlockBodyKind,
+    /// `METHOD ... END_METHOD` blocks declared on this program, which
+    /// `--allow-program-methods` accepts (CODESYS, TwinCAT and RuSTy allow
+    /// them; IEC 61131-3 does not). Empty for an ordinary program, as on
+    /// [`FunctionBlockDeclaration::methods`].
+    pub methods: Vec<MethodDeclaration>,
+    /// `PROPERTY` declarations on this program, under the same flag as
+    /// `methods`. See [`PropertyDeclaration`].
+    pub properties: Vec<PropertyDeclaration>,
 }
 
 impl HasVariables for ProgramDeclaration {
@@ -3273,6 +3687,31 @@ impl Library {
         self.elements.extend(other.elements);
         self
     }
+
+    /// Every global variable the library declares, in library order: those
+    /// of a top-level `VAR_GLOBAL` block, of a named global variable list,
+    /// and of a configuration followed by each of its resources.
+    pub fn global_variables(&self) -> Vec<&VarDecl> {
+        let mut globals = Vec::new();
+        for element in &self.elements {
+            match element {
+                LibraryElementKind::GlobalVarDeclarations(decls) => globals.extend(decls),
+                LibraryElementKind::GlobalVariableList(list) => globals.extend(&list.variables),
+                LibraryElementKind::ConfigurationDeclaration(config) => {
+                    globals.extend(&config.global_var);
+                    for resource in &config.resource_decl {
+                        globals.extend(&resource.global_vars);
+                    }
+                }
+                LibraryElementKind::DataTypeDeclaration(_)
+                | LibraryElementKind::FunctionDeclaration(_)
+                | LibraryElementKind::FunctionBlockDeclaration(_)
+                | LibraryElementKind::ProgramDeclaration(_)
+                | LibraryElementKind::InterfaceDeclaration(_) => {}
+            }
+        }
+        globals
+    }
 }
 
 #[cfg(test)]
@@ -3296,6 +3735,7 @@ mod tests {
             block,
             type_id: None,
             reset_on_call: false,
+            edge: None,
         }
     }
 
@@ -3306,10 +3746,37 @@ mod tests {
     }
 
     #[test]
+    fn is_compile_time_constant_when_var_constant_then_true() {
+        let decl = VarDecl::simple("k", "INT").with_qualifier(DeclarationQualifier::Constant);
+        assert!(decl.is_compile_time_constant());
+    }
+
+    #[test]
+    fn is_compile_time_constant_when_unqualified_then_false() {
+        assert!(!VarDecl::simple("k", "INT").is_compile_time_constant());
+    }
+
+    #[test]
+    fn is_compile_time_constant_when_input_constant_then_false() {
+        let decl = VarDecl::simple("k", "INT")
+            .with_type(VariableType::Input)
+            .with_qualifier(DeclarationQualifier::Constant);
+        assert!(!decl.is_compile_time_constant());
+    }
+
+    #[test]
+    fn is_compile_time_constant_when_in_out_constant_then_false() {
+        let decl = VarDecl::simple("k", "INT")
+            .with_type(VariableType::InOut)
+            .with_qualifier(DeclarationQualifier::Constant);
+        assert!(!decl.is_compile_time_constant());
+    }
+
+    #[test]
     fn span_when_direct_variable_identifier_has_name_then_is_name_span() {
         let identifier = VariableIdentifier::new_direct(
             Some(Id::from("tempSensor").with_position(SourceSpan::range(37, 47))),
-            AddressAssignment::try_from("%I*")
+            AddressAssignment::from_str("%I*")
                 .unwrap()
                 .with_position(SourceSpan::range(50, 53)),
         );
@@ -3323,7 +3790,7 @@ mod tests {
     fn span_when_direct_variable_identifier_has_no_name_then_is_address_span() {
         let identifier = VariableIdentifier::new_direct(
             None,
-            AddressAssignment::try_from("%IX0.0")
+            AddressAssignment::from_str("%IX0.0")
                 .unwrap()
                 .with_position(SourceSpan::range(50, 56)),
         );
@@ -3331,19 +3798,6 @@ mod tests {
         let span = identifier.span();
         assert_eq!(span.start, 50);
         assert_eq!(span.end, 56);
-    }
-
-    #[test]
-    fn try_from_when_no_size_prefix_then_size_is_nil() {
-        let address = AddressAssignment::try_from("%I1").unwrap();
-        assert_eq!(address.location, LocationPrefix::I);
-        assert_eq!(address.size, SizePrefix::Nil);
-        assert_eq!(address.address, vec![1]);
-    }
-
-    #[test]
-    fn try_from_when_non_ascii_digit_then_err() {
-        assert!(AddressAssignment::try_from("%IX\u{0663}").is_err());
     }
 
     #[test]
@@ -3591,6 +4045,60 @@ mod tests {
         assert_eq!(GenericTypeName::AnyBit.as_str(), "ANY_BIT");
         assert_eq!(GenericTypeName::AnyString.as_str(), "ANY_STRING");
         assert_eq!(GenericTypeName::AnyDate.as_str(), "ANY_DATE");
+        assert_eq!(GenericTypeName::UnsignedIntLiteral.as_str(), "ANY_INT");
+        assert_eq!(GenericTypeName::UntypedBitString.as_str(), "ANY_BIT");
+    }
+
+    #[test]
+    fn generic_type_name_when_untyped_bit_string_then_name_reads_back_but_not_as_any_bit() {
+        let name: TypeName = GenericTypeName::UntypedBitString.into();
+
+        assert_eq!(
+            GenericTypeName::try_from(&name.id),
+            Ok(GenericTypeName::UntypedBitString)
+        );
+        assert_ne!(name, TypeName::from("ANY_BIT"));
+        assert_eq!(name.to_string(), "ANY_BIT");
+    }
+
+    #[test]
+    fn generic_type_name_is_compatible_with_when_untyped_bit_string_then_matches_multibit_strings()
+    {
+        let bits = GenericTypeName::UntypedBitString;
+
+        assert!(bits.is_compatible_with(&ElementaryTypeName::BYTE));
+        assert!(bits.is_compatible_with(&ElementaryTypeName::LWORD));
+        assert!(!bits.is_compatible_with(&ElementaryTypeName::BOOL));
+        assert!(!bits.is_compatible_with(&ElementaryTypeName::INT));
+    }
+
+    #[test]
+    fn generic_type_name_when_unsigned_int_literal_then_name_reads_back_but_not_as_any_int() {
+        let name: TypeName = GenericTypeName::UnsignedIntLiteral.into();
+
+        assert_eq!(
+            GenericTypeName::try_from(&name.id),
+            Ok(GenericTypeName::UnsignedIntLiteral)
+        );
+        assert_ne!(name, TypeName::from("ANY_INT"));
+    }
+
+    #[test]
+    fn display_when_unsigned_int_literal_type_name_then_any_int() {
+        let name: TypeName = GenericTypeName::UnsignedIntLiteral.into();
+
+        assert_eq!(name.to_string(), "ANY_INT");
+    }
+
+    #[test]
+    fn generic_type_name_is_compatible_with_when_unsigned_int_literal_then_matches_any_int() {
+        let literal = GenericTypeName::UnsignedIntLiteral;
+
+        assert!(literal.is_compatible_with(&ElementaryTypeName::SINT));
+        assert!(literal.is_compatible_with(&ElementaryTypeName::ULINT));
+        assert!(!literal.is_compatible_with(&ElementaryTypeName::REAL));
+        assert!(!literal.is_compatible_with(&ElementaryTypeName::BYTE));
+        assert!(!literal.is_compatible_with(&ElementaryTypeName::BOOL));
     }
 
     #[test]
@@ -3956,7 +4464,7 @@ mod tests {
 
     #[test]
     fn as_integer_when_constant_then_returns_none() {
-        let ir = IntegerRef::Constant(Id::from("MY_CONST"));
+        let ir = IntegerRef::Constant(Box::new(ConstantRef::bare(Id::from("MY_CONST"))));
         assert!(ir.as_integer().is_none());
     }
 
@@ -3969,7 +4477,7 @@ mod tests {
 
     #[test]
     fn as_signed_integer_when_constant_then_returns_none() {
-        let sir = SignedIntegerRef::Constant(Id::from("MY_CONST"));
+        let sir = SignedIntegerRef::Constant(Box::new(ConstantRef::bare(Id::from("MY_CONST"))));
         assert!(sir.as_signed_integer().is_none());
     }
 
@@ -4074,16 +4582,23 @@ mod tests {
     }
 
     /// Equal-width cross-family conversion is a separate rule from widening:
-    /// it converts nothing wider, runs in both directions, and is scoped to
-    /// the one verified pair.
+    /// it converts nothing wider, runs in both directions, and covers each
+    /// bit string and the unsigned integer of its width.
     #[rstest]
     #[case::udint_to_dword(ElementaryTypeName::UDINT, ElementaryTypeName::DWORD, true)]
     #[case::dword_to_udint(ElementaryTypeName::DWORD, ElementaryTypeName::UDINT, true)]
-    // Other equal-width bit-string/unsigned pairs are unverified, so rejected.
-    #[case::word_to_uint(ElementaryTypeName::WORD, ElementaryTypeName::UINT, false)]
-    #[case::uint_to_word(ElementaryTypeName::UINT, ElementaryTypeName::WORD, false)]
-    #[case::byte_to_usint(ElementaryTypeName::BYTE, ElementaryTypeName::USINT, false)]
-    #[case::lword_to_ulint(ElementaryTypeName::LWORD, ElementaryTypeName::ULINT, false)]
+    #[case::word_to_uint(ElementaryTypeName::WORD, ElementaryTypeName::UINT, true)]
+    #[case::uint_to_word(ElementaryTypeName::UINT, ElementaryTypeName::WORD, true)]
+    #[case::byte_to_usint(ElementaryTypeName::BYTE, ElementaryTypeName::USINT, true)]
+    #[case::usint_to_byte(ElementaryTypeName::USINT, ElementaryTypeName::BYTE, true)]
+    #[case::lword_to_ulint(ElementaryTypeName::LWORD, ElementaryTypeName::ULINT, true)]
+    #[case::ulint_to_lword(ElementaryTypeName::ULINT, ElementaryTypeName::LWORD, true)]
+    // A bit string and an unsigned integer of different widths do not convert.
+    #[case::uint_to_dword(ElementaryTypeName::UINT, ElementaryTypeName::DWORD, false)]
+    #[case::word_to_udint(ElementaryTypeName::WORD, ElementaryTypeName::UDINT, false)]
+    // Signed integers are excluded even at equal width.
+    #[case::word_to_int(ElementaryTypeName::WORD, ElementaryTypeName::INT, false)]
+    #[case::int_to_word(ElementaryTypeName::INT, ElementaryTypeName::WORD, false)]
     // Signed integers are excluded even at equal width.
     #[case::dword_to_dint(ElementaryTypeName::DWORD, ElementaryTypeName::DINT, false)]
     #[case::dint_to_dword(ElementaryTypeName::DINT, ElementaryTypeName::DWORD, false)]

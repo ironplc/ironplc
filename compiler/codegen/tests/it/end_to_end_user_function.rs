@@ -213,6 +213,35 @@ e2e_i64!(
 );
 
 e2e_f64!(
+    #[spec_test(REQ_IC_codegen_028)]
+    end_to_end_when_integer_argument_to_alias_of_lreal_then_converted,
+    "TYPE Precise : LREAL; END_TYPE
+     FUNCTION half : LREAL VAR_INPUT x : Precise; END_VAR half := x / 2.0; END_FUNCTION
+     PROGRAM main VAR i : INT := 7; a : LREAL; b : LREAL; END_VAR
+     a := half(i); b := half(3); END_PROGRAM",
+    &[("a", 3.5), ("b", 1.5)],
+);
+
+e2e_i64!(
+    #[spec_test(REQ_IC_codegen_028)]
+    end_to_end_when_integer_result_stored_in_alias_of_lint_then_converted,
+    "TYPE Big : LINT; END_TYPE
+     FUNCTION negate : INT VAR_INPUT x : INT; END_VAR negate := -x; END_FUNCTION
+     PROGRAM main VAR a : Big; END_VAR a := negate(7); END_PROGRAM",
+    &[("a", -7)],
+);
+
+e2e_i32!(
+    #[spec_test(REQ_IC_codegen_028)]
+    end_to_end_when_string_argument_to_alias_of_shorter_string_then_cut_to_its_length,
+    "TYPE Short : STRING[10]; END_TYPE
+     FUNCTION count : INT VAR_INPUT x : Short; END_VAR count := LEN(x); END_FUNCTION
+     PROGRAM main VAR s : STRING[30] := 'twenty characters...'; a : INT; b : INT; END_VAR
+     a := count(s); b := count('abc'); END_PROGRAM",
+    &[("a", 10), ("b", 3)],
+);
+
+e2e_f64!(
     end_to_end_when_real_argument_to_lreal_parameter_then_widened,
     "FUNCTION widen : LREAL VAR_INPUT x : LREAL; END_VAR widen := x; END_FUNCTION
      PROGRAM main VAR r : REAL := 1.5; a : LREAL; END_VAR a := widen(r); END_PROGRAM",

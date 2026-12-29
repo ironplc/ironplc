@@ -1,70 +1,41 @@
-//! Reading STRING and WSTRING values out of the data region.
+//! Rendering STRING and WSTRING values read from the data region.
 //!
 //! A string variable's slot in the variable table is unused: the bytes live in
 //! the data region at the offset recorded by its
-//! [`StringLayoutEntry`](crate::StringLayoutEntry), laid out per ADR-0035 as
+//! [`StringLayoutEntry`](crate::StringLayoutEntry). [`StoredString::read`]
+//! reads the header and content there; this module renders the content as an
+//! IEC 61131-3 literal. The header's own `char_width` decides the encoding,
+//! which is why nothing here needs the variable's IEC type tag.
 //!
-//! ```text
-//! [max_length: u16][cur_length: u16][char_width: u16][data…]
-//! ```
-//!
-//! `cur_length` counts code units, so the payload is `cur_length * char_width`
-//! bytes — the header's own `char_width` decides both the byte span and the
-//! encoding, which is why nothing here needs the variable's IEC type tag.
+//! Every surface that shows a string as text shows it through
+//! [`string_literal`]: the renderer, for a string in the data region, and a
+//! caller that kept the content of a string the data region no longer holds.
 
 use std::format;
 use std::string::String;
 
-use crate::{CharWidth, STRING_HEADER_BYTES};
-
-/// Reasons a string variable's bytes could not be read from the data region.
-///
-/// Distinguished (rather than collapsed to a sentinel string) so a caller can
-/// mark the value invalid and render it differently from real string content
-/// that happens to read like `'<invalid>'`.
-#[derive(Debug, PartialEq, Eq)]
-pub(super) enum StringReadError {
-    /// The recorded `data_offset` plus the string header would read past the
-    /// end of the data region.
-    OffsetOutOfBounds,
-    /// The header was readable but `cur_length * char_width` would read past
-    /// the end of the data region.
-    LengthOutOfBounds,
-    /// The header's `char_width` field is neither 1 nor 2.
-    InvalidCharWidth,
-}
+use crate::{CharWidth, StoredString, StringReadError};
 
 /// Reads a string value from the data region at `data_offset` and renders it
-/// as an IEC 61131-3 literal: single-quoted for a narrow (Latin-1) string,
-/// double-quoted for a wide (UTF-16LE) one.
+/// as the [`string_literal`] of its content.
 pub(super) fn read_string_value(
     data_region: &[u8],
     data_offset: u32,
 ) -> Result<String, StringReadError> {
-    let off = data_offset as usize;
-    if off.saturating_add(STRING_HEADER_BYTES) > data_region.len() {
-        return Err(StringReadError::OffsetOutOfBounds);
-    }
-    let cur_len = u16::from_le_bytes([data_region[off + 2], data_region[off + 3]]) as usize;
-    let width_field = u16::from_le_bytes([data_region[off + 4], data_region[off + 5]]);
-    let char_width = u8::try_from(width_field)
-        .ok()
-        .and_then(|w| CharWidth::from_u8(w).ok())
-        .ok_or(StringReadError::InvalidCharWidth)?;
+    let stored = StoredString::read(data_region, data_offset)?;
+    Ok(string_literal(stored.char_width, stored.content))
+}
 
-    let start = off + STRING_HEADER_BYTES;
-    let end = start
-        .checked_add(cur_len * char_width.as_usize())
-        .ok_or(StringReadError::LengthOutOfBounds)?;
-    if end > data_region.len() {
-        return Err(StringReadError::LengthOutOfBounds);
+/// The IEC 61131-3 literal that a string with the bytes `content` is written
+/// as: single-quoted for a narrow (Latin-1) string, double-quoted for a wide
+/// (UTF-16LE) one, with `$` escapes for what is not printable ASCII.
+///
+/// `content` is what [`StoredString::content`] holds, without the header.
+pub fn string_literal(char_width: CharWidth, content: &[u8]) -> String {
+    match char_width {
+        CharWidth::Narrow => format_narrow_literal(content),
+        CharWidth::Wide => format_wide_literal(content),
     }
-    let bytes = &data_region[start..end];
-
-    Ok(match char_width {
-        CharWidth::Narrow => format_narrow_literal(bytes),
-        CharWidth::Wide => format_wide_literal(bytes),
-    })
 }
 
 /// Renders Latin-1 STRING bytes as a single-quoted IEC 61131-3 literal.
@@ -125,7 +96,6 @@ fn format_wide_literal(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::vec;
     use std::vec::Vec;
 
     /// Builds a data region holding one string value at offset 0.
@@ -164,58 +134,11 @@ mod tests {
         assert_eq!(read_string_value(&data, 0).unwrap(), "\"hello\"");
     }
 
-    /// A wide string's payload is `cur_length * 2` bytes. Reading `cur_length`
-    /// bytes instead would truncate `hello` to `he\0`.
-    #[test]
-    fn read_string_value_when_wide_then_spans_two_bytes_per_code_unit() {
-        let (len, payload) = utf16("hi");
-        let data = region(len, 2, &payload);
-        assert_eq!(read_string_value(&data, 0).unwrap(), "\"hi\"");
-        assert_eq!(payload.len(), 4);
-    }
-
     #[test]
     fn read_string_value_when_wide_and_non_ascii_then_four_digit_hex_escape() {
         let (len, payload) = utf16("¤é");
         let data = region(len, 2, &payload);
         assert_eq!(read_string_value(&data, 0).unwrap(), "\"$00A4$00E9\"");
-    }
-
-    #[test]
-    fn read_string_value_when_offset_beyond_region_then_offset_error() {
-        let data = vec![0u8; 4];
-        assert_eq!(
-            read_string_value(&data, 8),
-            Err(StringReadError::OffsetOutOfBounds)
-        );
-    }
-
-    #[test]
-    fn read_string_value_when_cur_len_overruns_then_length_error() {
-        let data = region(100, 1, b"short");
-        assert_eq!(
-            read_string_value(&data, 0),
-            Err(StringReadError::LengthOutOfBounds)
-        );
-    }
-
-    #[test]
-    fn read_string_value_when_wide_cur_len_overruns_then_length_error() {
-        // Four payload bytes hold two code units, not four.
-        let data = region(4, 2, b"hi\0\0");
-        assert_eq!(
-            read_string_value(&data, 0),
-            Err(StringReadError::LengthOutOfBounds)
-        );
-    }
-
-    #[test]
-    fn read_string_value_when_char_width_not_one_or_two_then_char_width_error() {
-        let data = region(2, 4, b"hello");
-        assert_eq!(
-            read_string_value(&data, 0),
-            Err(StringReadError::InvalidCharWidth)
-        );
     }
 
     #[test]
@@ -244,9 +167,13 @@ mod tests {
     }
 
     #[test]
-    fn read_string_value_when_offset_into_region_then_reads_that_value() {
-        let mut data = vec![0xAAu8; 8];
-        data.extend(region(3, 1, b"abc"));
-        assert_eq!(read_string_value(&data, 8).unwrap(), "'abc'");
+    fn string_literal_when_narrow_then_single_quoted_with_escapes() {
+        assert_eq!(string_literal(CharWidth::Narrow, b"it's\n"), "'it$'s$L'");
+    }
+
+    #[test]
+    fn string_literal_when_wide_then_double_quoted_with_escapes() {
+        let (_, content) = utf16("it's \u{E9}");
+        assert_eq!(string_literal(CharWidth::Wide, &content), "\"it's $00E9\"");
     }
 }

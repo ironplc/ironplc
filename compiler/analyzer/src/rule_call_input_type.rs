@@ -1,5 +1,6 @@
 //! Semantic rule that an input of a function block call or a method call is
-//! of a type its variable accepts.
+//! of a type its variable accepts, and that the argument of a `VAR_IN_OUT`
+//! is of exactly its type.
 //!
 //! A function's inputs are checked against its parameters by
 //! `rule_function_call_type_check` (P4026). An input of a function block
@@ -15,7 +16,18 @@
 //! As for an assignment, only a variable whose type the relation can judge
 //! (an elementary type, or an alias or a subrange of one) is checked; an
 //! input of another type, and an input whose variable or value type is not
-//! known, is left alone.
+//! known, is left alone. A reference is the exception: an input of a
+//! reference type given a reference is checked as a function's reference
+//! parameter is, so `f(r := REF(d))` and `f(r := rd)` with `r : REF_TO INT`,
+//! `d : DINT` and `rd : REF_TO DINT` are P4026, as `F(REF(d))` is.
+//!
+//! A `VAR_IN_OUT` refers to the caller's variable, so no conversion applies
+//! to its argument: with `v : DINT`, `f(v := n)` on an `INT` `n` is P4059, as
+//! it is for a function's `VAR_IN_OUT`
+//! (`rule_function_call_in_out_argument`). Every type is compared, not only
+//! those an assignment's relation judges: [`in_out_type`] states what the
+//! argument's type may be. An untyped literal, which has no type to compare,
+//! is checked as an input is.
 //!
 //! ## Passes
 //!
@@ -53,7 +65,7 @@ use ironplc_dsl::{
     core::{Id, Located},
     diagnostic::{Diagnostic, Label},
     scope::ScopeNode,
-    textual::{Expr, FbCall, MethodCall, MethodReceiver, ParamAssignmentKind},
+    textual::{Expr, FbCall, InstancePath, MethodCall, ParamAssignmentKind},
     type_id::TypeId,
     visitor::Visitor,
 };
@@ -62,15 +74,16 @@ use ironplc_problems::Problem;
 use std::convert::Infallible;
 
 use crate::{
+    in_out_type::{self, InOutType},
     result::SemanticResult,
     rule_support::{run_rule, DiagnosticVisitor},
     semantic_context::SemanticContext,
+    semantic_type::{FunctionBlockVarType, ParameterType, SemanticType},
     symbol_environment::ScopeTracker,
-    type_compat::is_checkable_type,
-    value_type::{self, ValueType},
-    variable_type::declared_type_id,
+    value_type::{self, StoredMismatch},
+    variable_type,
 };
-use ironplc_dsl::common::VariableType;
+use ironplc_dsl::common::{DeclarationQualifier, VariableType};
 
 pub fn apply(
     lib: &Library,
@@ -104,60 +117,123 @@ impl DiagnosticVisitor for RuleCallInputType<'_> {
 
 /// What a call names, for the diagnostic: the instance of a function block
 /// call, or the method of a method call.
-struct Callee<'n> {
+struct Callee {
     kind: &'static str,
-    name: &'n Id,
+    /// The callee as the source spells it: a method's name, or the instance
+    /// a function block call runs.
+    name: String,
+}
+
+/// The variable of the callee that an input of a call names.
+enum Parameter {
+    /// A `VAR_INPUT` of the type given, which stores the value.
+    Input(TypeId),
+    /// A `VAR_IN_OUT`, which refers to the variable passed for it.
+    InOut(InOutType),
+}
+
+impl Parameter {
+    /// The variable of type `type_id`, a `VAR_IN_OUT` when `in_out`, declared
+    /// with `qualifier`.
+    fn new(type_id: TypeId, in_out: bool, qualifier: &DeclarationQualifier) -> Self {
+        if !in_out {
+            return Self::Input(type_id);
+        }
+        Self::InOut(InOutType {
+            type_id,
+            is_read_only: *qualifier == DeclarationQualifier::Constant,
+        })
+    }
 }
 
 impl RuleCallInputType<'_> {
-    /// The id of the function block type of the instance `instance` names,
-    /// when it names one.
-    fn block_of(&self, instance: &Id) -> Option<TypeId> {
-        let block = declared_type_id(instance, self.context.symbols(), &self.scope.current())?;
-        self.context
-            .types()
-            .get_by_id(block)?
-            .representation
-            .is_function_block()
-            .then_some(block)
+    /// The id of the function block type of the instance `instance` is,
+    /// when it is one. `THIS^` and `SUPER^` alone name no variable to look
+    /// the block up by, so they give none.
+    fn block_of(&self, instance: &InstancePath) -> Option<TypeId> {
+        let block = variable_type::type_id(
+            &instance.to_variable(),
+            self.context.symbols(),
+            self.context.types(),
+            &self.scope.current(),
+        )?;
+        self.is_function_block(block).then_some(block)
     }
 
-    /// Reports P4026 when `value`, stored in the input `input` of `callee`
-    /// whose variable has the type `variable_type`, is of a type the variable
-    /// does not accept.
-    fn check_input(&mut self, callee: &Callee, input: &Id, variable_type: TypeId, value: &Expr) {
-        let types = self.context.types();
-        let Some(declared) = types.name_of(variable_type) else {
-            return;
+    /// Whether `id` is a function block type.
+    fn is_function_block(&self, id: TypeId) -> bool {
+        self.context
+            .types()
+            .get_by_id(id)
+            .is_some_and(|ty| ty.representation.is_function_block())
+    }
+
+    /// Reports `value`, passed for the variable `parameter` of `callee` that
+    /// the call names `input`, when it is of a type the variable does not
+    /// accept: P4059 when the variable is a `VAR_IN_OUT` of another type than
+    /// the value's, and P4026 otherwise.
+    fn check_input(&mut self, callee: &Callee, input: &Id, parameter: &Parameter, value: &Expr) {
+        let (type_id, same) = match parameter {
+            Parameter::Input(type_id) => (*type_id, Ok(())),
+            Parameter::InOut(in_out) => (
+                in_out.type_id,
+                in_out_type::check(self.context.types(), *in_out, value, self.options),
+            ),
         };
-        // An alias or a subrange is checked as the elementary type it names,
-        // as the value's type is.
-        let expected = types
-            .resolve_elementary_type_name(declared)
-            .unwrap_or_else(|| declared.clone());
-        if !is_checkable_type(&expected) {
-            return;
-        }
-        let checkable = match value_type::of(types, value) {
-            None => false,
-            Some(ValueType::Scalar(value_type)) => is_checkable_type(&value_type),
-            Some(ValueType::Composite(_)) => true,
+        let (problem, mismatch) = match (same, self.judge(type_id, value)) {
+            (Err(mismatch), _) => (Problem::FunctionCallInOutArgTypeMismatch, mismatch),
+            (Ok(()), Err(mismatch)) => (Problem::FunctionCallArgTypeMismatch, mismatch),
+            (Ok(()), Ok(())) => return,
         };
-        if !checkable {
-            return;
-        }
-        if let Err(mismatch) = value_type::check(types, &expected, value, self.options) {
-            self.diagnostics.push(
-                Diagnostic::problem(
-                    Problem::FunctionCallArgTypeMismatch,
-                    Label::span(value.span(), "Input value"),
-                )
-                .with_context(callee.kind, &callee.name.original().to_string())
+        self.diagnostics.push(
+            Diagnostic::problem(problem, Label::span(value.span(), "Input value"))
+                .with_context(callee.kind, &callee.name)
                 .with_context("parameter", &input.original().to_string())
-                .with_context("expected", &expected.to_string())
+                .with_context("expected", &mismatch.expected)
                 .with_context("actual", &mismatch.actual),
-            );
+        );
+    }
+
+    /// Whether `value` may be stored in a variable of type `variable_type`:
+    /// `Err` naming the type the value is expected to have, as the
+    /// diagnostic names it, when it may not. Every input but a reference is
+    /// judged as an assignment to a variable of its type is
+    /// ([`value_type::check_stored`]), which leaves alone a variable's type
+    /// or a value's that the relation cannot judge.
+    ///
+    /// A reference given a reference (`REF(d)`, a reference variable) is
+    /// judged as a function's reference parameter is (REQ-IC-analyzer-086).
+    /// Its type, an inline `REF_TO INT`, has no name, so the name lookup
+    /// an assignment's check makes would leave every reference input
+    /// unchecked.
+    ///
+    /// A reference given a value that is not a reference (`b(r := x)`) is
+    /// left alone. On a TwinCAT `REFERENCE TO` input that call may bind the
+    /// reference to `x`, which IronPLC does not implement (lowering reports
+    /// it, P9999), and the input's type does not say whether it was
+    /// declared `REFERENCE TO` or `REF_TO`, so it cannot be told from a
+    /// mistake here.
+    fn judge(&self, variable_type: TypeId, value: &Expr) -> Result<(), StoredMismatch> {
+        let types = self.context.types();
+        let Some(attributes) = types.get_by_id(variable_type) else {
+            return Ok(());
+        };
+        if !attributes.representation.is_reference() {
+            return value_type::check_stored(types, variable_type, value, self.options);
         }
+        if !types
+            .representation_of_expr(value)
+            .is_some_and(SemanticType::is_reference)
+        {
+            return Ok(());
+        }
+        let parameter = ParameterType::Type(variable_type);
+        value_type::check_parameter(types, &parameter, value, self.options).map_err(|mismatch| {
+            StoredMismatch {
+                expected: value_type::describe_parameter(types, &parameter),
+                actual: mismatch.actual,
+            }
+        })
     }
 }
 
@@ -177,15 +253,23 @@ impl Visitor<Infallible> for RuleCallInputType<'_> {
     /// inputs; a positional input is left only in a call that does not
     /// bind, which other rules report.
     fn visit_fb_call(&mut self, node: &FbCall) -> Result<Self::Value, Infallible> {
-        if let Some(block) = self.block_of(&node.var_name) {
+        if let Some(block) = self.block_of(&node.instance) {
             let callee = Callee {
                 kind: "function_block",
-                name: &node.var_name,
+                name: match node.instance.as_named() {
+                    Some(name) => name.original().to_string(),
+                    None => node.instance.to_string(),
+                },
             };
             for param in &node.params {
                 if let ParamAssignmentKind::NamedInput(input) = param {
-                    if let Some(field_type) = self.context.types().field_type(block, &input.name) {
-                        self.check_input(&callee, &input.name, field_type, &input.expr);
+                    let field = self.context.types().block_field(block, &input.name);
+                    if let Some((field, type_id)) =
+                        field.and_then(|field| Some((field, field.field_type?)))
+                    {
+                        let in_out = field.var_type == FunctionBlockVarType::InOut;
+                        let parameter = Parameter::new(type_id, in_out, &field.qualifier);
+                        self.check_input(&callee, &input.name, &parameter, &input.expr);
                     }
                 }
             }
@@ -194,30 +278,30 @@ impl Visitor<Infallible> for RuleCallInputType<'_> {
     }
 
     fn visit_method_call(&mut self, node: &MethodCall) -> Result<Self::Value, Infallible> {
-        let block = match &node.receiver {
-            MethodReceiver::Instance(instance) => self.block_of(instance),
-            // `THIS^.M()` and `SUPER^.M()` are not checked here: the
-            // receiver names no variable to look the block up by.
-            MethodReceiver::SelfRef(_) => None,
-        };
+        // `THIS^.M()` and `SUPER^.M()` are not checked here.
+        let block = self.block_of(&node.receiver);
         let signature = block.and_then(|block| self.context.types().method(block, &node.method));
         if let Some((_, signature)) = signature {
             let callee = Callee {
                 kind: "method",
-                name: &node.method,
+                name: node.method.original().to_string(),
             };
-            let inputs: Vec<(Id, TypeId)> = signature
+            let inputs: Vec<(Id, Parameter)> = signature
                 .parameters
                 .iter()
-                .filter(|parameter| parameter.section == VariableType::Input)
-                .filter_map(|parameter| Some((parameter.name.clone(), parameter.type_id?)))
+                .filter(|parameter| parameter.section.is_input_compatible())
+                .filter_map(|parameter| {
+                    let in_out = parameter.section == VariableType::InOut;
+                    let declared = Parameter::new(parameter.type_id?, in_out, &parameter.qualifier);
+                    Some((parameter.name.clone(), declared))
+                })
                 .collect();
             for param in &node.params {
                 if let ParamAssignmentKind::NamedInput(input) = param {
-                    if let Some((_, input_type)) =
+                    if let Some((_, parameter)) =
                         inputs.iter().find(|(name, _)| *name == input.name)
                     {
-                        self.check_input(&callee, &input.name, *input_type, &input.expr);
+                        self.check_input(&callee, &input.name, parameter, &input.expr);
                     }
                 }
             }
@@ -225,6 +309,12 @@ impl Visitor<Infallible> for RuleCallInputType<'_> {
         node.recurse_visit(self)
     }
 }
+
+#[cfg(test)]
+mod in_out_tests;
+
+#[cfg(test)]
+mod reference_input_tests;
 
 #[cfg(test)]
 mod tests {
@@ -252,6 +342,7 @@ END_FUNCTION_BLOCK
 PROGRAM main
 VAR
     f : Counter;
+    pf : REF_TO Counter;
     n : INT;
     k : DINT;
     u : UDINT;
@@ -284,6 +375,7 @@ END_PROGRAM"
     #[case::literal("f(i := 3);")]
     #[case::expression("f(i := k + 1);")]
     #[case::method_input("f.Go(d := n);")]
+    #[case::method_through_reference("pf^.Go(d := n);")]
     #[case::standard_block("t(IN := b, PT := T#1s);")]
     fn apply_when_input_accepted_then_ok(#[case] body: &str) {
         let codes = codes_for(body);
@@ -300,6 +392,7 @@ END_PROGRAM"
     #[case::method_string("f.Go(d := s);")]
     #[case::method_bool("f.Go(d := b);")]
     #[case::method_narrowed("f.Go(d := l);")]
+    #[case::method_through_reference("pf^.Go(d := s);")]
     #[case::standard_block_time("t(IN := b, PT := k);")]
     fn apply_when_input_not_accepted_then_p4026(#[case] body: &str) {
         assert_eq!(

@@ -15,15 +15,16 @@ nominatively: it records whose interface this library mirrors.
 
 ## Scope
 
-Four functions mirroring Beckhoff's TwinCAT 3 `Tc2_Math` PLC library:
-`LTRUNC`, `LMOD`, `MODABS`, and `FRAC`. These resolve the stalled
+Five functions mirroring Beckhoff's TwinCAT 3 `Tc2_Math` PLC library:
+`LTRUNC`, `LMOD`, `MODABS`, `FRAC`, and `FLOOR`. The first four resolve the stalled
 contributions in [#1217](https://github.com/ironplc/ironplc/pull/1217)
 (`LTRUNC`/`LMOD`) and
 [#1218](https://github.com/ironplc/ironplc/pull/1218) (`MODABS`) the way
 review directed — as a compatibility library, not compiler intrinsics —
-plus `FRAC`, requested in the same review. Other `Tc2_Math` functions
-(`FLOOR`, `CEIL`, …) are out of scope and follow this same process when
-added.
+plus `FRAC`, requested in the same review. `FLOOR` was added later,
+because real TwinCAT libraries call it (for example, AstroBROT's
+Julian-date conversion). Other `Tc2_Math` functions (`CEIL`, …) are out of
+scope and follow this same process when added.
 
 ## Library identity and activation
 
@@ -42,7 +43,7 @@ function is a fully-defined ST body.
 
 ## Data types
 
-All four signatures are **`LREAL`-only**, matching Beckhoff (whose
+All five signatures are **`LREAL`-only**, matching Beckhoff (whose
 `Tc2_Math` signatures are not generic). A call with `REAL` arguments is
 not this library's concern: TwinCAT accepts it by implicitly widening the
 argument REAL→LREAL at the call site — implicit widening is handled separately
@@ -52,6 +53,14 @@ every LREAL-taking function uniformly.
 Formal parameter names are normalized to IronPLC's stdlib `IN`/`IN1`/`IN2`
 convention, consistent with how IronPLC records every other function
 signature; real call sites use positional arguments for these functions.
+
+**Exception: `FLOOR` keeps the vendor's documented parameter name,
+`lr_in`.** The project owner decided this when `FLOOR` was added, so that
+vendor source calling it with a formal (named) argument,
+`FLOOR(lr_in := x)`, resolves unchanged. The same reasoning gives
+`Tc2_Utilities`' `LREAL_TO_FMTSTR` its vendor parameter names. The four
+earlier functions keep `IN`/`IN1`/`IN2`; renaming them would be a separate
+change.
 
 ## Implementation medium
 
@@ -275,6 +284,65 @@ FRAC(IN) = IN − LTRUNC(IN)
 
 ---
 
+## `FLOOR` — round down, staying LREAL
+
+### Signature
+
+```iecst
+FUNCTION FLOOR : LREAL
+VAR_INPUT
+    lr_in : LREAL;
+END_VAR
+```
+
+### Behavior (normative)
+
+Returns the greatest integral value that is less than or equal to `lr_in`:
+the input is **always rounded down**, toward negative infinity. For
+positive inputs this is the same as `LTRUNC`; for negative inputs with a
+fractional part it is one less than `LTRUNC`. The result is `LREAL` and is
+therefore **not limited to any integer type's value range**: inputs beyond
+`LINT` range round exactly, without clamping or overflow.
+
+Math-dictated definition in terms of `LTRUNC`:
+
+```
+t = LTRUNC(lr_in)
+FLOOR(lr_in) = t − 1.0     when t > lr_in
+             = t           otherwise
+```
+
+`t > lr_in` holds exactly when `lr_in` is negative and not integral, so
+the subtraction is exact (`|t| < 2^52` there).
+
+### Edge cases (normative)
+
+| Input | Result |
+|---|---|
+| `+0.0` / `-0.0` | `+0.0` / `-0.0` (sign of zero preserved) |
+| `x` with `-1.0 < x < 0.0` | `-1.0` |
+| `x` with `0.0 < x < 1.0` | `+0.0` |
+| `+∞` / `-∞` | `+∞` / `-∞` |
+| `NaN` | `NaN` (the comparison is false, so `t`, itself `NaN`, is returned) |
+| `|x| ≥ 2^52` | `x` unchanged (already integral in binary64) |
+
+### Test vectors (exact equality)
+
+| Call | Result |
+|---|---|
+| `FLOOR(2.8)` | `2.0` |
+| `FLOOR(-2.8)` | `-3.0` |
+| `FLOOR(5.0)` | `5.0` |
+| `FLOOR(-5.0)` | `-5.0` |
+| `FLOOR(0.9)` | `0.0` |
+| `FLOOR(-0.5)` | `-1.0` |
+| `FLOOR(1.5E300)` | `1.5E300` (no clamping) |
+| `FLOOR(-9.3E18)` | `-9.3E18` (beyond LINT range, exact) |
+
+A call with the formal argument, `FLOOR(lr_in := -2.5)`, returns `-3.0`.
+
+---
+
 ## Package contents (normative for the implementation PR)
 
 ```
@@ -287,9 +355,9 @@ compiler/sources/resources/libs/Tc2_Math/
 - `library.toml`: `name = "Tc2_Math"`, `vendor = "Beckhoff Automation
   GmbH"`, `default_version = "1.0.0"`, and a non-empty `references` list
   containing the public URLs from *References* below. No bindings table.
-- `Tc2_Math.st`: the four functions as fully-defined ST bodies
-  implementing the definitions above (calling `__TRUNC`/`__MOD`; `MODABS`
-  and `FRAC` composed per their math-dictated definitions), with a header
+- `Tc2_Math.st`: the five functions as fully-defined ST bodies
+  implementing the definitions above (calling `__TRUNC`/`__MOD`; `MODABS`,
+  `FRAC` and `FLOOR` composed per their math-dictated definitions), with a header
   comment carrying the non-affiliation statement and a pointer to this
   specification.
 
@@ -301,7 +369,7 @@ compiler/sources/resources/libs/Tc2_Math/
    exact and `1.0E-9` epsilon otherwise. NaN rows assert `IS NaN`, never a
    trap.
 3. A `.plcproj`-driven activation test: a project referencing `Tc2_Math`
-   (no `--library` flag) compiles source calling all four functions — and
+   (no `--library` flag) compiles source calling all five functions — and
    the same source **fails** `check` without the reference (dormant by
    default).
 4. Shadowing: a user-defined function named `LTRUNC` takes precedence over
@@ -318,12 +386,18 @@ manifest `references`):
 - <https://infosys.beckhoff.com/content/1033/tcplclib_tc2_math/68444811.html> — `LMOD`
 - <https://infosys.beckhoff.com/content/1033/tcplclib_tc2_math/68447883.html> — `MODABS`
 - <https://infosys.beckhoff.com/content/1033/tcplclib_tc2_math/68443275.html> — `FRAC`
+- <https://infosys.beckhoff.com/english.php?content=../content/1033/tcplclib_tc2_math/68441739.html&id=> — `FLOOR`
 - <https://infosys.beckhoff.com/content/1033/tcplclib_tc2_math/68440331.html> — `Tc2_Math` functions overview
 
 The public documentation defines these functions' behavior informally
 (descriptions and examples such as `LMOD(400.56, 360) = 40.56`,
-`MODABS(-400.56, 360) = 319.44`, `FRAC(2.8) = 0.8`). The precise IEEE-754
+`MODABS(-400.56, 360) = 319.44`, `FRAC(2.8) = 0.8`, `FLOOR(-2.8) = -3`). The precise IEEE-754
 edge-case semantics above (NaN/infinity handling, `x % 0.0 = NaN`,
 sign-of-dividend, sign-of-zero) are **IronPLC's own normative choices**,
 selected to match standard `fmod`/`trunc` behavior; they are pinned here
 so the implementation and its tests have a single authority.
+
+The `FLOOR` page's content (its declaration, its description of the
+result as rounded down and of type `LREAL`, and its two examples) was read
+by the project owner and provided as the documentation input for the
+`FLOOR` section above; no other source was used for it.

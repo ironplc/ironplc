@@ -72,6 +72,8 @@ Example
 
    result := SHL(WORD#16#00FF, 8);        (* result = 16#FF00 *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

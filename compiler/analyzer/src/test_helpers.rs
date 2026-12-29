@@ -42,6 +42,53 @@ pub fn parse_and_resolve_types_with_options(
     resolve_types(&[&library], options).unwrap()
 }
 
+/// `options` with the names IEC 61131-3 Edition 3 adds to the standard
+/// library: `ATAN2`, and `CTU_INT`, `CTD_INT` and `CTUD_INT`.
+///
+/// They are the `iec61131-3-ed3` base set's.
+#[cfg(test)]
+pub fn with_edition_3_names(
+    options: ironplc_parser::options::CompilerOptions,
+) -> ironplc_parser::options::CompilerOptions {
+    ironplc_parser::options::CompilerOptions {
+        base_set: ironplc_parser::options::BaseSetName::Iec61131_3Ed3,
+        ..options
+    }
+}
+
+/// `options` with `CONCAT` and the comparisons `GT`, `GE`, `EQ`, `LE` and
+/// `LT` of exactly two inputs, as CODESYS and TwinCAT declare them, where
+/// IEC 61131-3 declares them extensible.
+///
+/// They are the `codesys` base set's.
+#[cfg(test)]
+pub fn with_two_input_library(
+    options: ironplc_parser::options::CompilerOptions,
+) -> ironplc_parser::options::CompilerOptions {
+    ironplc_parser::options::CompilerOptions {
+        base_set: ironplc_parser::options::BaseSetName::Codesys,
+        ..options
+    }
+}
+
+/// The codes of the problems analyzing `program` under `options` reports,
+/// whether analysis fails or finishes.
+#[cfg(test)]
+pub fn analysis_codes(
+    program: &str,
+    options: &ironplc_parser::options::CompilerOptions,
+) -> Vec<String> {
+    let library = ironplc_parser::parse_program(program, &FileId::default(), options).unwrap();
+    let diagnostics = match crate::stages::analyze(&[&library], options) {
+        Ok((_, context)) => context.diagnostics().to_vec(),
+        Err(diagnostics) => diagnostics,
+    };
+    diagnostic_codes(&diagnostics)
+        .into_iter()
+        .map(String::from)
+        .collect()
+}
+
 /// The qualifier of every declaration named `name`, in library order.
 ///
 /// Transforms and rules that add or check `DeclarationQualifier`s assert on
@@ -80,6 +127,11 @@ pub fn declaration_qualifiers(library: &Library, name: &str) -> Vec<DeclarationQ
 #[cfg(test)]
 pub const NOT_IMPLEMENTED_CODE: &str = "P9999";
 
+/// The code of `Problem::NotSupported`, deprecated for the same reason as
+/// `Problem::NotImplemented` (see [`NOT_IMPLEMENTED_CODE`]).
+#[cfg(test)]
+pub const NOT_SUPPORTED_CODE: &str = "P9997";
+
 /// A rule's `apply`, as every analyzer rule declares it.
 #[cfg(test)]
 pub type Rule = fn(
@@ -113,6 +165,34 @@ pub fn rule_diagnostics_with(
     rule(&library, &context, rule_options)
         .err()
         .unwrap_or_default()
+}
+
+/// As [`rule_diagnostics`], with `Tc2_Standard` activated (see
+/// [`analyze_with_tc2_standard`]).
+#[cfg(test)]
+pub fn rule_diagnostics_with_tc2_standard(
+    rule: Rule,
+    program: &str,
+    options: &ironplc_parser::options::CompilerOptions,
+) -> Vec<ironplc_dsl::diagnostic::Diagnostic> {
+    rule_diagnostics_with_definition(rule, program, options, "Tc2_Standard")
+}
+
+/// As [`rule_diagnostics`], with the library definition `definition`
+/// activated.
+#[cfg(test)]
+pub fn rule_diagnostics_with_definition(
+    rule: Rule,
+    program: &str,
+    options: &ironplc_parser::options::CompilerOptions,
+    definition: &str,
+) -> Vec<ironplc_dsl::diagnostic::Diagnostic> {
+    let library = ironplc_parser::parse_program(program, &FileId::default(), options).unwrap();
+    let mut files = crate::library_files::LibraryFiles::new();
+    files.activate_definition(definition);
+    let (library, context) =
+        crate::stages::resolve_types_with_library_files(&[&library], &files, options).unwrap();
+    rule(&library, &context, options).err().unwrap_or_default()
 }
 
 /// As [`rule_diagnostics`], returning only the problem codes, in order.
@@ -202,6 +282,8 @@ pub fn declared_ids(
 pub fn fb_inheritance_options() -> ironplc_parser::options::CompilerOptions {
     ironplc_parser::options::CompilerOptions {
         allow_fb_inheritance: true,
+        allow_property: true,
+        allow_this_pointer: true,
         ..ironplc_parser::options::CompilerOptions::default()
     }
 }
@@ -212,6 +294,39 @@ pub fn edition3_options() -> ironplc_parser::options::CompilerOptions {
     ironplc_parser::options::CompilerOptions::from_dialect(
         ironplc_parser::options::Dialect::Iec61131_3Ed3,
     )
+}
+
+/// The `VAR_GLOBAL` blocks of `declarations` as the global variable list
+/// `name`, the way `ironplc-sources` reads a TwinCAT `.TcGVL`: the
+/// declarations are parsed, and the list takes their variables.
+#[cfg(test)]
+pub fn global_variable_list(
+    name: &str,
+    declarations: &str,
+    options: &ironplc_parser::options::CompilerOptions,
+) -> Library {
+    use ironplc_dsl::core::Id;
+    use ironplc_parser::parse_program;
+
+    let parsed = parse_program(declarations, &FileId::default(), options).unwrap();
+    let variables = parsed
+        .elements
+        .into_iter()
+        .flat_map(|element| match element {
+            LibraryElementKind::GlobalVarDeclarations(decls) => decls,
+            other => panic!("a global variable list holds VAR_GLOBAL blocks, not {other:?}"),
+        })
+        .collect();
+    Library {
+        elements: vec![LibraryElementKind::GlobalVariableList(GlobalVariableList {
+            name: Id::from(name),
+            qualified_only: ironplc_parser::attribute::is_qualified_only_list(
+                declarations,
+                options,
+            ),
+            variables,
+        })],
+    }
 }
 
 /// A configuration declaring the globals `globals`, with a resource that
@@ -246,6 +361,19 @@ PROGRAM main
 END_PROGRAM
 "
     )
+}
+
+/// Analyzes `sources` with `Tc2_Standard` activated, as a TwinCAT project
+/// that references it is: under the `twincat` base set, its counters,
+/// timers, edge detectors and string functions are declared only so.
+#[cfg(test)]
+pub fn analyze_with_tc2_standard(
+    sources: &[&Library],
+    options: &ironplc_parser::options::CompilerOptions,
+) -> Result<(Library, SemanticContext), Vec<ironplc_dsl::diagnostic::Diagnostic>> {
+    let mut files = crate::library_files::LibraryFiles::new();
+    files.activate_definition("Tc2_Standard");
+    crate::stages::analyze_with_library_files(sources, &files, options)
 }
 
 #[cfg(test)]

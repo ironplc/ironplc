@@ -19,6 +19,7 @@ use ironplc_parser::options::CompilerOptions;
 use ironplc_vm::test_support::load_and_start;
 use ironplc_vm::VmBuffers;
 use spec_test_macro::spec_test;
+use std::time::Duration;
 
 // ---------------------------------------------------------------------------
 // Meta-test: completeness check
@@ -50,7 +51,7 @@ pub(crate) fn compile_and_run(source: &str) -> (ironplc_container::Container, Vm
     let mut bufs = VmBuffers::from_container(&container);
     {
         let mut vm = load_and_start(&container, &mut bufs).unwrap();
-        vm.run_round(0).unwrap();
+        vm.run_round(Duration::ZERO).unwrap();
     }
     (container, bufs)
 }
@@ -151,7 +152,7 @@ PROGRAM main VAR c : COLOR; END_VAR END_PROGRAM
         })
         .unwrap();
 
-    let info = crate::lowered::slot_type(types, color).unwrap();
+    let info = crate::body::slot_type(types, color).unwrap();
 
     assert!(matches!(info.op_width, crate::compile::OpWidth::W32));
     assert!(matches!(
@@ -546,9 +547,9 @@ END_PROGRAM
 // It lives in `container/src/spec_conformance.rs`; codegen lists the same
 // design doc but is not accountable for that requirement.
 
-/// REQ-EN-codegen-062: Value names appear in ordinal order in the definition table.
+/// REQ-EN-codegen-062: Value names appear in declaration order in the definition table.
 #[spec_test(REQ_EN_codegen_062)]
-fn enum_spec_req_en_062_values_in_ordinal_order() {
+fn enum_spec_req_en_062_values_in_declaration_order() {
     let source = "
 TYPE COLOR : (RED, GREEN, BLUE) := RED; END_TYPE
 PROGRAM main
@@ -564,7 +565,7 @@ END_PROGRAM
         .iter()
         .find(|e| e.type_name == "COLOR")
         .unwrap();
-    // Values must be in declaration (ordinal) order.
+    // Values must be in declaration order.
     assert_eq!(color_def.values, vec!["RED", "GREEN", "BLUE"]);
 }
 
@@ -584,10 +585,9 @@ fn enum_spec_req_en_063_unknown_tags_skippable() {
         line_map: vec![],
         string_layouts: vec![],
         source_files: vec![],
-        enum_defs: vec![EnumDefEntry {
-            type_name: "X".into(),
-            values: vec!["A".into()],
-        }],
+        enum_defs: vec![EnumDefEntry::positional("X", vec!["A".into()])],
+        read_only_vars: None,
+        task_names: vec![],
     };
     let mut buf = Vec::new();
     section.write_to(&mut buf).unwrap();
@@ -697,7 +697,7 @@ fn enum_spec_req_en_080_ordinals_from_type_members() {
     let mut bufs = VmBuffers::from_container(&container);
     {
         let mut vm = load_and_start(&container, &mut bufs).unwrap();
-        vm.run_round(0).unwrap();
+        vm.run_round(Duration::ZERO).unwrap();
     }
     assert_eq!(bufs.vars[0].as_i32(), 5);
     assert_eq!(bufs.vars[1].as_i32(), 6);
@@ -830,7 +830,7 @@ fn compile_and_try_run_with(
     let mut bufs = VmBuffers::from_container(&container);
     {
         let mut vm = load_and_start(&container, &mut bufs)?;
-        vm.run_round(0)?;
+        vm.run_round(Duration::ZERO)?;
     }
     Ok((container, bufs))
 }

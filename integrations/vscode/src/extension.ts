@@ -21,6 +21,7 @@ import {
 } from './debugAdapter';
 import { registerCustomRequests } from './customRequests';
 import { sourceExtensionsFromLanguages } from './debugAdapterLogic';
+import { buildInitializationOptions } from './initializationOptions';
 
 /**
  * Reactive code lens provider for PROGRAM declarations. Shows "Run Program"
@@ -49,11 +50,13 @@ class RunProgramCodeLensProvider implements vscode.CodeLensProvider {
         new vscode.Position(lens.range.start.line, lens.range.start.character),
         new vscode.Position(lens.range.end.line, lens.range.end.character),
       );
-      return new vscode.CodeLens(range, lens.command ? {
-        title: lens.command.title,
-        command: lens.command.command,
-        arguments: lens.command.arguments as unknown[] | undefined,
-      } : undefined);
+      return new vscode.CodeLens(range, lens.command
+        ? {
+            title: lens.command.title,
+            command: lens.command.command,
+            arguments: lens.command.arguments as unknown[] | undefined,
+          }
+        : undefined);
     });
   }
 
@@ -191,12 +194,14 @@ function registerRunSupport(context: vscode.ExtensionContext) {
       pauseItem.tooltip = 'Pause program execution';
       pauseItem.show();
       stopItem.show();
-    } else if (state === 'paused') {
+    }
+    else if (state === 'paused') {
       pauseItem.text = '$(debug-continue) Resume';
       pauseItem.tooltip = 'Resume program execution';
       pauseItem.show();
       stopItem.show();
-    } else {
+    }
+    else {
       pauseItem.hide();
       stopItem.hide();
     }
@@ -251,7 +256,7 @@ function registerRunSupport(context: vscode.ExtensionContext) {
           outputChannel.appendLine('---');
           for (const v of variables) {
             const label = v.name || `var[${v.index}]`;
-            const typeSuffix = v.type_name ? ` : ${v.type_name}` : '';
+            const typeSuffix = v.typeName ? ` : ${v.typeName}` : '';
             outputChannel.appendLine(`  ${label}${typeSuffix} = ${v.value}`);
           }
         },
@@ -274,7 +279,8 @@ function registerRunSupport(context: vscode.ExtensionContext) {
       }
       if (runSession.getState() === 'running') {
         runSession.pause();
-      } else if (runSession.getState() === 'paused') {
+      }
+      else if (runSession.getState() === 'paused') {
         runSession.resume();
       }
     }),
@@ -350,9 +356,6 @@ function createClient(compilerFilePath: string, config: vscode.WorkspaceConfigur
 
   const serverOptions: ServerOptions = application;
 
-  // Read the dialect setting
-  const dialect = config.get<string>('dialect', 'iec61131-3-ed2');
-
   // Options to control the language client
   const clientOptions: LanguageClientOptions = {
     documentSelector: [
@@ -361,10 +364,11 @@ function createClient(compilerFilePath: string, config: vscode.WorkspaceConfigur
       { scheme: 'file', language: 'twincat-pou' },
       { scheme: 'file', language: 'twincat-gvl' },
       { scheme: 'file', language: 'twincat-dut' },
+      { scheme: 'file', language: 'twincat-tto' },
     ],
-    initializationOptions: {
-      dialect: dialect,
-    },
+    initializationOptions: buildInitializationOptions(
+      <T>(key: string, defaultValue: T) => config.get<T>(key, defaultValue),
+    ),
   };
 
   // Create the language client and start the client.

@@ -211,6 +211,12 @@ impl ProgramBuilder {
         Expr::read(&self.types, place, span)
     }
 
+    /// Stores `value` at `place`, a whole variable, and is the value stored
+    /// (REQ-LOW-ir-208); see [`Expr`] for what the value must be.
+    pub fn store(&self, place: Place, value: Expr, span: SourceSpan) -> Result<Expr, Diagnostic> {
+        Expr::store(&self.types, place, value, span)
+    }
+
     /// Declares the POU `pou` a function that takes each of `parameters`, in
     /// order, and returns the value of `result`. Each is a variable `pou`
     /// owns. A parameter of a non-null reference type is a `VAR_IN_OUT` or
@@ -229,6 +235,23 @@ impl ProgramBuilder {
             return Err(broken(CONSTRUCTOR, span, format!("{pou} is a method")));
         }
         self.declare(CONSTRUCTOR, pou, parameters, Some(result), span)
+    }
+
+    /// Declares the POU `pou` a function that takes each of `parameters`, as
+    /// [`Self::declare_function`]'s, and returns no value: a function
+    /// declared without a return type, whose call is only a statement
+    /// (REQ-LOW-lowering-226).
+    pub fn declare_function_without_result(
+        &mut self,
+        pou: PouId,
+        parameters: Vec<VarId>,
+        span: &SourceSpan,
+    ) -> Result<(), Diagnostic> {
+        const CONSTRUCTOR: &str = "ProgramBuilder::declare_function_without_result";
+        if self.pous.method_of(pou).is_some() {
+            return Err(broken(CONSTRUCTOR, span, format!("{pou} is a method")));
+        }
+        self.declare(CONSTRUCTOR, pou, parameters, None, span)
     }
 
     /// Declares the POU `pou` a function whose result is a string or a

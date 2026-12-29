@@ -51,6 +51,14 @@ Errors caused by the user's program logic.
 | V4001 | DivideByZero | Divide by zero |
 | V4002 | NegativeExponent | Negative exponent |
 | V4003 | WatchdogTimeout | Watchdog timeout |
+| V4004 | NullDereference | Null reference dereference |
+| V4005 | ArrayIndexOutOfBounds | Array index out of bounds |
+| V4006 | StringNotConvertible | String not convertible to numeric type |
+| V4007 | SubscriptOutOfRange | Array subscript outside the range of DINT |
+| V4008 | BcdInvalidDigit | Bit string is not BCD |
+| V4009 | BcdOverflow | Value has more digits than the BCD bit string holds |
+| V4010 | OutOfFuel | Out of fuel ([VM Fuel](vm-instruction-budget.md)) |
+| V4011 | NegativeShiftRight | Right shift of a negative integer |
 
 #### V6xxx — File system / IO errors (exit code 2)
 
@@ -65,6 +73,9 @@ Errors reading or writing files before or after execution.
 | V6005 | Variable read failed | Unable to read variable |
 | V6006 | Dump file write failed | Unable to write dump file |
 | V6007 | Log config failed | Unable to configure logger |
+| V6008 | Launch argument invalid | Launch argument missing or out of range |
+| V6009 | Debug information missing | Container has no debug information |
+| V6010 | Multiple program instances | Container has multiple program instances |
 
 #### V9xxx — Internal VM errors (exit code 3)
 
@@ -79,8 +90,21 @@ Errors that indicate a VM invariant was violated.
 | V9005 | InvalidVariableIndex | Invalid variable index |
 | V9006 | InvalidFunctionId | Invalid function ID |
 | V9007 | InvalidBuiltinFunction | Invalid built-in function |
-
-**Total: 17 codes** (3 execution + 7 IO + 7 internal).
+| V9008 | DataRegionOutOfBounds | Data region access out of bounds |
+| V9009 | TempBufferExhausted | Temporary buffer pool exhausted |
+| V9010 | InvalidFbTypeId | Invalid FB type ID |
+| V9011 | UnexpectedEndOfBytecode | Bytecode ended mid-instruction |
+| V9012 | CallStackOverflow | Call stack overflow |
+| V9013 | InvalidCmpOp | Invalid comparison operator code |
+| V9014 | EncodingMismatch | String encoding mismatch |
+| V9015 | InvalidCharWidth | Invalid char_width byte |
+| V9016 | ProgramExceedsCallDepth | Call depth exceeds VM frame buffer |
+| V9017 | ZeroCallDepth | Maximum call depth of zero |
+| V9018 | RegionSizeMismatch | Region copy size mismatch |
+| V9019 | VariableTableTooSmall | Variable table too small |
+| V9020 | CallStackUnderflow | Call stack underflow |
+| V9021 | StringCapacityExceeded | String value exceeds its capacity |
+| V9022 | InvalidObjectTable | Object table does not describe the container's storage |
 
 ### CLI output format
 

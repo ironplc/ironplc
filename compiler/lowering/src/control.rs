@@ -4,11 +4,12 @@
 //! and `REPEAT` become a `Loop` that leaves when its condition says to
 //! (`specs/design/lowered-program.md`, "Desugaring"). `FOR` stays a `For`.
 
-use ironplc_dsl::common::{EnumeratedValue, Integer, SignedIntegerRef};
+use ironplc_dsl::common::{EnumeratedValue, Integer};
 use ironplc_dsl::core::{Located, SourceSpan};
 use ironplc_dsl::diagnostic::{Diagnostic, Label};
 use ironplc_dsl::textual::{
-    Case, CaseSelectionKind, Expr as AstExpr, For, If, Repeat, StmtKind as AstStmtKind, While,
+    Case, CaseSelectionKind, Expr as AstExpr, For, If, Repeat, StmtKind as AstStmtKind,
+    SymbolicVariableKind, While,
 };
 use ironplc_ir::lowered::{
     is_loop_control, CaseArm, CaseLabel, Const, Expr, ExprKind, ForParts, ScalarType, Stmt, UnaryOp,
@@ -73,14 +74,18 @@ impl Lowering<'_> {
             CaseSelectionKind::SignedInteger(value) => {
                 CaseLabel::Value(label_value(value.is_neg, &value.value, ty)?)
             }
+            CaseSelectionKind::TypedInteger(typed) => {
+                CaseLabel::Value(label_value(typed.value.is_neg, &typed.value.value, ty)?)
+            }
             CaseSelectionKind::BitStringLiteral(literal) => {
                 CaseLabel::Value(label_value(false, &literal.value, ty)?)
             }
             CaseSelectionKind::Subrange(range) => {
                 // A bound that names a constant is not lowered yet.
-                let (SignedIntegerRef::Literal(low), SignedIntegerRef::Literal(high)) =
-                    (&range.start, &range.end)
-                else {
+                let (Some(low), Some(high)) = (
+                    range.start.as_signed_integer(),
+                    range.end.as_signed_integer(),
+                ) else {
                     return Err(Unlowered::NotYet);
                 };
                 CaseLabel::Range(
@@ -135,10 +140,20 @@ impl Lowering<'_> {
     /// `FOR`, whose step is a nonzero constant (REQ-LOW-lowering-067).
     pub(crate) fn for_statement(&mut self, frame: &BodyFrame, stmt: &For) -> Lowered<Stmt> {
         let span = stmt.span();
-        let control = self.named_place(frame, &stmt.control, &stmt.control.span())?;
+        // The control variable, or an element of an array by constant
+        // subscripts (REQ-LOW-lowering-237).
+        let control = self.symbolic_place(frame, &stmt.control)?;
         // What a `VAR_IN_OUT` refers to is not a control variable yet; what
         // a `VAR_OUTPUT` parameter refers to is (REQ-LOW-lowering-067).
-        if !is_loop_control(&control) || self.is_in_out(frame, &stmt.control) {
+        // An element is judged by the array it is an element of.
+        let variable = if let SymbolicVariableKind::Array(element) = &stmt.control {
+            element.subscripted_variable.as_ref()
+        } else {
+            &stmt.control
+        };
+        let is_in_out = matches!(variable, SymbolicVariableKind::Named(named)
+            if self.is_in_out(frame, &named.name));
+        if !is_loop_control(&control) || is_in_out {
             return Err(Unlowered::NotYet);
         }
         let ty = self
@@ -146,7 +161,7 @@ impl Lowering<'_> {
             .types()
             .operation_type(control.ty())
             .ok_or(Unlowered::NotYet)?;
-        let mut from = self.expr(frame, &stmt.from)?;
+        let from = self.expr(frame, &stmt.from)?;
         let to = self.expr(frame, &stmt.to)?;
         let step = match &stmt.step {
             None => Const::integer(1, ty).ok_or_else(|| {
@@ -161,10 +176,7 @@ impl Lowering<'_> {
                 step_constant(&step).ok_or(Unlowered::NotYet)?
             }
         };
-        if let Some(width) = self.program.store_narrowing(control.ty(), &from) {
-            let span = from.span().clone();
-            from = Expr::truncate(width, from, span)?;
-        }
+        let from = self.narrowed(control.ty(), from)?;
         let scope = self.program.open_loop();
         let body = self.statements(&frame.in_loop(&scope), &stmt.body)?;
         let parts = ForParts {
@@ -261,6 +273,7 @@ fn integer_constant(expr: &Expr) -> Option<i128> {
         | ExprKind::ShortCircuit { .. }
         | ExprKind::Call { .. }
         | ExprKind::InPlaceCall(_)
+        | ExprKind::Store { .. }
         | ExprKind::RefTo(_)
         | ExprKind::Null => None,
     }

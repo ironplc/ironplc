@@ -1,0 +1,46 @@
+=====
+P4107
+=====
+
+.. problem-summary:: P4107
+
+This error occurs when a PLCopen XML file declares a method or property on a
+function block or program without the ``--allow-fb-inheritance`` compiler
+flag.
+
+``METHOD`` and ``PROPERTY`` are IEC 61131-3:2013 object-oriented syntax, which
+Edition 2 does not have. In Structured Text without the flag, ``METHOD`` and
+``PROPERTY`` are not keywords, so the declaration is a syntax error. A PLCopen
+XML file stores each method and property as an element of the POU instead,
+so the compiler reports this error rather than leaving the members out.
+
+Example
+-------
+
+The following PLCopen XML (shortened) will generate error P4107 under the
+default dialect:
+
+.. code-block:: xml
+
+   <pou name="FB_Counter" pouType="functionBlock">
+     <body>...</body>
+     <addData>
+       <data name="http://www.3s-software.com/plcopenxml/method"
+             handleUnknown="implementation">
+         <Method name="Reset">  <!-- Error: a method without the flag -->
+           <interface />
+           <body>
+             <ST><xhtml xmlns="http://www.w3.org/1999/xhtml">count := 0;</xhtml></ST>
+           </body>
+         </Method>
+       </data>
+     </addData>
+   </pou>
+
+To fix this error, enable the extension:
+
+.. |flag| replace:: ``--allow-fb-inheritance``
+.. include:: /includes/enabled-by-flag.rst
+
+A method or property in a ``PROGRAM`` also needs ``--allow-program-methods``
+(see :doc:`P4108 </reference/compiler/problems/P4108>`).

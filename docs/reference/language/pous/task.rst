@@ -43,9 +43,9 @@ The runtime uses ``INTERVAL`` and ``PRIORITY`` to schedule task execution
 during the scan cycle:
 
 - **Interval** controls how often the task runs. On each scheduling round,
-  the runtime checks whether the task's interval has elapsed since its last
-  execution. If it has, the task is ready to run. A shorter interval means
-  the task runs more frequently but consumes more CPU time.
+  the runtime checks whether the task's next cycle is due. If it is, the
+  task is ready to run. A shorter interval means the task runs more
+  frequently but consumes more CPU time.
 
 - **Priority** controls execution order when multiple tasks are ready in
   the same round. Priority 0 is the highest. Higher-priority tasks always
@@ -57,9 +57,10 @@ it runs again as soon as it finishes. A program declared without ``WITH``, or
 compiled without a ``CONFIGURATION``, runs under such a task. A negative
 interval is an error (:doc:`/reference/compiler/problems/P4078`).
 
-If a task takes longer than its interval, the runtime skips the missed
-cycle and realigns forward. See :doc:`/explanation/execution-cycle` for
-details on overruns, watchdog timeouts, and the full scheduling model.
+If a task takes longer than its interval, its next cycle starts late. When
+a task falls a full interval behind, the runtime skips the missed cycles.
+See :doc:`/explanation/execution-cycle` for details on overruns, watchdog
+timeouts, and the full scheduling model.
 
 Example
 -------

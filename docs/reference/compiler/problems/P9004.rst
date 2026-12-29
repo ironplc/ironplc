@@ -1,0 +1,43 @@
+=====
+P9004
+=====
+
+.. problem-summary:: P9004
+
+This error occurs when a program calls a function that a library
+definition or a base set declares, but that IronPLC has no operation to run
+yet.
+
+A library definition lists every function and function block of a vendor's
+library, including ones IronPLC cannot run. Those names are declared, so a
+program that calls one is told that the function exists in the vendor's
+library and that IronPLC does not implement it, rather than that the name
+is undeclared. Your program is not wrong: the call would compile with the
+vendor's tools.
+
+Example
+-------
+
+Suppose an activated library definition declares a function ``NOT_YET``
+with no operation. The following program calls it:
+
+.. code-block::
+
+   PROGRAM main
+   VAR
+      n : INT;
+   END_VAR
+      n := NOT_YET(IN := n);
+   END_PROGRAM
+
+To fix this error, replace the call with functions IronPLC runs, or write
+the function yourself under another name.
+
+See Also
+--------
+
+* :doc:`P9001` is the same error for a function block.
+* :doc:`P4017` is reported for a function that no base set or library
+  definition declares.
+* :doc:`/reference/compatibility-libraries/index` lists the library
+  definitions IronPLC bundles.

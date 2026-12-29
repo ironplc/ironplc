@@ -1,27 +1,102 @@
-==============================
-Enabling Dialects and Features
-==============================
+===============================
+Profiles, Dialects and Features
+===============================
 
 IronPLC lets you take code from another PLC environment and use it
-without changes. To support this, IronPLC uses **dialects** — named presets
-that select the IEC 61131-3 edition, a default set of extensions, and the
-behavior policies the platform documents. Individual ``--allow-*`` flags and
-``--policy-*`` selections provide fine-grained control on top of the
-selected dialect.
+without changes. To do that, it needs to know which platform the code was
+written for. You tell it by choosing a **profile**.
+
+A profile is one choice that selects three things for the platform it
+names:
+
+- a **dialect**: the language the code is written in, as the edition of
+  IEC 61131-3 and the extensions (``--allow-*`` flags) the platform
+  accepts;
+- the **behavior policies**: what a standard operation does where
+  platforms disagree, such as what ``STRING_TO_INT('12abc')`` returns;
+- a **base set**: the standard functions and function blocks a program
+  has without naming a library.
+
+Choose the profile for your platform first. You only need the other
+options when your code needs something the profile does not select. See
+:doc:`why-profiles` for how platforms differ and why it matters.
+
+---------------------------------
+Choose a Profile
+---------------------------------
+
+Run ``ironplcc profiles`` to list the profiles, with the dialect and base
+set each selects. If you do not choose one, IronPLC uses
+``iec61131-3-ed2``, strict IEC 61131-3:2003.
+
+Command Line
+^^^^^^^^^^^^
+
+Pass ``--profile`` when running :program:`ironplcc`:
+
+.. code-block:: shell
+
+   ironplcc check --profile twincat main.st
+
+See :doc:`/reference/compiler/ironplcc` for all compiler options.
+
+Visual Studio Code
+^^^^^^^^^^^^^^^^^^
+
+Set the :code:`ironplc.profile` setting:
+
+1. Open :menuselection:`File --> Preferences --> Settings`
+   (or :menuselection:`Code --> Preferences --> Settings` on macOS).
+2. Search for ``ironplc``.
+3. Change :guilabel:`Profile` to the platform your code was written for.
+
+Or add it directly to your :file:`settings.json`:
+
+.. code-block:: json
+
+   {
+     "ironplc.profile": "twincat"
+   }
+
+See :doc:`/reference/editor/settings` for all extension settings.
+
+---------------------------------
+Change What a Profile Selects
+---------------------------------
+
+When your code needs something the profile does not select, change that
+one thing:
+
+- to accept one more language feature, add its ``--allow-*`` flag
+  (`Enabling Specific Features`_);
+- to change what a standard operation does, add a ``--policy-*``
+  selection (`Selecting Behavior Policies`_);
+- to change which standard functions and function blocks exist, pass
+  ``--base-set`` (`Choosing a Base Set`_);
+- to use a different language altogether, pass ``--dialect``
+  (`Supported Dialects`_). It replaces only the language: the profile's
+  behavior policies and base set stay.
+
+IronPLC applies the options in this order: the profile, then
+``--dialect``, then the ``--allow-*`` flags, the ``--policy-*``
+selections and ``--base-set``. Each later option changes only what it
+names.
 
 ---------------------------------
 Supported Dialects
 ---------------------------------
 
+A dialect is the language part of a profile. Each one below lists the
+``--allow-*`` flags it enables. A dialect selects no behavior policy and
+no base set: the profile does. Run ``ironplcc dialects`` for the same
+information from your build of :program:`ironplcc`.
+
 **iec61131-3-ed2** *(default)*
    Strict IEC 61131-3:2003 (Edition 2). No extensions are enabled.
-   This is the default when no dialect is specified.
+   This is the dialect of the default profile.
 
    **Enables:** nothing beyond strict IEC 61131-3 (no extensions).
 
-   **Selects:** the default of every behavior policy
-   (``--policy-string-to-num-non-numeric reject``,
-   ``--policy-string-to-num-failure trap``).
 
 **iec61131-3-ed3**
    Strict IEC 61131-3:2013 (Edition 3). Enables Edition 3 keywords
@@ -38,12 +113,11 @@ Supported Dialects
 
    **Enables:** ``--allow-long-time-types``, ``--allow-ref-to`` (the
    Edition 3 keywords), ``--allow-partial-access-syntax``,
-   ``--allow-fb-inheritance``, ``--allow-enum-explicit-values``, and
-   ``--allow-continue``.
+   ``--allow-fb-inheritance``, ``--allow-property``,
+   ``--allow-this-pointer``, ``--allow-enum-explicit-values``,
+   ``--allow-continue``, ``--allow-variable-length-arrays``, and
+   ``--allow-sub-millisecond-units``.
 
-   **Selects:** the default of every behavior policy
-   (``--policy-string-to-num-non-numeric reject``,
-   ``--policy-string-to-num-failure trap``).
 
 **rusty**
    RuSTy-compatible dialect. Uses Edition 2 as a base (so Edition 3 type
@@ -55,23 +129,26 @@ Supported Dialects
    ``--allow-empty-var-blocks``, ``--allow-time-as-function-name``,
    ``--allow-ref-to``, ``--allow-ref-arithmetic``,
    ``--allow-ref-stack-variables``, ``--allow-ref-type-punning``,
-   ``--allow-int-to-bool-initializer``, ``--allow-sizeof``,
-   ``--allow-system-uptime-global``, ``--allow-cross-family-widening``,
-   ``--allow-cross-family-conversion``, ``--allow-int-literal-to-bit-string``,
-   ``--allow-bit-string-arithmetic``,
+   ``--allow-sizeof``, ``--allow-system-uptime-global``,
+   ``--allow-system-time-of-day-global``, ``--allow-cross-family-widening``,
+   ``--allow-cross-family-conversion``, ``--allow-untyped-int-to-bit-string``,
+   ``--allow-bit-string-arithmetic``, ``--allow-integer-bit-shift``,
    ``--allow-partial-access-syntax``, ``--allow-pragmas``,
    ``--allow-short-circuit-operators``,
    ``--allow-mixed-located-var-declarations``,
+   ``--allow-structure-member-address``,
    ``--allow-constant-initializer-expressions``,
-   ``--allow-bit-string-case-labels``, ``--allow-paren-string-length``,
+   ``--allow-radix-case-labels``, ``--allow-paren-string-length``,
+   ``--allow-typed-case-labels``,
+   ``--allow-string-length-expression``,
    ``--allow-struct-initializer-expressions``,
-   ``--allow-fb-inheritance``, ``--allow-enum-explicit-values``,
-   ``--allow-enum-base-type``, ``--allow-continue``, and
-   ``--allow-keywords-as-names``.
+   ``--allow-fb-inheritance``, ``--allow-property``,
+   ``--allow-this-pointer``, ``--allow-enum-explicit-values``,
+   ``--allow-enum-base-type``, ``--allow-continue``,
+   ``--allow-keywords-as-names``, ``--allow-radix-subrange-bounds``,
+   ``--allow-typed-subrange-default``,
+   ``--allow-var-temp-fb-instances``, and ``--allow-program-methods``.
 
-   **Selects:** ``--policy-string-to-num-non-numeric reject`` and
-   ``--policy-string-to-num-failure zero`` — RuSTy rejects a string with
-   trailing characters and never faults.
 
 **codesys**
    CODESYS-compatible dialect. Uses Edition 2 as a base and enables the
@@ -81,34 +158,48 @@ Supported Dialects
    and :doc:`REF_TO </reference/language/data-types/derived/reference-types>`
    together with the extensions that the CODESYS IDE accepts. The
    implicit :doc:`__SYSTEM_UP_TIME </reference/extension-library/variables/system-uptime>`
-   globals are not pre-bound under this dialect, since they are an IronPLC
-   runtime convention rather than a CODESYS feature.
+   globals are an IronPLC runtime convention rather than a CODESYS feature,
+   so this dialect does not enable them. The ``codesys`` base set does,
+   because its function ``TIME()`` reads them.
 
    **Enables:** ``--allow-c-style-comments``, ``--allow-missing-semicolon``,
    ``--allow-top-level-var-global``, ``--allow-constant-type-params``,
    ``--allow-empty-var-blocks``, ``--allow-time-as-function-name``,
    ``--allow-long-time-types``,
    ``--allow-ref-to``, ``--allow-reference-to``, ``--allow-pointer-to``,
-   ``--allow-adr``, ``--allow-persistent-var``,
-   ``--allow-ref-arithmetic``,
+   ``--allow-adr``, ``--allow-persistent-var``, ``--allow-var-inst``,
+   ``--allow-var-stat``, ``--allow-ref-arithmetic``,
    ``--allow-ref-stack-variables``, ``--allow-ref-type-punning``,
-   ``--allow-int-to-bool-initializer``, ``--allow-sizeof``,
+   ``--allow-sizeof``,
    ``--allow-cross-family-widening``,
-   ``--allow-cross-family-conversion``, ``--allow-int-literal-to-bit-string``,
-   ``--allow-bit-string-arithmetic``, ``--allow-partial-access-syntax``,
+   ``--allow-cross-family-conversion``, ``--allow-untyped-int-to-bit-string``,
+   ``--allow-bit-string-arithmetic``, ``--allow-integer-bit-shift``, ``--allow-partial-access-syntax``,
    ``--allow-pragmas``, ``--allow-short-circuit-operators``,
    ``--allow-mixed-located-var-declarations``,
    ``--allow-constant-initializer-expressions``,
-   ``--allow-bit-string-case-labels``, ``--allow-paren-string-length``,
+   ``--allow-radix-case-labels``, ``--allow-bit-string-case-selector``,
+   ``--allow-typed-case-labels``,
+   ``--allow-paren-string-length``,
    ``--allow-struct-initializer-expressions``,
-   ``--allow-fb-inheritance``, ``--allow-enum-explicit-values``,
-   ``--allow-enum-base-type``, ``--allow-continue``, and
-   ``--allow-keywords-as-names``.
+   ``--allow-fb-inheritance``, ``--allow-property``,
+   ``--allow-this-pointer``, ``--allow-enum-explicit-values``,
+   ``--allow-enum-base-type``, ``--allow-continue``,
+   ``--allow-keywords-as-names``, ``--allow-radix-subrange-bounds``,
+   ``--allow-typed-subrange-default``,
+   ``--allow-conditional-return``, ``--allow-omitted-call-argument``,
+   ``--allow-trailing-call-comma``, ``--allow-positional-prefix-call``,
+   ``--allow-dotted-enum-value``,
+   ``--allow-qualified-names``, ``--allow-var-temp-fb-instances``,
+   ``--allow-program-methods``, ``--allow-unary-plus``,
+   ``--allow-function-call-statement``, ``--allow-union``,
+   ``--allow-function-without-return-type``,
+   ``--allow-array-subrange-element``,
+   ``--allow-subrange-return-type``, ``--allow-in-out-constant``,
+   ``--allow-input-constant``, ``--allow-bit-type``,
+   ``--allow-variable-length-arrays``,
+   ``--allow-time-of-day-without-seconds``, and
+   ``--allow-sub-millisecond-units``.
 
-   **Selects:** ``--policy-string-to-num-non-numeric ignore-trailing`` and
-   ``--policy-string-to-num-failure zero`` — CODESYS stops parsing at the
-   first invalid character and returns 0 for a string that is not valid in
-   the target type.
 
 **twincat**
    Beckhoff TwinCAT-compatible dialect. TwinCAT 3 is built on the CODESYS V3
@@ -126,31 +217,75 @@ Supported Dialects
    ``--allow-adr``. As with ``codesys``,
    the implicit
    :doc:`__SYSTEM_UP_TIME </reference/extension-library/variables/system-uptime>`
-   globals are not pre-bound, since they are an IronPLC runtime convention
-   rather than a TwinCAT feature.
+   globals are an IronPLC runtime convention that this dialect does not
+   enable, and the ``twincat`` base set does.
 
    **Enables:** ``--allow-c-style-comments``, ``--allow-missing-semicolon``,
    ``--allow-top-level-var-global``, ``--allow-constant-type-params``,
    ``--allow-empty-var-blocks``, ``--allow-time-as-function-name``,
    ``--allow-long-time-types``,
    ``--allow-reference-to``, ``--allow-pointer-to``, ``--allow-adr``,
-   ``--allow-persistent-var``,
-   ``--allow-int-to-bool-initializer``,
+   ``--allow-persistent-var``, ``--allow-var-inst``, ``--allow-var-stat``,
    ``--allow-sizeof``, ``--allow-cross-family-widening``,
-   ``--allow-cross-family-conversion``, ``--allow-int-literal-to-bit-string``,
-   ``--allow-bit-string-arithmetic``,
+   ``--allow-cross-family-conversion``, ``--allow-untyped-int-to-bit-string``,
+   ``--allow-bit-string-arithmetic``, ``--allow-integer-bit-shift``,
    ``--allow-partial-access-syntax``, ``--allow-pragmas``,
    ``--allow-short-circuit-operators``,
    ``--allow-mixed-located-var-declarations``,
+   ``--allow-structure-member-address``,
    ``--allow-constant-initializer-expressions``,
-   ``--allow-bit-string-case-labels``, ``--allow-paren-string-length``,
+   ``--allow-radix-case-labels``, ``--allow-bit-string-case-selector``,
+   ``--allow-typed-case-labels``,
+   ``--allow-paren-string-length``,
    ``--allow-struct-initializer-expressions``,
-   ``--allow-fb-inheritance``, ``--allow-enum-explicit-values``,
-   ``--allow-enum-base-type``, ``--allow-continue``, and
-   ``--allow-keywords-as-names``.
+   ``--allow-fb-inheritance``, ``--allow-property``,
+   ``--allow-this-pointer``, ``--allow-enum-explicit-values``,
+   ``--allow-enum-base-type``, ``--allow-continue``,
+   ``--allow-keywords-as-names``, ``--allow-radix-subrange-bounds``,
+   ``--allow-typed-subrange-default``,
+   ``--allow-conditional-return``, ``--allow-pou-header-semicolon``,
+   ``--allow-omitted-call-argument``, ``--allow-trailing-call-comma``,
+   ``--allow-positional-prefix-call``,
+   ``--allow-positional-after-named-call``,
+   ``--allow-dotted-enum-value``, ``--allow-qualified-names``,
+   ``--allow-var-temp-fb-instances``, ``--allow-program-methods``,
+   ``--allow-unary-plus``, ``--allow-function-call-statement``,
+   ``--allow-union``, ``--allow-function-without-return-type``,
+   ``--allow-array-subrange-element``, ``--allow-subrange-return-type``,
+   ``--allow-in-out-constant``, ``--allow-input-constant``,
+   ``--allow-bit-type``, ``--allow-array-element-fb-call``,
+   ``--allow-array-element-for-control``,
+   ``--allow-function-fb-instances``, ``--allow-variable-length-arrays``,
+   ``--allow-time-of-day-without-seconds``, and
+   ``--allow-sub-millisecond-units``.
 
-   **Selects:** ``--policy-string-to-num-non-numeric ignore-trailing`` and
-   ``--policy-string-to-num-failure zero``, as ``codesys``.
+
+**oip**
+   Open Industry Project-compatible dialect, for programs written in the
+   simulator's own editor. Experimental. Uses Edition 3 as a base, without
+   its ``PROPERTY`` and ``THIS^``, and enables the other forms that OIP
+   documents that it reads. It is about the language of your program, not
+   about ``--output-format oip``, which works with any dialect. See
+   :doc:`/reference/compiler/oip-profile`.
+
+   **Enables:** ``--allow-missing-semicolon``,
+   ``--allow-top-level-var-global``, ``--allow-constant-type-params``,
+   ``--allow-long-time-types``, ``--allow-ref-to``,
+   ``--allow-persistent-var``, ``--allow-ref-stack-variables``,
+   ``--allow-partial-access-syntax``, ``--allow-pragmas``,
+   ``--allow-mixed-located-var-declarations``,
+   ``--allow-structure-member-address``,
+   ``--allow-constant-initializer-expressions``,
+   ``--allow-typed-case-labels``, ``--allow-paren-string-length``,
+   ``--allow-string-length-expression``, ``--allow-fb-inheritance``,
+   ``--allow-enum-explicit-values``, ``--allow-continue``,
+   ``--allow-enum-base-type``, ``--allow-keywords-as-names``,
+   ``--allow-at-as-name``, ``--allow-typed-subrange-default``,
+   ``--allow-omitted-call-argument``, ``--allow-dotted-enum-value``,
+   ``--allow-qualified-names``, ``--allow-in-out-constant``,
+   ``--allow-input-constant``, ``--allow-array-element-fb-call``,
+   ``--allow-variable-length-arrays``, and ``--allow-sub-millisecond-units``.
+
 
 Editions are additive — enabling a later edition includes all features from
 earlier editions.
@@ -163,354 +298,17 @@ features that require a specific edition.
    Run ``ironplcc dialects`` to see which features each dialect enables.
 
 ---------------------------------
-How to Select a Dialect
----------------------------------
-
-Command Line
-^^^^^^^^^^^^
-
-Pass the ``--dialect`` flag when running :program:`ironplcc`:
-
-.. code-block:: shell
-
-   ironplcc check --dialect rusty main.st
-
-.. code-block:: shell
-
-   ironplcc check --dialect iec61131-3-ed3 main.st
-
-See :doc:`/reference/compiler/ironplcc` for all compiler options.
-
-Visual Studio Code
-^^^^^^^^^^^^^^^^^^
-
-Set the :code:`ironplc.dialect` setting:
-
-1. Open :menuselection:`File --> Preferences --> Settings`
-   (or :menuselection:`Code --> Preferences --> Settings` on macOS).
-2. Search for ``ironplc``.
-3. Change :guilabel:`Dialect` to the desired value
-   (e.g., ``rusty`` or ``iec61131-3-ed3``).
-
-Or add it directly to your :file:`settings.json`:
-
-.. code-block:: json
-
-   {
-     "ironplc.dialect": "rusty"
-   }
-
-See :doc:`/reference/editor/settings` for all extension settings.
-
----------------------------------
 Enabling Specific Features
 ---------------------------------
 
-Individual ``--allow-*`` flags can be combined with any dialect to enable
-additional features on top of the dialect's defaults. Flags can only enable
-features — they never disable features that a dialect already includes. To see
-which flags a dialect already enables by default, see `Supported Dialects`_.
+Individual ``--allow-*`` flags can be combined with any profile to enable
+additional features on top of the ones its dialect enables. Flags can only
+enable features — they never disable features that a dialect already
+includes. To see which flags a dialect already enables, see
+`Supported Dialects`_.
 
-``--allow-c-style-comments``
-   Allow C-style comments (``//`` line comments and ``/* */`` block comments).
-   These are not part of the IEC 61131-3 standard but are supported by many
-   PLC environments.
+.. include:: /includes/allow-flags.rst
 
-``--allow-missing-semicolon``
-   Allow missing semicolons after keyword statements like ``END_IF`` and
-   ``END_STRUCT``. Also allows a ``CASE`` branch with no statements at
-   all (a label that falls straight through to the next label, ``ELSE``,
-   or ``END_CASE``) -- strict IEC 61131-3 only allows this via an
-   explicit empty statement (``5: ;``); this fills in the dropped ``;``.
-
-``--allow-top-level-var-global``
-   Allow :code:`VAR_GLOBAL` declarations at the top level of a file,
-   outside of a :code:`CONFIGURATION` block. See
-   :doc:`/reference/language/variables/scope`.
-
-``--allow-constant-type-params``
-   Allow constant references in type parameters such as array bounds and
-   string lengths (e.g., ``ARRAY[1..MY_CONST] OF INT`` or
-   ``STRING[MY_CONST]``). See :doc:`/reference/language/data-types/derived/array-types`.
-
-``--allow-empty-var-blocks``
-   Allow empty variable blocks (``VAR END_VAR``, ``VAR_INPUT END_VAR``, etc.).
-   Some PLC environments permit variable blocks with no declarations.
-
-``--allow-time-as-function-name``
-   Allow ``TIME`` to be used as a function name (e.g., ``TIME()``).
-   Required for OSCAT compatibility where ``TIME()`` reads the PLC system
-   clock.
-
-``--allow-long-time-types``
-   Allow the IEC 61131-3:2013 long-time-type keywords
-   :doc:`LTIME </reference/language/data-types/elementary/ltime>`,
-   :doc:`LDATE </reference/language/data-types/elementary/ldate>`,
-   :doc:`LTIME_OF_DAY </reference/language/data-types/elementary/ltime-of-day>`
-   (``LTOD``), and
-   :doc:`LDATE_AND_TIME </reference/language/data-types/elementary/ldate-and-time>`
-   (``LDT``). Without this flag those words remain available as ordinary
-   identifiers, so Edition 2 code may use them as names.
-
-``--allow-ref-to``
-   Allow ``REF_TO``, ``REF()``, and ``NULL`` syntax (standardized in
-   IEC 61131-3:2013) without enabling the rest of Edition 3. This is useful
-   when you need references but want to keep Edition 2 keyword handling for the
-   rest of your code. See
-   :doc:`/reference/language/data-types/derived/reference-types`.
-
-``--allow-reference-to``
-   Allow the Beckhoff TwinCAT / CODESYS ``REFERENCE TO`` reference type and the
-   ``REF=`` binding operator. This is the TwinCAT/CODESYS-facing alternative to
-   ``--allow-ref-to``: the two describe the same underlying reference but with
-   different surface syntax. The compiler does not restrict flag combinations, so
-   ``--allow-ref-to`` and ``--allow-reference-to`` may be set at once. See
-   :doc:`/reference/language/data-types/derived/reference-types`.
-
-``--allow-pointer-to``
-   Allow the Beckhoff TwinCAT / CODESYS ``POINTER TO`` pointer type. A
-   ``POINTER TO`` variable behaves like a ``REF_TO`` reference: reading or
-   writing the target requires the explicit dereference operator (``^``),
-   unlike ``REFERENCE TO``, which dereferences implicitly. Pointers are
-   bound with the ``ADR()`` operator (``--allow-adr``) or the
-   ``REF()``/``NULL`` forms from ``--allow-ref-to``. See
-   :doc:`/reference/language/data-types/derived/reference-types`.
-
-``--allow-adr``
-   Allow the ``ADR()`` address-of operator, which returns a typed pointer to
-   a variable for assignment to a ``POINTER TO`` variable
-   (``--allow-pointer-to``). Unlike TwinCAT's untyped ``PVOID`` result,
-   ``ADR(x)`` in IronPLC has the type ``POINTER TO`` *typeof(x)* and is
-   type-checked against the destination pointer's target type. Addresses of
-   sub-objects (array elements, structure fields) and pointer arithmetic are
-   not supported and are rejected with a diagnostic. See
-   :doc:`/reference/extension-library/functions/adr`.
-
-``--allow-persistent-var``
-   Allow the Beckhoff TwinCAT / CODESYS ``PERSISTENT`` variable qualifier
-   (``VAR PERSISTENT`` / ``VAR_GLOBAL PERSISTENT``). This is an extension,
-   not part of the IEC 61131-3 standard.
-
-``--allow-ref-arithmetic``
-   Allow arithmetic (``+``, ``-``) and ordering comparisons (``<``, ``>``,
-   ``<=``, ``>=``) on ``REF_TO`` types. By default, only ``=`` and ``<>``
-   are permitted on references.
-
-``--allow-ref-stack-variables``
-   Allow ``REF()`` on stack-allocated variables (``VAR_TEMP`` and function
-   ``VAR_INPUT``/``VAR_OUTPUT``). Required for OSCAT patterns where the
-   reference does not escape the call.
-
-``--allow-ref-type-punning``
-   Allow assigning between ``REF_TO`` types of different base types (type
-   punning), such as reinterpreting the bits of a ``REAL`` through a
-   ``REF_TO DWORD``.
-
-``--allow-int-to-bool-initializer``
-   Allow integer literals ``0`` and ``1`` as ``BOOL`` variable initializers
-   (e.g., ``debug : BOOL := 0;``). The compiler rewrites ``0`` to ``FALSE``
-   and ``1`` to ``TRUE``. This is a universal extension supported by
-   CoDeSys, TwinCAT, RuSTy, and virtually every PLC runtime.
-
-``--allow-sizeof``
-   Allow the ``SIZEOF()`` operator that returns the size in bytes of a
-   variable or type. This is an extension supported by CODESYS,
-   TwinCAT, and RuSTy. See
-   :doc:`/reference/extension-library/functions/sizeof`.
-
-``--allow-system-uptime-global``
-   Expose ``__SYSTEM_UP_TIME`` (``TIME``) and ``__SYSTEM_UP_LTIME``
-   (``LTIME``) as implicit ``VAR_GLOBAL`` values holding the VM's monotonic
-   uptime. This is an IronPLC runtime convention.
-
-``--allow-cross-family-widening``
-   Allow implicit widening from a bit-string type to a strictly wider
-   integer type. For example, passing a ``BYTE`` variable where an ``INT``
-   parameter is expected. This is an extension supported by CODESYS,
-   TwinCAT, and RuSTy.
-
-``--allow-cross-family-conversion``
-   Allow implicit conversion between ``UDINT`` and ``DWORD``, in both
-   directions. The two types share a 32-bit slot, so this converts rather
-   than widens, and it is the one case where an integer converts implicitly
-   to a bit-string. See :doc:`/explanation/type-conversions`. This is an
-   extension supported by CODESYS, TwinCAT, and RuSTy.
-
-``--allow-int-literal-to-bit-string``
-   Allow a bare integer literal where a bit-string type is expected. For
-   example, passing ``0`` where a ``BYTE`` parameter is expected. This is
-   an extension supported by CODESYS, TwinCAT, and RuSTy.
-
-``--allow-bit-string-arithmetic``
-   Allow the arithmetic operators ``+``, ``-``, ``*`` and ``/`` (and
-   ``ADD``, ``SUB``, ``MUL`` and ``DIV``) on bit-string operands. For
-   example, ``counter := counter + 1`` where ``counter`` is a ``BYTE``. A
-   ``BYTE``, ``WORD``, ``DWORD`` or ``LWORD`` operand is treated as the
-   unsigned integer of its width, and the result keeps the bit-string type:
-   ``BYTE#255 + 1`` is ``BYTE#0``. ``BOOL`` and ``MOD`` are not included.
-   See :doc:`/explanation/type-conversions`. This is an extension supported
-   by CODESYS, TwinCAT, and RuSTy.
-
-``--allow-partial-access-syntax``
-   Allow IEC 61131-3:2013 partial-access syntax: the bit form ``.%Xn``
-   (e.g., ``myByte.%X3`` to access bit 3 of a ``BYTE``, equivalent to the
-   short form ``.n``) and the byte, word, double word, and long word forms
-   ``.%Bn``, ``.%Wn``, ``.%Dn``, and ``.%Ln`` (e.g., ``myDword.%B2`` to
-   access byte 2 of a ``DWORD``). See
-   :doc:`/reference/language/structured-text/bit-access`.
-
-``--allow-pragmas``
-   Allow curly-brace pragmas such as ``{attribute 'qualified_only'}`` and
-   ``{attribute 'strict'}``. These are CODESYS-core syntax (documented by
-   CODESYS itself, and inherited by any IDE built on the CODESYS V3 runtime,
-   including Beckhoff TwinCAT and Schneider Electric Machine Expert). A
-   pragma is parsed and discarded like a comment — its contents are not yet
-   interpreted. Pragmas do not nest; an unclosed ``{`` still produces a parse
-   error.
-
-``--allow-short-circuit-operators``
-   Allow the ``AND_THEN`` and ``OR_ELSE`` short-circuit boolean
-   operators, a Beckhoff/CODESYS extension. Unlike plain ``AND`` and
-   ``OR`` (which always evaluate both operands), ``AND_THEN`` only
-   evaluates its right operand when the left operand is ``TRUE``, and
-   ``OR_ELSE`` only when the left operand is ``FALSE`` — commonly used
-   to guard a dereference (``ptr <> 0 AND_THEN ptr^ = 99``). The
-   spelling is preserved end to end: the operators are *not* normalized
-   to ``AND``/``OR``, since the short-circuit behavior is a real,
-   externally-visible difference in TwinCAT/CODESYS. Compiled code
-   branches around the right operand, so the guarded expression above
-   never dereferences a null pointer.
-
-   Short-circuiting applies to ``BOOL`` operands. ``AND`` and ``OR`` are
-   also the bit-string operators, and skipping an operand has no meaning
-   for a bit-string result, so ``AND_THEN``/``OR_ELSE`` on bit-string
-   operands evaluate both operands and produce the same value ``AND``
-   and ``OR`` produce. Like ``AND`` and ``OR``, they accept only ``BOOL``
-   and bit-string operands: an integer operand is :doc:`P4049
-   </reference/compiler/problems/P4049>`.
-
-``--allow-mixed-located-var-declarations``
-   Allow an ``AT``-located variable (complete address like ``AT %IX0.0``,
-   or incomplete/wildcard address like ``AT %I*``) inside an otherwise
-   plain ``VAR``/``VAR_INPUT``/``VAR_OUTPUT`` block, instead of requiring
-   located variables to live in their own dedicated block. The IEC 61131-3
-   standard requires located and plain variables to be declared in
-   separate blocks; real CODESYS/TwinCAT code commonly mixes them. Without
-   this flag, mixing produces problem
-   :doc:`P4036 </reference/compiler/problems/P4036>`. A block containing
-   *only* located variables is unaffected by this flag — it is standard
-   syntax and always allowed.
-
-``--allow-constant-initializer-expressions``
-   Allow a ``VAR`` initializer or a ``TYPE`` default to be a constant
-   *expression* — the name of a declared ``CONSTANT`` variable
-   (e.g. ``level : UDINT := DEFAULT_LEVEL;``)
-   or arithmetic between literals and such names
-   (e.g. ``scaled : LREAL := SCALE*4.0;``) — rather than only a bare
-   literal. The IEC 61131-3 standard's initializer grammar permits only
-   literals in this position; this extension folds the expression
-   to a literal at compile time. Using this form without the flag produces
-   :doc:`P4037 </reference/compiler/problems/P4037>`; if the expression
-   does not fully reduce to a constant (e.g. it references a
-   non-``CONSTANT`` variable), it produces
-   :doc:`P4038 </reference/compiler/problems/P4038>`.
-
-``--allow-bit-string-case-labels``
-   Allow a hex, binary, or octal bit-string literal (e.g. ``16#D012``,
-   ``2#1010``, ``8#17``) as a ``CASE`` label. The IEC 61131-3 standard
-   grammar for a case label permits only a subrange, a *decimal*
-   ``signed_integer``, or an enumerated value; radix-prefixed literals are
-   separate productions the standard does not include here. Real
-   TwinCAT/CODESYS code uses them. Without this flag, such a label produces
-   :doc:`P4041 </reference/compiler/problems/P4041>`. A plain decimal label
-   (``5:``) is standard syntax and is always allowed.
-
-``--allow-paren-string-length``
-   Allow a string type's maximum length to be delimited with parentheses
-   (``STRING(255)``, ``WSTRING(100)``) in addition to the standard square
-   brackets (``STRING[255]``). The IEC 61131-3 standard grammar declares a
-   string length only with brackets; the parenthesis form is a dialect
-   extension. Without this flag, the parenthesis form produces
-   :doc:`P4042 </reference/compiler/problems/P4042>`. The bracket form is
-   standard syntax and is always allowed, and the delimiters must match
-   (``STRING[255)`` is always a syntax error). The renderer normalizes the
-   parenthesis form to brackets. The flag applies in every position a string
-   type can appear, including as an array element type
-   (``ARRAY[1..10] OF STRING(255)``), a function return type, and a
-   ``TYPE`` alias.
-
-``--allow-struct-initializer-expressions``
-   Allow a general (non-constant) expression — such as a pointer
-   dereference plus member access (``pDevice^.Delta``) — as the value in a
-   structured or call-style initializer's ``name := value`` pairs (e.g.
-   ``tonDelta : TON := (PT := pDevice^.Delta);``). The IEC 61131-3 standard
-   grammar for a structured initializer value permits only a constant,
-   enumerated value, array initializer, or nested structure initializer;
-   a value computed at instantiation time is an extension used by
-   TwinCAT/CODESYS. Without this flag, such a value produces
-   :doc:`P4043 </reference/compiler/problems/P4043>`. A constant value is
-   standard syntax and is always allowed. The ``pDevice^.Delta`` example
-   spells its pointer with ``REF_TO``, which is a separate extension needing
-   ``--allow-ref-to``; not every dialect that enables one enables the other,
-   and some spell the same declaration ``POINTER TO FB_Device``. The
-   per-dialect lists above are the reference for which flags a dialect
-   enables.
-
-``--allow-fb-inheritance``
-   Allow the IEC 61131-3:2013 :doc:`object-oriented syntax
-   </reference/language/object-orientation/index>`:
-   ``EXTENDS``/``IMPLEMENTS`` and qualifiers (``ABSTRACT``, ``FINAL``,
-   ``PUBLIC``, ...) on ``FUNCTION_BLOCK`` declarations, ``INTERFACE``
-   declarations, ``METHOD`` and ``PROPERTY`` declarations, and
-   ``THIS``/``SUPER``. Support beyond parsing varies by keyword — see
-   :doc:`/reference/language/object-orientation/index` for what each one
-   analyzes and executes today; the parts that are parsed but not yet
-   analyzed produce problem
-   :doc:`P9999 </reference/compiler/problems/P9999>` rather than a parse
-   error. Enabled by ``--dialect=iec61131-3-ed3``, ``--dialect=rusty``,
-   ``--dialect=codesys``, and ``--dialect=twincat``.
-
-``--allow-enum-explicit-values``
-   Allow a member of an :doc:`enumeration
-   </reference/language/data-types/derived/enumerated-types>` declaration to
-   be given an explicit value (e.g. ``(Deutsch := 1, English := 2)``). The
-   IEC 61131-3:2003 (Edition 2) grammar lets an enumeration list only bare
-   member names, which take consecutive values starting at zero; explicit
-   values were added in Edition 3. Without this flag, an explicit value
-   produces
-   :doc:`P4055 </reference/compiler/problems/P4055>`. A list of bare member
-   names is standard syntax and is always allowed, as is a default value
-   (``(RED, GREEN, BLUE) := GREEN``), which selects the initial member rather
-   than renumbering one.
-
-``--allow-enum-base-type``
-   Allow the base-type suffix on an :doc:`enumeration
-   </reference/language/data-types/derived/enumerated-types>` declaration
-   (e.g. ``(A, B) WORD``), naming a base type; IronPLC stores every
-   enumeration as a ``DINT`` whatever it names. IEC 61131-3 has no such form — an enumerated specification is a list
-   of member names or another enumerated type's name, and nothing may follow
-   it — so the suffix is an extension. Unlike
-   ``--allow-enum-explicit-values`` above it is not an Edition 3 addition;
-   the two constructs often appear together but are separate questions.
-   Without this flag it produces
-   :doc:`P4056 </reference/compiler/problems/P4056>`, and the compiler sizes
-   the type from the members instead.
-
-``--allow-continue``
-   Allow the :doc:`CONTINUE </reference/language/structured-text/continue>`
-   statement, which goes on with the next iteration of the innermost loop.
-   ``CONTINUE`` was added in Edition 3. Without this flag, ``CONTINUE`` is an
-   ordinary identifier, so a ``CONTINUE;`` statement is a syntax error and a
-   variable may be named ``continue``.
-
-``--allow-keywords-as-names``
-   Allow the keywords ``ON``, ``STEP``, ``R_EDGE`` and ``F_EDGE`` as names of
-   variables and enumeration members, as in ``TYPE M : (Off, On); END_TYPE``
-   or ``VAR_INPUT step : DINT; END_VAR``. IEC 61131-3 reserves its keywords
-   for their own use, while other toolchains do not reserve these four.
-   Each keyword keeps its keyword role in the same program
-   (``RESOURCE r ON PLC``, an ``R_EDGE`` input). Without this flag such a
-   name produces :doc:`P4095 </reference/compiler/problems/P4095>`.
 
 Pass the flag when running :program:`ironplcc`:
 
@@ -518,11 +316,11 @@ Pass the flag when running :program:`ironplcc`:
 
    ironplcc check --allow-c-style-comments --allow-empty-var-blocks main.st
 
-Or combine with a dialect:
+Or combine with a profile:
 
 .. code-block:: shell
 
-   ironplcc check --dialect iec61131-3-ed3 --allow-c-style-comments main.st
+   ironplcc check --profile iec61131-3-ed3 --allow-c-style-comments main.st
 
 See :doc:`/reference/compiler/ironplcc` for all compiler options.
 
@@ -531,15 +329,18 @@ Selecting Behavior Policies
 ---------------------------------
 
 An extension is syntax the parser accepts. A **behavior policy** is
-different: it selects what a standard operation *does* where IEC 61131-3
-leaves the result to the implementer and real platforms disagree. Each
-policy has a small set of documented alternatives, the strict default is
-the standard's result (or a runtime error where the standard says
-"error"), and each dialect selects the alternative its platform documents.
+different: it selects what a standard operation *does* where real
+platforms disagree, either because IEC 61131-3 leaves the result to the
+implementer or because platforms keep a result the standard has since
+changed. Each policy has a small set of alternatives, each one what a real
+platform documents or is observed to do. The strict default is the
+standard's result (or a runtime error where the standard says "error" or
+says nothing), and each profile selects the alternative its platform
+documents or is observed to do.
 
 Unlike a flag, which can only enable, a ``--policy-*`` selection replaces
-the dialect's. Policies compose freely with each other and with any
-dialect, and the selected alternative is compiled into the program, so a
+the profile's. Policies compose freely with each other and with any
+profile, and the selected alternative is compiled into the program, so a
 :file:`.iplc` file behaves the same on every runtime that runs it.
 
 ``--policy-string-to-num-non-numeric``
@@ -552,10 +353,86 @@ dialect, and the selected alternative is compiled into the program, so a
    ``trap`` (default, runtime error
    :doc:`V4006 </reference/runtime/problems/V4006>`) or ``zero``.
 
-The alternatives, their results, and the dialects' selections are on
-:doc:`/reference/standard-library/functions/type-conversions`. To compile a
+``--policy-f-trig-first-call``
+   Whether ``F_TRIG`` reports a falling edge on its first call when ``CLK``
+   is ``FALSE``: ``edge`` (default, as IEC 61131-3 Edition 2 and 3 declare
+   the block) or ``no-edge`` (as Edition 1 did).
+
+``--policy-bcd-invalid-digit``
+   What ``BCD_TO_INT`` and a typed decode such as ``WORD_BCD_TO_UINT`` do
+   with a nibble above 9: ``trap`` (default,
+   runtime error :doc:`V4008 </reference/runtime/problems/V4008>`),
+   ``zero``, or ``digit-value``.
+
+``--policy-bcd-overflow``
+   What ``INT_TO_BCD`` and a typed encode such as ``UINT_TO_BCD_WORD`` do
+   with a value that has more digits than its bit
+   string holds: ``trap`` (default, runtime error
+   :doc:`V4009 </reference/runtime/problems/V4009>`) or ``low-digits``.
+
+``--policy-shr-negative``
+   What ``SHR`` of a negative integer does: ``trap`` (default, runtime error
+   :doc:`V4011 </reference/runtime/problems/V4011>`) or ``sign-fill``.
+
+``--policy-library-global-conflict``
+   What a bare name means when the project and a library it references both
+   declare a global variable of that name: ``ambiguous`` (default, using the
+   name is :doc:`P4132 </reference/compiler/problems/P4132>`) or
+   ``project-first`` (the project's variable, as CODESYS and TwinCAT
+   document).
+
+``--policy-default-string-length``
+   The most characters a ``STRING`` or ``WSTRING`` declared without a
+   length holds. Unlike the others, this policy takes a length, from 0 to
+   65535, rather than one of a set of alternatives.
+
+``--policy-en-eno``
+   What an ``EN`` input and an ``ENO`` output that a function block declares
+   do: ``execution-control`` (default, the body runs only while ``EN`` is
+   ``TRUE``, as IEC 61131-3 says) or ``ordinary`` (variables like any
+   other).
+
+``--policy-ltime-storage``
+   Whether an ``LTIME``, a 64-bit count of nanoseconds, is signed:
+   ``signed-ns`` (default, about ±292 years) or ``unsigned-ns`` (0 to about
+   584 years).
+
+``--policy-time-storage``
+   Whether a ``TIME``, a 32-bit count of milliseconds, is signed:
+   ``signed-ms`` (default, about ±24.8 days) or ``unsigned-ms`` (0 to about
+   49.7 days).
+
+The alternatives, their results, and the profiles' selections are on
+:doc:`/reference/standard-library/functions/type-conversions`,
+:doc:`/reference/standard-library/function-blocks/f-trig`,
+:doc:`/reference/standard-library/functions/bcd`,
+:doc:`/reference/language/data-types/elementary/string`,
+:doc:`/reference/language/pous/function-block`,
+:doc:`/reference/language/data-types/elementary/ltime` and
+:doc:`/reference/language/data-types/elementary/time`. To compile a
 CODESYS program with the strict failure behavior:
 
 .. code-block:: shell
 
-   ironplcc compile --dialect codesys --policy-string-to-num-failure trap -o main.iplc main.st
+   ironplcc compile --profile codesys --policy-string-to-num-failure trap -o main.iplc main.st
+
+---------------------------------
+Choosing a Base Set
+---------------------------------
+
+The base set decides which standard functions and function blocks a
+program has without naming a library. Platforms differ here: TwinCAT, for
+example, declares the string functions and the standard function blocks
+in its ``Tc2_Standard`` library, not in the language. A program for such
+a platform names the library, and IronPLC reads the reference from the
+project file (see :doc:`/reference/compatibility-libraries/index`).
+
+The profile selects the base set of its platform. To compile against a
+different one, pass ``--base-set``; it replaces the profile's selection:
+
+.. code-block:: shell
+
+   ironplcc check --profile codesys --base-set iec61131-3-ed2 main.st
+
+Run ``ironplcc profiles`` to list the base sets, and see
+:doc:`/reference/base-sets/index` for what each one has.

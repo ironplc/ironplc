@@ -34,16 +34,23 @@
 //! whole program once every one is lowered, and otherwise every P9999.
 
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
+use ironplc_analyzer::method_field_name;
+use ironplc_container::policy::FTrigFirstCall;
 use ironplc_dsl::common::TypeName;
-use ironplc_dsl::common::{FunctionBlockBodyKind, LibraryElementKind, VarDecl, VariableType};
+use ironplc_dsl::common::{
+    ArrayBounds, ArrayInitialValueAssignment, ArraySubranges, FunctionBlockBodyKind,
+    FunctionBlockDeclaration, InitialValueAssignmentKind, LibraryElementKind, SpecificationKind,
+    VarDecl, VariableType,
+};
 use ironplc_dsl::core::{Id, Located, SourceSpan};
 use ironplc_dsl::diagnostic::Diagnostic;
 use ironplc_dsl::textual::StmtKind;
 use ironplc_ir::execution::{DebugName, ExecutionModel, InstanceOf};
 use ironplc_ir::lowered::{
-    Declaration, Declared, ExecutionBindings, Owner, PouId, PouKind, PouParts, PouTable, Program,
-    ProgramBuilder, Projection, Section, StandardFunctionBlock, Stmt, TypeTable, VarId,
+    Declaration, Declared, ExecutionBindings, FirstCall, Owner, PouId, PouKind, PouParts, PouTable,
+    Program, ProgramBuilder, Projection, Section, StandardFunctionBlock, Stmt, TypeTable, VarId,
     VariableTable,
 };
 
@@ -358,8 +365,23 @@ impl<'a> Lowering<'a> {
         let mut bindings = ExecutionBindings::new();
         let mut incomplete = Vec::new();
         for (id, global) in execution.globals() {
-            let name = Id::from(&global.name.to_string());
-            match self.global_place(&name, &global.name.span()) {
+            let span = global.name.span();
+            let name = declarations
+                .global(id)
+                .and_then(|decl| decl.identifier.symbolic_id());
+            let place = match (
+                declarations.static_scope(id),
+                declarations.variable_list(id),
+            ) {
+                (Some(scope), _) => name.map_or(Err(Unlowered::NotYet), |name| {
+                    self.static_place(scope, name, &span)
+                }),
+                (None, Some(list)) => name.map_or(Err(Unlowered::NotYet), |name| {
+                    self.list_place(list, name, &span)
+                }),
+                (None, None) => self.global_place(&Id::from(&global.name.to_string()), &span),
+            };
+            match place {
                 Ok(place) => bindings.bind_global(id, place.root()),
                 Err(unlowered) => incomplete.push(unlowered.not_yet_at(global.name.span())?),
             }
@@ -391,7 +413,8 @@ impl<'a> Lowering<'a> {
             let Some(Ok(frame)) = self.bodies.get(&pou) else {
                 continue;
             };
-            let Some(instance_type) = frame.instance.as_ref().map(|this| this.instance_type) else {
+            let Some(instance_type) = frame.instance.as_ref().map(|instance| instance.root.ty())
+            else {
                 continue;
             };
             let name = instance
@@ -412,7 +435,7 @@ impl<'a> Lowering<'a> {
             .iter()
             .map(|(var, _)| var)
             .collect();
-        let values = Values::of(self.analysis.context().types());
+        let values = Rc::clone(&self.values);
         let init = self.lower_init(&execution, &declarations, &bindings, &values)?;
         let mut lowered = Vec::with_capacity(bodies.len());
         for (body, frame) in bodies.into_iter().zip(frames) {
@@ -445,13 +468,44 @@ impl<'a> Lowering<'a> {
             .filter(|pou| !bodies.iter().any(|body| body.pou == *pou))
             .filter_map(|pou| {
                 let name = TypeName::from(&pous.name(pou)?.to_string());
-                Some((pou, types.get(&name)?.standard_block?))
+                Some((pou, self.with_policies(types.get(&name)?.standard_block?)))
             })
             .collect()
     }
 
+    /// `block` with the alternative of each behaviour policy the compiler's
+    /// options select (REQ-LOW-lowering-073). The analyzer records table
+    /// 45's `F_TRIG`; `--policy-f-trig-first-call` says whether its first
+    /// execution with `CLK` `FALSE` is an edge.
+    fn with_policies(&self, block: StandardFunctionBlock) -> StandardFunctionBlock {
+        let options = self.analysis.context().compiler_options();
+        match block {
+            StandardFunctionBlock::FTrig(_) => {
+                StandardFunctionBlock::FTrig(match options.policy_f_trig_first_call {
+                    FTrigFirstCall::Edge => FirstCall::Edge,
+                    FTrigFirstCall::NoEdge => FirstCall::NoEdge,
+                })
+            }
+            // A timer's `PT` and `ET` are `TIME`s, counted as the `TIME`
+            // storage policy says (ADR-0088).
+            StandardFunctionBlock::Ton(_) => StandardFunctionBlock::Ton(timer_count(options)),
+            StandardFunctionBlock::Tof(_) => StandardFunctionBlock::Tof(timer_count(options)),
+            StandardFunctionBlock::Tp(_) => StandardFunctionBlock::Tp(timer_count(options)),
+            block @ (StandardFunctionBlock::Sr
+            | StandardFunctionBlock::Rs
+            | StandardFunctionBlock::RTrig
+            | StandardFunctionBlock::Ctu(_)
+            | StandardFunctionBlock::Ctd(_)
+            | StandardFunctionBlock::Ctud(_)) => block,
+        }
+    }
+
     /// The bodies of the reachable programs, functions and function blocks,
     /// in library order, each method of a block after it.
+    ///
+    /// A function or method that takes a variable-length array is left out:
+    /// lowering does not express its body yet, and reports each call of it
+    /// instead, so a program that declares one and calls none compiles.
     fn reachable_bodies(&self) -> Vec<Body<'a>> {
         let reachable = self.analysis.context().reachable();
         let mut bodies = Vec::new();
@@ -481,9 +535,11 @@ impl<'a> Lowering<'a> {
                 | LibraryElementKind::ProgramDeclaration(_)
                 | LibraryElementKind::ConfigurationDeclaration(_)
                 | LibraryElementKind::GlobalVarDeclarations(_)
+                | LibraryElementKind::GlobalVariableList(_)
                 | LibraryElementKind::InterfaceDeclaration(_) => {}
             }
         }
+        bodies.retain(|body| !takes_variable_length_array(*body));
         bodies
     }
 
@@ -530,6 +586,14 @@ impl<'a> Lowering<'a> {
                 _ => continue,
             };
             declared.push(declaration);
+            if let Some(edge) = decl.edge {
+                declared.push(self.trigger_declaration(&frame, name, edge)?);
+            }
+        }
+        // The fields that hold its methods' `VAR_INST` are the instance's,
+        // though the block's body names none of them.
+        if let Body::FunctionBlock(block) = body {
+            declared.extend(self.method_field_declarations(&frame, block));
         }
         match body {
             Body::Function(_) | Body::Method { .. } => {
@@ -538,6 +602,34 @@ impl<'a> Lowering<'a> {
             Body::Program(_) | Body::FunctionBlock(_) => {}
         }
         Ok((frame, declared))
+    }
+
+    /// A declaration for each field of the instance of `frame`, the frame of
+    /// the body of `block`, that holds a `VAR_INST` of one of its methods.
+    fn method_field_declarations(
+        &self,
+        frame: &BodyFrame,
+        block: &FunctionBlockDeclaration,
+    ) -> Vec<Declaration> {
+        let Some(instance) = frame.instance.as_ref() else {
+            return Vec::new();
+        };
+        let mut declared = Vec::new();
+        for method in &block.methods {
+            for decl in &method.variables {
+                if decl.var_type != VariableType::VarInst {
+                    continue;
+                }
+                let field = decl.identifier.symbolic_id().and_then(|name| {
+                    let field = method_field_name(&block.name.id, &method.name, name);
+                    self.field_named(&instance.root, &field)
+                });
+                if let Some((field, _)) = field {
+                    declared.push(Declaration::Field(field));
+                }
+            }
+        }
+        declared
     }
 
     /// Lowers each top-level statement of `body`, whose frame is `frame`,
@@ -565,15 +657,46 @@ impl<'a> Lowering<'a> {
             prologue: Stores::default(),
             statements,
         };
-        let Some((frame, declarations)) = frame else {
+        let Some((frame, mut declarations)) = frame else {
             return Ok(unsupported(Statements::Undeclared));
         };
         let Some(source) = statements_of(body) else {
             let sfc = Diagnostic::todo_with_span(span.clone());
             return Ok(unsupported(Statements::Sfc(sfc)));
         };
-        let prologue = self.lower_prologue(body, &frame, values)?;
+        let mut prologue = self.lower_prologue(body, &frame, values)?;
         let mut statements = Vec::with_capacity(source.len());
+        self.omitted_inputs = Some(Vec::new());
+        self.kept = Some(Vec::new());
+        // A function block's own `EN` and `ENO` come first, so that a call
+        // `EN` skips runs nothing of the body (REQ-LOW-lowering-234,
+        // REQ-LOW-lowering-235).
+        if let Body::FunctionBlock(block) = body {
+            for (at, lowered) in self.enable_statements(&frame, block) {
+                let lowered = match lowered {
+                    Ok(lowered) => Ok(lowered),
+                    Err(unlowered) => Err(unlowered.not_yet_at(at.clone())?),
+                };
+                statements.push((at, lowered));
+            }
+        }
+        // The trigger of each edge input runs before the body's own
+        // statements, as one statement with the input's span: those a block
+        // inherits first (REQ-LOW-lowering-225), then those it declares.
+        let inherited = match body {
+            Body::FunctionBlock(block) => self.inherited_edge_inputs(&block.name),
+            Body::Program(_) | Body::Function(_) | Body::Method { .. } => Vec::new(),
+        };
+        let own = self::declarations(body)
+            .iter()
+            .filter_map(|decl| Some((decl.identifier.symbolic_id()?.clone(), decl.edge?)));
+        for (input, edge) in inherited.into_iter().chain(own) {
+            let lowered = match self.edge_trigger(&frame, &input, edge) {
+                Ok(lowered) => Ok(lowered),
+                Err(unlowered) => Err(unlowered.not_yet_at(input.span())?),
+            };
+            statements.push((input.span(), lowered));
+        }
         for stmt in source {
             let lowered = match self.statement(&frame, stmt) {
                 Ok(lowered) => Ok(lowered),
@@ -581,6 +704,14 @@ impl<'a> Lowering<'a> {
             };
             statements.push((stmt.span(), lowered));
         }
+        // The value of each aggregate input a call omits, which the body's
+        // calls copy (REQ-LOW-lowering-211).
+        let omitted = self.omitted_inputs.take().unwrap_or_default();
+        prologue.statements.extend(omitted);
+        // Each temporary a `Store` keeps a value in is a `VAR_TEMP` of the
+        // body, after its own (REQ-LOW-lowering-219).
+        let kept = self.kept.take().unwrap_or_default();
+        declarations.extend(kept.into_iter().map(Declaration::Variable));
         Ok(LoweredBody {
             pou,
             kind,
@@ -613,13 +744,34 @@ fn declarations<'a>(body: Body<'a>) -> &'a [VarDecl] {
     }
 }
 
+/// Whether `body` is a function or method with a variable-length array
+/// parameter (`ARRAY[*] OF INT`), which a call would have to pass with the
+/// bounds of the array it passes.
+pub(crate) fn takes_variable_length_array(body: Body<'_>) -> bool {
+    matches!(body, Body::Function(_) | Body::Method { .. })
+        && declarations(body).iter().any(|decl| {
+            matches!(
+                &decl.initializer,
+                InitialValueAssignmentKind::Array(ArrayInitialValueAssignment {
+                    spec: SpecificationKind::Inline(ArraySubranges {
+                        bounds: ArrayBounds::Variable(_),
+                        ..
+                    }),
+                    ..
+                })
+            )
+        })
+}
+
 /// Whether `decl`, a declaration of `body`, is a variable of its own or a
 /// global's, rather than a field of the body's instance, which the
 /// instance's type declares, or an access path, which names another
 /// variable.
 fn is_own_variable(body: Body<'_>, decl: &VarDecl) -> bool {
     match (body, &decl.var_type) {
-        (_, VariableType::Access) => false,
+        // A `VAR_STAT` is a global the execution model lists, held once, and
+        // a method's `VAR_INST` is a field of the instance.
+        (_, VariableType::Access | VariableType::VarStat | VariableType::VarInst) => false,
         (
             Body::Program(_) | Body::FunctionBlock(_),
             VariableType::Var | VariableType::Input | VariableType::Output | VariableType::InOut,
@@ -665,5 +817,18 @@ fn reported(span: &SourceSpan, pou: &SourceSpan) -> SourceSpan {
         pou.clone()
     } else {
         span.clone()
+    }
+}
+
+/// How a timer counts its `PT` and `ET` under the `TIME` storage policy
+/// `options` select (ADR-0088).
+fn timer_count(options: &ironplc_analyzer::CompilerOptions) -> ironplc_ir::lowered::TimerCount {
+    match options.policy_time_storage {
+        ironplc_container::policy::TimeStorage::SignedMilliseconds => {
+            ironplc_ir::lowered::TimerCount::Signed
+        }
+        ironplc_container::policy::TimeStorage::UnsignedMilliseconds => {
+            ironplc_ir::lowered::TimerCount::Unsigned
+        }
     }
 }

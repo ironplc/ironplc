@@ -1,0 +1,73 @@
+=====
+P2051
+=====
+
+.. problem-summary:: P2051
+
+This error occurs when ``REF=`` binds a reference to a function or method
+call whose result is not a reference. ``r REF= f.M();`` binds ``r`` to the
+reference ``M`` returns, so ``M`` must return a ``REFERENCE TO``, a
+``POINTER TO`` or a ``REF_TO`` type. A call that returns a value, such as an
+``INT``, has nothing to bind to: the value lives only until the statement
+ends.
+
+Example
+-------
+
+The following code will generate error P2051:
+
+.. code-block::
+
+   FUNCTION_BLOCK FB_Counter
+       VAR
+           count : INT;
+       END_VAR
+       METHOD GetCount : INT
+           GetCount := count;
+       END_METHOD
+   END_FUNCTION_BLOCK
+
+   PROGRAM Main
+       VAR
+           counter : FB_Counter;
+           r : REFERENCE TO INT;
+       END_VAR
+
+       r REF= counter.GetCount();  (* Error: GetCount returns an INT *)
+   END_PROGRAM
+
+To fix this error, return a reference from the method and bind it in the
+method's body:
+
+.. code-block::
+
+   TYPE
+       RINT : REFERENCE TO INT;
+   END_TYPE
+
+   FUNCTION_BLOCK FB_Counter
+       VAR
+           count : INT;
+       END_VAR
+       METHOD GetCount : RINT
+           GetCount REF= count;
+       END_METHOD
+   END_FUNCTION_BLOCK
+
+   PROGRAM Main
+       VAR
+           counter : FB_Counter;
+           r : REFERENCE TO INT;
+       END_VAR
+
+       r REF= counter.GetCount();  (* Correct: GetCount returns a reference *)
+   END_PROGRAM
+
+Alternatively, to keep the value rather than refer to it, assign it with
+``:=`` to a variable of the value's type.
+
+See Also
+--------
+
+- :ref:`ref-binding-a-call` — binding the reference a call returns
+- :doc:`P2032` — Reference type mismatch

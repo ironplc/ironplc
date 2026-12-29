@@ -14,6 +14,8 @@
 use ironplc_problems::Problem;
 use spec_test_macro::spec_test;
 
+mod source_projects;
+
 use crate::tools;
 use crate::tools::test_support::{
     ed2_options, source, with_program, COUNTER_PROGRAM, COUNTER_PROGRAM_WITH_TASK,
@@ -84,6 +86,7 @@ fn mcp_spec_req_stl_004_source_name_validation() {
     let errs = validate_sources(&[SourceInput {
         name: String::new(),
         content: String::new(),
+        project: None,
     }]);
     assert!(!errs.is_empty());
 
@@ -91,6 +94,7 @@ fn mcp_spec_req_stl_004_source_name_validation() {
     let errs = validate_sources(&[SourceInput {
         name: "a".repeat(257),
         content: String::new(),
+        project: None,
     }]);
     assert!(!errs.is_empty());
 
@@ -98,6 +102,7 @@ fn mcp_spec_req_stl_004_source_name_validation() {
     let errs = validate_sources(&[SourceInput {
         name: "f\0.st".into(),
         content: String::new(),
+        project: None,
     }]);
     assert!(!errs.is_empty());
 
@@ -105,6 +110,7 @@ fn mcp_spec_req_stl_004_source_name_validation() {
     let errs = validate_sources(&[SourceInput {
         name: "a\tb".into(),
         content: String::new(),
+        project: None,
     }]);
     assert!(!errs.is_empty());
 
@@ -113,10 +119,12 @@ fn mcp_spec_req_stl_004_source_name_validation() {
         SourceInput {
             name: "f.st".into(),
             content: String::new(),
+            project: None,
         },
         SourceInput {
             name: "f.st".into(),
             content: String::new(),
+            project: None,
         },
     ]);
     assert!(!errs.is_empty());
@@ -302,8 +310,19 @@ fn mcp_spec_req_tol_024_no_mcp_error_for_compiler_failures() {
 fn mcp_spec_req_tol_025_rejects_invalid_options() {
     let sources = source(VALID_PROGRAM);
 
-    // Missing dialect
+    // Neither profile nor dialect
     let resp = tools::check::build_response(&sources, &serde_json::json!({}));
+    assert!(!resp.ok);
+
+    // Unknown profile
+    let resp = tools::check::build_response(&sources, &serde_json::json!({"profile": "cobol"}));
+    assert!(!resp.ok);
+
+    // Unknown base set
+    let resp = tools::check::build_response(
+        &sources,
+        &serde_json::json!({"profile": "iec61131-3-ed2", "base_set": "cobol"}),
+    );
     assert!(!resp.ok);
 
     // Unknown dialect
@@ -484,6 +503,7 @@ fn mcp_spec_req_tol_036_cached_container_is_immutable_snapshot() {
     let other_sources = vec![SourceInput {
         name: "other.st".into(),
         content: "PROGRAM Other\nVAR\n  y : INT;\nEND_VAR\n  y := 2;\nEND_PROGRAM".into(),
+        project: None,
     }];
     let _resp2 = tools::compile::build_response(&other_sources, &options, false, &cache);
 
@@ -607,6 +627,7 @@ fn mcp_spec_req_tol_050_symbols_returns_declarations() {
     let sources = vec![SourceInput {
         name: "main.st".into(),
         content: "TYPE\nMyEnum : (A, B);\nEND_TYPE\nFUNCTION_BLOCK fb\nEND_FUNCTION_BLOCK\nFUNCTION f : INT\nVAR_INPUT a : INT; END_VAR\nf := a;\nEND_FUNCTION\nPROGRAM p\nVAR inst : fb; END_VAR\nEND_PROGRAM".into(),
+        project: None,
     }];
     let options = ed2_options();
     let resp = tools::symbols::build_response(&sources, &options, None);
@@ -638,6 +659,7 @@ fn mcp_spec_req_tol_052_function_entry_details() {
     let sources = vec![SourceInput {
         name: "main.st".into(),
         content: "FUNCTION f : INT\nVAR_INPUT a : INT; END_VAR\nf := a;\nEND_FUNCTION\nPROGRAM p\nVAR r : INT; END_VAR\nr := f(a := 1);\nEND_PROGRAM".into(),
+        project: None,
     }];
     let options = ed2_options();
     let resp = tools::symbols::build_response(&sources, &options, None);
@@ -666,6 +688,7 @@ fn mcp_spec_req_tol_054_symbols_pou_filter() {
     let sources = vec![SourceInput {
         name: "main.st".into(),
         content: "PROGRAM a\nEND_PROGRAM\nPROGRAM b\nVAR x : INT; END_VAR\nEND_PROGRAM".into(),
+        project: None,
     }];
     let options = ed2_options();
 
@@ -697,14 +720,15 @@ fn mcp_spec_req_tol_060_list_options_takes_no_inputs() {
     assert!(!response.dialects.is_empty());
 }
 
-/// REQ-TOL-mcp-061: The `list_options` tool returns a `dialects` array whose entries
-/// each contain `id`, `display_name`, and `description`.
+/// REQ-TOL-mcp-061: The `list_options` tool returns `profiles` and `dialects`
+/// arrays whose entries each contain `id`, `display_name`, and `description`.
 #[spec_test(REQ_TOL_mcp_061)]
 fn mcp_spec_req_tol_061_list_options_returns_dialects() {
-    use ironplc_parser::options::Dialect;
+    use ironplc_parser::options::{Dialect, Profile};
     let response = tools::list_options::build_response();
     assert_eq!(response.dialects.len(), Dialect::ALL.len());
-    for dialect in &response.dialects {
+    assert_eq!(response.profiles.len(), Profile::ALL.len());
+    for dialect in response.dialects.iter().chain(&response.profiles) {
         assert!(!dialect.id.is_empty(), "dialect id must be non-empty");
         assert!(
             !dialect.display_name.is_empty(),
@@ -726,7 +750,7 @@ fn mcp_spec_req_tol_062_list_options_returns_flags() {
     for flag in &response.flags {
         assert!(!flag.id.is_empty(), "flag id must be non-empty");
         match flag.flag_type.as_str() {
-            "bool" => assert!(flag.allowed_values.is_none()),
+            "bool" | "integer" => assert!(flag.allowed_values.is_none()),
             "enum" => assert!(
                 flag.allowed_values.as_ref().is_some_and(|v| !v.is_empty()),
                 "enum flag {} must list its allowed values",
@@ -767,6 +791,7 @@ fn mcp_spec_req_tol_063_option_ids_match_compiler_options_fields() {
             pd.option_key
         );
     }
+    assert!(flag_ids.contains(&CompilerOptions::DEFAULT_STRING_LENGTH_POLICY.option_key));
 }
 
 // ===========================================================================
@@ -865,6 +890,7 @@ fn mcp_spec_req_tol_200_project_manifest_returns_declarations() {
                   FUNCTION_BLOCK fb\nEND_FUNCTION_BLOCK\n\
                   PROGRAM p\nVAR inst : fb; END_VAR\nEND_PROGRAM"
             .into(),
+        project: None,
     }];
     let options = ed2_options();
 
@@ -951,6 +977,7 @@ fn mcp_spec_req_tol_210_project_io_returns_inputs() {
                   VAR button AT %IX0.0 : BOOL; END_VAR\n\
                   END_PROGRAM"
             .into(),
+        project: None,
     }];
     let options = ed2_options();
 
@@ -981,6 +1008,7 @@ fn mcp_spec_req_tol_211_project_io_returns_outputs() {
                   VAR marker AT %MX0.0 : BOOL; END_VAR\n\
                   END_PROGRAM"
             .into(),
+        project: None,
     }];
     let options = ed2_options();
 
@@ -1059,6 +1087,7 @@ fn mcp_spec_req_tol_221_pou_scope_unknown_pou() {
     let sources = vec![SourceInput {
         name: "main.st".into(),
         content: "FUNCTION_BLOCK Motor\nVAR fb_var : INT; END_VAR\nEND_FUNCTION_BLOCK\nPROGRAM Motor\nVAR prog_var : INT; END_VAR\nEND_PROGRAM".into(),
+        project: None,
     }];
     let options = ed2_options();
 
@@ -1151,6 +1180,7 @@ fn mcp_spec_req_tol_231_pou_lineage_unknown_pou() {
     let sources = vec![SourceInput {
         name: "main.st".into(),
         content: "PROGRAM Main\nEND_PROGRAM".into(),
+        project: None,
     }];
     let options = ed2_options();
 
@@ -1235,7 +1265,8 @@ fn mcp_spec_req_arc_011_file_id_from_string() {
     // Diagnostic file field should match the source name we provided
     let sources = vec![SourceInput {
         name: "my_file.st".into(),
-        content: "PROGRAM".into(), // parse error
+        content: "PROGRAM".into(), // parse error,
+        project: None,
     }];
     let options = ed2_options();
 
@@ -1264,17 +1295,139 @@ fn mcp_spec_req_arc_030_vm_resource_limits() {}
 #[ignore]
 fn mcp_spec_req_arc_031_reject_loosened_limits() {}
 
+/// Compiles `program` and runs it for `duration_ms` at a 100 ms cycle time,
+/// tracing `variables`, with `max_fuel` as the only tightened limit.
+fn run_with_fuel(
+    program: &str,
+    duration_ms: u64,
+    variables: &[&str],
+    max_fuel: Option<u64>,
+) -> tools::run::RunResponse {
+    use std::sync::Mutex;
+
+    use crate::cache::ContainerCache;
+    use crate::tools::run::{LimitOverrides, RunInput};
+
+    let cache = Mutex::new(ContainerCache::new(64, 64 * 1024 * 1024));
+    let compiled = tools::compile::build_response(&source(program), &ed2_options(), false, &cache);
+    assert!(compiled.ok, "diagnostics: {:?}", compiled.diagnostics);
+    let input = RunInput {
+        container_id: compiled.container_id.clone(),
+        container_base64: None,
+        duration_ms,
+        freewheeling_interval_ms: Some(100.0),
+        variables: variables.iter().map(|v| v.to_string()).collect(),
+        trace_outputs: false,
+        stimuli: vec![],
+        trace: None,
+        limits: Some(LimitOverrides {
+            max_fuel,
+            ..Default::default()
+        }),
+        tasks: None,
+    };
+    tools::run::build_response(&input, &cache)
+}
+
+/// Counts cycles, and from the third cycle on loops forever.
+const SPINS_ON_THIRD_CYCLE: &str = "PROGRAM Main
+VAR
+  Counter : INT;
+  Spin : INT;
+END_VAR
+  Counter := Counter + 1;
+  IF Counter >= 3 THEN
+    WHILE TRUE DO
+      Spin := Spin + 1;
+    END_WHILE;
+  END_IF;
+END_PROGRAM";
+
+/// REQ-ARC-mcp-032: a run that runs out of fuel in the middle of a cycle that
+/// never finishes stops with `"fuel"`, and reports the trace and final values
+/// of the last cycle that completed, not the partial writes of the one it
+/// stopped in.
 #[spec_test(REQ_ARC_mcp_032)]
-#[ignore]
-fn mcp_spec_req_arc_032_vm_terminates_on_limit() {}
+fn mcp_spec_req_arc_032_vm_terminates_on_limit() {
+    let resp = run_with_fuel(SPINS_ON_THIRD_CYCLE, 1_000, &["Main.Counter"], Some(1_000));
 
+    assert!(!resp.ok);
+    assert_eq!(resp.terminated_reason, "fuel");
+    assert_eq!(resp.trace.len(), 2);
+    // The third cycle set Counter to 3 before it began to spin.
+    assert_eq!(
+        resp.summary.final_values["Main.Counter"],
+        serde_json::Value::from(2)
+    );
+    assert!(resp
+        .diagnostics
+        .iter()
+        .any(|d| d["message"].as_str().unwrap_or("").contains("max_fuel")));
+}
+
+/// A program counting to 100 in a FOR loop every 100 ms cycle.
+const COUNTS_TO_100_EACH_CYCLE: &str = "PROGRAM Main
+VAR
+  i : INT;
+  n : INT;
+END_VAR
+  FOR i := 1 TO 100 DO
+    n := n + 1;
+  END_FOR;
+END_PROGRAM";
+
+/// REQ-ARC-mcp-033: `max_fuel` is one total for the whole invocation, not a
+/// per-cycle allowance: fuel for one cycle's loop is not enough for three
+/// cycles.
+///
+/// The VM's own conformance tests (REQ-FU-vm-003) show that every task and
+/// program instance spends the same fuel; this test cannot, because the
+/// compiler does not yet build a program with more than one instance.
 #[spec_test(REQ_ARC_mcp_033)]
-#[ignore]
-fn mcp_spec_req_arc_033_fuel_shared_across_tasks() {}
+fn mcp_spec_req_arc_033_fuel_shared_across_tasks() {
+    // About 100 loop passes per cycle: room for one cycle, not for three.
+    let fuel = Some(150);
 
+    let one_cycle = run_with_fuel(COUNTS_TO_100_EACH_CYCLE, 100, &["Main.n"], fuel);
+    assert_eq!(
+        one_cycle.terminated_reason, "completed",
+        "{:?}",
+        one_cycle.diagnostics
+    );
+    assert_eq!(
+        one_cycle.summary.final_values["Main.n"],
+        serde_json::Value::from(100)
+    );
+
+    let three_cycles = run_with_fuel(COUNTS_TO_100_EACH_CYCLE, 300, &["Main.n"], fuel);
+    assert_eq!(three_cycles.terminated_reason, "fuel");
+    assert_eq!(three_cycles.trace.len(), 1);
+    assert_eq!(
+        three_cycles.summary.final_values["Main.n"],
+        serde_json::Value::from(100)
+    );
+}
+
+/// REQ-ARC-mcp-034: a run that finishes is `"completed"`; one that traps is
+/// `"error"`, except that running out of fuel is `"fuel"` (covered by
+/// REQ-ARC-mcp-032).
 #[spec_test(REQ_ARC_mcp_034)]
-#[ignore]
-fn mcp_spec_req_arc_034_terminated_reason_completed_or_error() {}
+fn mcp_spec_req_arc_034_terminated_reason_completed_or_error() {
+    let completed = run_with_fuel(COUNTER_PROGRAM, 300, &["Main.Counter"], None);
+    assert!(completed.ok, "diagnostics: {:?}", completed.diagnostics);
+    assert_eq!(completed.terminated_reason, "completed");
+
+    let divides_by_zero = "PROGRAM Main
+VAR
+  Zero : INT := 0;
+  Counter : INT;
+END_VAR
+  Counter := 10 / Zero;
+END_PROGRAM";
+    let error = run_with_fuel(divides_by_zero, 300, &["Main.Counter"], None);
+    assert!(!error.ok);
+    assert_eq!(error.terminated_reason, "error");
+}
 
 #[spec_test(REQ_ARC_mcp_035)]
 #[ignore]

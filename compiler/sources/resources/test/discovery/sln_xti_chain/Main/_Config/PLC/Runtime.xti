@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<TcSmItem xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" TcSmVersion="1.0" TcVersion="3.1.4024.0" ClassName="CNestedPlcProjDef">
+	<Project GUID="{6DADE760-7FAC-4830-92BA-478C8595D670}" Name="Runtime" PrjFilePath="..\..\Runtime\Runtime.plcproj" TmcFilePath="..\..\Runtime\Runtime.tmc" ReloadTmc="true" AmsPort="851" FileArchiveSettings="#x000e"/>
+</TcSmItem>
