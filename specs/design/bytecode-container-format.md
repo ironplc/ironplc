@@ -73,7 +73,7 @@ Per-file source integrity lives in the debug section's `SOURCE_FILE_TABLE` (tag 
 | Requirement | Offset | Field | Type | Description |
 |-------------|--------|-------|------|-------------|
 | **REQ-CF-container-002** | 0 | magic | u32 | `0x49504C43` ("IPLC" in ASCII) |
-| **REQ-CF-container-003** | 4 | format_version | u16 | Container format version (currently 7; bumped to 2 from 1 by ADR-0033 opcode-encoding migration, then to 3 by ADR-0035 WSTRING string-header/constant-pool encoding tags, then to 4 by ADR-0054 explicit array element stride, then to 5 by retiring the BCD and `STRING_TO_*` builtin func_ids from before [behavior policies](behavior-policies.md), then to 6 by ADR-0087, under which the `LTIME` debug type tag counts nanoseconds, then to 7 by ADR-0089, for the object table that ends the type section) |
+| **REQ-CF-container-003** | 4 | format_version | u16 | Container format version (currently 8; bumped to 2 from 1 by ADR-0033 opcode-encoding migration, then to 3 by ADR-0035 WSTRING string-header/constant-pool encoding tags, then to 4 by ADR-0054 explicit array element stride, then to 5 by retiring the BCD and `STRING_TO_*` builtin func_ids from before [behavior policies](behavior-policies.md), then to 6 by ADR-0087, under which the `LTIME` debug type tag counts nanoseconds, then to 7 by ADR-0089, for the object table that ends the type section, then to 8 by ADR-0089, for the form each instruction that follows a reference to a value states) |
 | | 6 | profile | u8 | Reserved for future VM profile definitions; must be zero |
 | **REQ-CF-container-007** | 7 | flags | u8 | Bit 0: has system uptime variables (`FLAG_HAS_SYSTEM_UPTIME`), which occupy variable slots 0 and 1, so a container setting it must declare at least two variables (rejected at load with trap `V9019` otherwise); Bit 1: has debug section (`FLAG_HAS_DEBUG_SECTION`); Bit 2: has type section (`FLAG_HAS_TYPE_SECTION`); Bit 3: has the time of day variable (`FLAG_HAS_SYSTEM_TIME_OF_DAY`), in slot 2 when bit 0 is set and in slot 0 otherwise, which must be declared likewise; bits 4–7 reserved. No bit indicates a signature section (see below) |
 | | 8 | content_hash | [u8; 32] | BLAKE3 over the masked header, task table, type section, constant pool and code section (see Content Hash Scope). All zeros means no hash was computed |
@@ -280,7 +280,7 @@ A form says how the value fills its slot. A value narrower than 32 bits is exten
 
 **REQ-CF-container-049** A slot object is 4 bytes: `var_index` (u16), then `held_type` (u16). A run object is 8 bytes: `data_offset` (u32), `held_type` (u16), then 2 reserved bytes.
 
-A slot object is a slot of the variable table. When its held type is a scalar or a reference, the slot holds the value. When it is a string, an array or a structure, the slot holds the offset of the variable's run of the data region.
+A slot object is a slot of the variable table. When its held type is a scalar or a reference, the slot holds the value. When it is a string, an array or a structure, the slot holds the offset of the variable's run of the data region, and the table lists that run too, as a run object of the same held type: the VM follows a reference to the slot only to a run the table lists ([REQ-PMM-vm-009](pointer-memory-model.md#what-the-bytecode-vm-checks)).
 
 A run object is a run of the data region. It starts at `data_offset`, and its size is the size of a value of its held type.
 
@@ -828,7 +828,7 @@ Per-variable migration (adding a variable while preserving others) is an advance
 
 ## Versioning
 
-The `format_version` field allows future changes to the container format. The VM must reject versions it does not support. The current version is 7 (`FORMAT_VERSION`; see the header table for the history), and the reader rejects any other value.
+The `format_version` field allows future changes to the container format. The VM must reject versions it does not support. The current version is 8 (`FORMAT_VERSION`; see the header table for the history), and the reader rejects any other value.
 
 Rules for version increments:
 - Adding new optional sections → minor version (backward compatible)

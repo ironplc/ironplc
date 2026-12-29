@@ -53,6 +53,7 @@ mod compile_loops;
 mod compile_method;
 mod compile_mux;
 mod compile_not_implemented_location;
+mod compile_object_table;
 mod compile_program;
 mod compile_program_count;
 mod compile_ref;

@@ -4,17 +4,19 @@ V9005
 
 .. problem-summary:: V9005
 
-The VM tried to access a variable table slot that does not exist, or followed
-a reference whose value is not the location of a variable. This is an
-internal error: the compiler allocated too few variable slots, or let a
-program store a value that is not a reference in a reference.
+The VM tried to access a variable table slot that does not exist, or one
+that the code that is running may not use. This is an internal error: the
+compiler allocated too few variable slots, or named a slot of another part
+of the program.
 
-The compiler keeps a program from making such a reference. A reference takes
-only ``REF()``, ``ADR()``, ``NULL`` or another reference, and only one to a
-type that is stored the same way as the type it refers to, with
-``--allow-ref-type-punning`` too. A program therefore cannot make a reference
-out of a number, or out of the storage of another reference: the compiler
-reports :doc:`/reference/compiler/problems/P2032` instead.
+Every variable of a program has a slot in one table. Each part of the
+program, such as a function or a function block, may use only its own run of
+slots, so that a fault in one part cannot change the variables of another.
+The VM checks each slot an instruction names against the table and against
+that run before it reads or writes the slot.
+
+A reference whose value does not name a variable is reported separately, as
+:doc:`V4012`.
 
 .. include:: ../../../includes/internal-vm-error-cause.rst
 
@@ -23,6 +25,5 @@ reports :doc:`/reference/compiler/problems/P2032` instead.
 See Also
 --------
 
-- :doc:`/reference/compiler/problems/P2032` — Reference type mismatch
+- :doc:`V4012` — Reference names no variable
 - :doc:`V4004` — Dereference of a ``NULL`` reference
-- :doc:`/reference/language/data-types/derived/reference-types` — Reference types

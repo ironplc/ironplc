@@ -5,7 +5,7 @@
 //! through them (`body/`).
 
 use crate::access::Named;
-use ironplc_container::{opcode, VarIndex};
+use ironplc_container::{opcode, ValueForm, VarIndex};
 use ironplc_ir::Diagnostic;
 use paste::paste;
 
@@ -18,10 +18,11 @@ pub(crate) fn emit_null(emitter: &mut Emitter, ctx: &mut CompileContext) {
     emitter.emit_load_const_i64(pool_index);
 }
 
-/// Loads the value of the variable a `VAR_IN_OUT` parameter refers to.
-pub(crate) fn emit_load_in_out(emitter: &mut Emitter, ref_slot: VarIndex) {
+/// Loads the value, held as `form`, of the variable a `VAR_IN_OUT`
+/// parameter refers to.
+pub(crate) fn emit_load_in_out(emitter: &mut Emitter, ref_slot: VarIndex, form: ValueForm) {
     emitter.emit_load_var_i64(ref_slot);
-    emitter.emit_load_indirect();
+    emitter.emit_load_indirect(form);
 }
 
 /// Result of classifying a comparison expression as a fusable

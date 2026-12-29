@@ -12,8 +12,8 @@ use std::path::Path;
 use ironplc_container::opcode;
 use ironplc_container::opcode::{DecodeStop, DecodedInstruction, Instruction, Operand};
 use ironplc_container::{
-    ConstType, Container, FLAG_HAS_DEBUG_SECTION, FLAG_HAS_SYSTEM_TIME_OF_DAY,
-    FLAG_HAS_SYSTEM_UPTIME, FLAG_HAS_TYPE_SECTION,
+    ConstType, Container, ScalarForm, ValueForm, FLAG_HAS_DEBUG_SECTION,
+    FLAG_HAS_SYSTEM_TIME_OF_DAY, FLAG_HAS_SYSTEM_UPTIME, FLAG_HAS_TYPE_SECTION,
 };
 use serde_json::{json, Value};
 
@@ -350,6 +350,7 @@ fn format_operand(
         Operand::CmpOp => (format_cmp_op(bytes[0]).to_string(), None),
         Operand::MaxLength => (format!("max_len: {}", read_u16(bytes, 0)), None),
         Operand::CharWidth => (format!("char_width: {}", bytes[0]), None),
+        Operand::ValueForm => (format!("form: {}", format_value_form(bytes[0])), None),
         Operand::NumFields => (format!("num_fields: {}", bytes[0]), None),
         Operand::FieldVarOffset => (format!("fields[{}]", read_u16(bytes, 0)), None),
         Operand::ParamVarOffset => (format!("params[{}]", read_u16(bytes, 0)), None),
@@ -364,6 +365,23 @@ fn instruction_json(offset: usize, opcode: &str, operands: String, comment: Stri
         "operands": operands,
         "comment": comment,
     })
+}
+
+/// Names the form an access through a reference states its value is held
+/// in: a scalar's width and sign, or a reference.
+fn format_value_form(form: u8) -> String {
+    let name = match ValueForm::from_u8(form) {
+        Ok(ValueForm::Scalar(ScalarForm::Bool)) => "BOOL",
+        Ok(ValueForm::Scalar(ScalarForm::S8)) => "S8",
+        Ok(ValueForm::Scalar(ScalarForm::U8)) => "U8",
+        Ok(ValueForm::Scalar(ScalarForm::S16)) => "S16",
+        Ok(ValueForm::Scalar(ScalarForm::U16)) => "U16",
+        Ok(ValueForm::Scalar(ScalarForm::B32)) => "B32",
+        Ok(ValueForm::Scalar(ScalarForm::B64)) => "B64",
+        Ok(ValueForm::Reference) => "REF",
+        Err(_) => return format!("UNKNOWN({form})"),
+    };
+    name.to_string()
 }
 
 /// Names the comparison operator a `CMP_BR_*` instruction branches on.
@@ -556,7 +574,7 @@ mod tests {
     fn disassemble_when_steel_thread_then_header_has_format_version() {
         let container = steel_thread_container();
         let result = disassemble(&container);
-        assert_eq!(result["header"]["formatVersion"], 7);
+        assert_eq!(result["header"]["formatVersion"], 8);
     }
 
     #[test]
@@ -747,7 +765,7 @@ mod tests {
         tmp.flush().unwrap();
 
         let result = disassemble_file(tmp.path());
-        assert_eq!(result["header"]["formatVersion"], 7);
+        assert_eq!(result["header"]["formatVersion"], 8);
         assert_eq!(result["header"]["numVariables"], 2);
     }
 
@@ -1234,6 +1252,36 @@ mod tests {
             in2_b[3],
             opcode::RET_VOID,
         ]
+    }
+
+    /// An access through a reference shows the form it states by name, and
+    /// a form byte that names none as the byte.
+    #[rstest]
+    #[case::bool(0, "form: BOOL")]
+    #[case::signed_8(1, "form: S8")]
+    #[case::unsigned_8(2, "form: U8")]
+    #[case::signed_16(3, "form: S16")]
+    #[case::unsigned_16(4, "form: U16")]
+    #[case::bits_32(5, "form: B32")]
+    #[case::bits_64(6, "form: B64")]
+    #[case::reference(7, "form: REF")]
+    #[case::no_form(8, "form: UNKNOWN(8)")]
+    fn decode_when_indirect_then_operand_names_the_form(#[case] form: u8, #[case] expected: &str) {
+        let load = first_instruction(vec![opcode::LOAD_INDIRECT, form, opcode::RET_VOID]);
+        assert_eq!(load["opcode"], "LOAD_INDIRECT");
+        assert_eq!(load["operands"], expected);
+
+        let store = first_instruction(vec![
+            opcode::STORE_ARRAY_DEREF,
+            1,
+            0,
+            2,
+            0,
+            form,
+            opcode::RET_VOID,
+        ]);
+        assert_eq!(store["opcode"], "STORE_ARRAY_DEREF");
+        assert_eq!(store["operands"], format!("ref[1], desc[2], {expected}"));
     }
 
     #[test]

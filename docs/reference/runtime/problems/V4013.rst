@@ -1,0 +1,45 @@
+=====
+V4013
+=====
+
+.. problem-summary:: V4013
+
+The program read or wrote through a reference, and the access does not fit
+the variable the reference names.
+
+Each time the program follows a reference, the runtime compares the access
+with the variable the reference names, as the program file records it. The
+program stops, and nothing is read or written, when the access:
+
+* reaches past the end of the variable, such as an element that an array
+  does not have
+* starts inside a value, such as the second byte of an ``INT``
+* reads or writes a value that is stored another way than the one that is
+  there, such as a ``BYTE`` where a ``STRING`` is, or an ``INT`` where a
+  ``UINT`` is
+* reaches a string whose stored length or encoding is not the one the
+  variable was declared with, or would copy such a string over it
+
+Without the check, such an access would read or change the memory of
+another variable.
+
+The compiler refuses the accesses it can see do not fit, when a reference
+is assigned: it reports :doc:`/reference/compiler/problems/P2032` for a
+reference to a type that is stored another way than the variable. This
+error reports the ones that only show when the program runs.
+
+To resolve:
+
+* Point the reference at a variable of the type the reference is declared
+  with.
+* Keep an index that is used through a reference to an array inside the
+  array the reference names, not only inside the bounds of the reference's
+  type.
+
+See Also
+--------
+
+- :doc:`V4012` — Reference names no variable
+- :doc:`V4005` — Array index out of bounds
+- :doc:`/reference/compiler/problems/P2032` — Reference type mismatch
+- :doc:`/reference/language/data-types/derived/reference-types` — Reference types

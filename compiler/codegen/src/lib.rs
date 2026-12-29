@@ -58,6 +58,7 @@ mod held_instances;
 mod instance_arrays;
 mod layout;
 mod method_calls;
+mod objects;
 mod optimize;
 #[cfg(test)]
 mod read_only_vars_tests;

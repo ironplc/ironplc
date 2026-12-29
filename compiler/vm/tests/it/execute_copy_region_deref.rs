@@ -1,13 +1,19 @@
 //! VM tests for `COPY_REGION_DEREF`: a whole array or structure copied into
 //! the one a reference refers to, a data-region reference or a variable
-//! reference.
+//! reference, after the check every access through a reference makes
+//! against the variable the reference names
+//! (`specs/design/pointer-memory-model.md`, "The check").
 
 use crate::common::{freewheeling_task, load_and_start, program_instance, VmBuffers};
 use ironplc_container::opcode;
 use ironplc_container::reference::data_region_reference;
-use ironplc_container::{Container, ContainerBuilder, FunctionId, ProgramInstanceEntry, VarIndex};
+use ironplc_container::{
+    Container, ContainerBuilder, FunctionId, HeldType, ObjectTable, ProgramInstanceEntry,
+    RunObject, ScalarForm, SlotObject, VarIndex,
+};
 use ironplc_vm::error::Trap;
 use rstest::rstest;
+use spec_test_macro::spec_test;
 use std::time::Duration;
 
 /// The destination's offset in the data region, and the source's: two
@@ -26,6 +32,45 @@ const REF_VAR: u16 = 2;
 const READ_VAR: u16 = 3;
 const OTHER_INSTANCE_VAR: u16 = 4;
 const NUM_VARIABLES: u16 = 5;
+
+/// How many 8-byte slots the destination has, as the object table lists
+/// it: an array of four 32-bit values.
+const DST_SLOTS: u32 = 4;
+
+/// The variables a reference can name: the destination, by the slot that
+/// holds its offset and by its run, the variable that holds the reference,
+/// which is one value in a slot, and the other instance's variable.
+fn objects() -> ObjectTable {
+    ObjectTable {
+        held_types: vec![
+            HeldType::Scalar(ScalarForm::B32),
+            HeldType::Array {
+                element: 0,
+                count: DST_SLOTS,
+                stride: 8,
+            },
+            HeldType::Reference,
+        ],
+        slots: vec![
+            SlotObject {
+                var_index: VarIndex::new(DST_VAR),
+                held_type: 1,
+            },
+            SlotObject {
+                var_index: VarIndex::new(REF_VAR),
+                held_type: 2,
+            },
+            SlotObject {
+                var_index: VarIndex::new(OTHER_INSTANCE_VAR),
+                held_type: 1,
+            },
+        ],
+        runs: vec![RunObject {
+            data_offset: DST_OFFSET as u32,
+            held_type: 1,
+        }],
+    }
+}
 
 /// Function ids: the instance under test's init and scan, and the idle
 /// instance's `RET_VOID`, which serves as both its init and its scan.
@@ -77,7 +122,8 @@ fn deref_container(dst_elements: u32, src_elements: u32, reference: u64) -> Cont
         .add_i32_constant(SRC_OFFSET)
         .add_i64_constant(reference as i64)
         .add_i32_constant(0)
-        .add_i32_constant(SEED);
+        .add_i32_constant(SEED)
+        .object_table(objects());
     // Distinct element types keep the two descriptors apart when their sizes
     // agree: both are 8-byte slots.
     assert_eq!(builder.add_array_descriptor(0, dst_elements, 0), 0);
@@ -127,37 +173,57 @@ fn execute_when_copy_region_deref_of_null_then_null_dereference() {
     );
 }
 
-/// A slot holding a value of neither form, bits a type-punned program
-/// wrote, traps rather than naming the variable at `value & 0xFFFF`. Each
-/// of these values truncates to var[0], the destination's own variable, so
-/// a truncating read would have reached the destination as if the
-/// reference were sound. A well-formed data-region reference is a
-/// destination this instruction accepts; one with a bit above the tag set
-/// as well is not.
+/// A reference that names no variable on the object table traps: a
+/// variable the table does not list, a byte no listed run holds, a value
+/// of neither form, and a listed variable of another program instance,
+/// whose slot is not read as the destination's offset.
 #[rstest]
+#[case::unlisted_variable(u64::from(SRC_VAR))]
+#[case::unlisted_byte(data_region_reference(SRC_OFFSET as u32))]
 #[case::data_region_tag_with_a_higher_bit(data_region_reference(0) | 1 << 33)]
 #[case::bit_above_the_tag(1 << 33)]
 #[case::just_past_the_variable_indices(u64::from(u16::MAX) + 1)]
-fn execute_when_copy_region_deref_of_forged_reference_then_invalid_variable_index(
-    #[case] reference: u64,
-) {
+#[case::other_instance(u64::from(OTHER_INSTANCE_VAR))]
+fn execute_when_copy_region_deref_names_no_variable_then_invalid_reference(#[case] reference: u64) {
     assert_eq!(
         run(&deref_container(4, 4, reference)),
-        Err(Trap::InvalidVariableIndex(VarIndex::new(u16::MAX)))
+        Err(Trap::InvalidReference(reference))
     );
 }
 
-/// A variable reference into another program instance's partition is
-/// outside the instance's scope, as it is for `LOAD_INDIRECT`; the other
-/// instance's slot is not read as the destination's offset.
-#[test]
-fn execute_when_copy_region_deref_into_other_instance_then_invalid_variable_index() {
+/// REQ-PMM-vm-006: a copy that is not of whole values of the variable
+/// traps: one longer than what is left of the variable from the byte the
+/// reference names, one that starts inside a value, and one whose
+/// destination is one value in a slot.
+#[spec_test(REQ_PMM_vm_006)]
+#[rstest]
+#[case::longer_than_what_is_left(4, data_region_reference(8), 8)]
+#[case::inside_a_value(2, data_region_reference(4), 4)]
+#[case::one_value_in_a_slot(1, u64::from(REF_VAR), 0)]
+fn execute_when_copy_region_deref_does_not_fit_then_access_does_not_fit(
+    #[case] elements: u32,
+    #[case] reference: u64,
+    #[case] offset: u32,
+) {
     assert_eq!(
-        run(&deref_container(4, 4, u64::from(OTHER_INSTANCE_VAR))),
-        Err(Trap::InvalidVariableIndex(VarIndex::new(
-            OTHER_INSTANCE_VAR
-        )))
+        run(&deref_container(elements, elements, reference)),
+        Err(Trap::AccessDoesNotFit { reference, offset })
     );
+}
+
+/// A copy of fewer slots than the variable has, from an element on, fits:
+/// two slots into the last two of the destination's four.
+#[test]
+fn execute_when_copy_region_deref_of_part_of_variable_then_copies() {
+    let container = deref_container(2, 2, data_region_reference(16));
+    let mut bufs = VmBuffers::from_container(&container);
+    {
+        let mut vm = load_and_start(&container, &mut bufs).unwrap();
+        vm.run_round(Duration::ZERO).unwrap();
+    }
+
+    assert_eq!(&bufs.data_region[0..16], &[0u8; 16]);
+    assert_eq!(&bufs.data_region[16..24], &i64::from(SEED).to_le_bytes());
 }
 
 /// The two ends are sized from their descriptors, as `COPY_REGION`'s are.
@@ -172,12 +238,14 @@ fn execute_when_copy_region_deref_descriptors_disagree_then_region_size_mismatch
     );
 }
 
-/// A data-region reference whose region runs past the data region traps
-/// rather than writing outside it.
+/// A data-region reference past every listed run names no variable, so
+/// the copy writes nothing outside the data region.
 #[test]
-fn execute_when_copy_region_deref_past_data_region_then_out_of_bounds() {
+fn execute_when_copy_region_deref_past_data_region_then_invalid_reference() {
+    let reference = data_region_reference(48);
+
     assert_eq!(
-        run(&deref_container(4, 4, data_region_reference(48))),
-        Err(Trap::DataRegionOutOfBounds(48))
+        run(&deref_container(4, 4, reference)),
+        Err(Trap::InvalidReference(reference))
     );
 }

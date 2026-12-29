@@ -90,6 +90,21 @@ pub enum Trap {
     /// runs. Codegen writes a table that fits, so the container was built
     /// by hand or changed after it was compiled.
     InvalidObjectTable(ObjectTableDefect),
+    /// A reference that is not null names no variable on the object table:
+    /// its value is the number of no slot, and the offset of no byte, that
+    /// a reference can name (ADR-0089). The value is the reference's.
+    InvalidReference(u64),
+    /// An access through a reference does not fit the variable the
+    /// reference names (ADR-0089): at the byte `offset` of that variable
+    /// there is no value held the way the access states, or the access
+    /// reaches past the variable. `reference` is the reference's value.
+    AccessDoesNotFit {
+        reference: u64,
+        offset: u32,
+    },
+    /// An instruction that follows a reference states the form of the value
+    /// it reads or writes with a byte that states none.
+    InvalidValueForm(u8),
     /// A `COPY_REGION` named a destination and a source whose array
     /// descriptors describe spans of different byte sizes.
     ///
@@ -305,6 +320,18 @@ impl fmt::Display for Trap {
             Trap::InvalidObjectTable(defect) => {
                 write!(f, "invalid object table: {defect}")
             }
+            Trap::InvalidReference(reference) => {
+                write!(f, "reference {reference:#x} names no variable")
+            }
+            Trap::AccessDoesNotFit { reference, offset } => {
+                write!(
+                    f,
+                    "access at byte {offset} through reference {reference:#x} does not fit the variable it names"
+                )
+            }
+            Trap::InvalidValueForm(value) => {
+                write!(f, "invalid value form byte: {value}")
+            }
             Trap::RegionSizeMismatch {
                 dst_bytes,
                 src_bytes,
@@ -502,6 +529,12 @@ mod tests {
         Trap::InvalidObjectTable(ObjectTableDefect::RunOutOfRange { data_offset: 8 }),
         "invalid object table: the run at byte 8 ends outside the data region"
     )]
+    #[case(Trap::InvalidReference(70000), "reference 0x11170 names no variable")]
+    #[case(
+        Trap::AccessDoesNotFit { reference: 3, offset: 16 },
+        "access at byte 16 through reference 0x3 does not fit the variable it names"
+    )]
+    #[case(Trap::InvalidValueForm(9), "invalid value form byte: 9")]
     #[case(
         Trap::StringCapacityExceeded { capacity: 4, length: 5 },
         "string value of 5 code units exceeds its capacity of 4"
@@ -579,6 +612,9 @@ mod tests {
         Trap::InvalidObjectTable(ObjectTableDefect::RunOutOfRange { data_offset: 8 }),
         "V9022"
     )]
+    #[case(Trap::InvalidReference(70000), "V4012")]
+    #[case(Trap::AccessDoesNotFit { reference: 3, offset: 16 }, "V4013")]
+    #[case(Trap::InvalidValueForm(9), "V9023")]
     fn v_code_when_variant_then_expected(#[case] trap: Trap, #[case] expected: &str) {
         assert_eq!(trap.v_code(), expected);
     }
@@ -589,6 +625,15 @@ mod tests {
         assert_eq!(Trap::NegativeExponent.exit_code(), 1);
         assert_eq!(Trap::NegativeShiftRight.exit_code(), 1);
         assert_eq!(Trap::NullDereference.exit_code(), 1);
+        assert_eq!(Trap::InvalidReference(70000).exit_code(), 1);
+        assert_eq!(
+            Trap::AccessDoesNotFit {
+                reference: 3,
+                offset: 16
+            }
+            .exit_code(),
+            1
+        );
         assert_eq!(Trap::WatchdogTimeout(TaskId::new(0)).exit_code(), 1);
         assert_eq!(
             Trap::ArrayIndexOutOfBounds {
@@ -684,5 +729,6 @@ mod tests {
                 .exit_code(),
             3
         );
+        assert_eq!(Trap::InvalidValueForm(9).exit_code(), 3);
     }
 }

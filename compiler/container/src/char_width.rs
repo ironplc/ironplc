@@ -24,7 +24,7 @@ use crate::ContainerError;
 /// The discriminants match the on-disk encoding used by the string header,
 /// the constant-pool encoding tag, and the `char_width` operand of
 /// `STR_INIT` — so `width as u8` round-trips through the bytecode.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(u8)]
 pub enum CharWidth {
     /// STRING: Latin-1, one byte per character.

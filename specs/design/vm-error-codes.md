@@ -59,6 +59,8 @@ Errors caused by the user's program logic.
 | V4009 | BcdOverflow | Value has more digits than the BCD bit string holds |
 | V4010 | OutOfFuel | Out of fuel ([VM Fuel](vm-instruction-budget.md)) |
 | V4011 | NegativeShiftRight | Right shift of a negative integer |
+| V4012 | InvalidReference | Reference names no variable |
+| V4013 | AccessDoesNotFit | Access through a reference does not fit the variable it names |
 
 #### V6xxx — File system / IO errors (exit code 2)
 
@@ -105,6 +107,7 @@ Errors that indicate a VM invariant was violated.
 | V9020 | CallStackUnderflow | Call stack underflow |
 | V9021 | StringCapacityExceeded | String value exceeds its capacity |
 | V9022 | InvalidObjectTable | Object table does not describe the container's storage |
+| V9023 | InvalidValueForm | Invalid value form byte |
 
 ### CLI output format
 

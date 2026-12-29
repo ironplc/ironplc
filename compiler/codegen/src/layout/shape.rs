@@ -70,7 +70,7 @@ pub(super) mod tests {
 
     /// The lowered program of `source`, and the type of the field `name` of
     /// its program.
-    pub(in crate::layout) fn field_type(source: &str, name: &str) -> (Program, TypeId) {
+    pub(crate) fn field_type(source: &str, name: &str) -> (Program, TypeId) {
         let options = ironplc_parser::options::CompilerOptions::default();
         let library =
             ironplc_parser::parse_program(source, &ironplc_ir::FileId::default(), &options)

@@ -1086,8 +1086,8 @@ in a variable by loading it and then what it refers to: a read of `pp^^`
 loads the reference variable `pp`, follows it to the reference `pp^` with
 `LOAD_INDIRECT`, and follows that with another; a store to `pp^^` pushes the
 value, loads the reference `pp^` the same way, and stores through it with
-`STORE_INDIRECT`. Each level null-checks and range-checks as a reference in
-a variable does (V4004, V9005).
+`STORE_INDIRECT`. Each level null-checks as a reference in a variable does
+(V4004), and is checked against the variable it names (V4012, V4013).
 
 **REQ-LOW-lowering-033** A `VAR_IN_OUT` parameter is a variable of reference
 type, every access to it carries an explicit `Deref`, and the matching argument
@@ -2130,7 +2130,9 @@ own variable. The layout records where in the data region each `STRING` or
 The VM checks a `LOAD_VAR` against the scope of the body that runs it, and the
 scope of a function block, method or function covers only its own variables,
 not the callee's. A `LOAD_INDIRECT` is checked against the program instance's
-scope, which covers them, as it is for a `VAR_IN_OUT` argument. So a store
+scope, which covers them, and against the object table, where the backend
+lists the callee's variable (REQ-PMM-codegen-022), as it is for a
+`VAR_IN_OUT` argument. So a store
 reads a scalar output through a reference to the callee's variable, in every
 body, the program's included. A string output is in the data region, which
 has no scope, and is read directly.

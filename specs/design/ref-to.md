@@ -423,41 +423,38 @@ V4004,NullDereference,Null reference dereference during program execution,false
 ```rust
 impl Slot {
     pub fn null_ref() -> Slot { Slot(u64::MAX) }
-    pub fn is_null_ref(&self) -> bool { self.0 == u64::MAX }
-    pub fn as_var_index(&self) -> Result<u16, Trap> {
-        if self.is_null_ref() {
-            Err(Trap::NullDereference)
-        } else if self.0 > u16::MAX as u64 {
-            Err(Trap::InvalidVariableIndex(self.0 as u16))
-        } else {
-            Ok(self.0 as u16)
-        }
+    pub fn is_null_ref(self) -> bool { self.0 == u64::MAX }
+    pub fn as_var_index(self) -> Option<VarIndex> {
+        u16::try_from(self.0).ok().map(VarIndex::new)
     }
 }
 ```
 
-The range check (`self.0 > u16::MAX`) is a defense-in-depth measure. The compile-time type system prevents non-reference values from reaching `as_var_index()`, but a codegen bug could produce an out-of-range index. Without this check, `self.0 as u16` would silently truncate, causing access to the **wrong variable** with no error. The range check converts this into a clean trap using the existing `Trap::InvalidVariableIndex` (V9005, exit code 3 — internal error), which correctly classifies an out-of-range index as a compiler bug rather than a user program error.
+`as_var_index` gives no index for a value above `u16::MAX`, where `self.0 as u16` would silently truncate and reach the **wrong variable** with no error.
 
 **Failure mode severity distinction:**
 - `Trap::NullDereference` (V4004, exit code 1) — user program error, recoverable by fixing the program logic
-- `Trap::InvalidVariableIndex` (V9005, exit code 3) — internal compiler error, should never occur if codegen is correct
+- `Trap::InvalidReference` (V4012, exit code 1) — the reference names no variable the program file lists. [Pointers and the Bytes of a Value](pointer-memory-model.md#the-trap) gives the reason for its class
+- `Trap::AccessDoesNotFit` (V4013, exit code 1) — the variable the reference names does not hold what the access reads or writes
+- `Trap::InvalidVariableIndex` (V9005, exit code 3) — the instruction itself names a variable outside the scope of the code that runs it; an internal compiler error, which should never occur if codegen is correct
 
 ### Opcode Handlers — `compiler/vm/src/vm.rs`
 
 **`LOAD_INDIRECT`** and **`STORE_INDIRECT`** (`compiler/vm/src/indirect.rs`):
 1. Pop the reference slot (and, for a store, then the value)
 2. Trap on the null sentinel
-3. A variable reference: `entry_scope.check_access(index)`, then `variables.load(index)` or `variables.store(index, value)`
-4. A data-region reference, which a `VAR_IN_OUT` argument `arr[i]` or `s.x` passes ([var-in-out-parameters.md](var-in-out-parameters.md#references)): check that the 8-byte slot fits in the data region, then read or write it
-5. Any other value traps as an invalid variable index
+3. A variable reference: `entry_scope.check_access(index)`, and the slot is one the object table lists
+4. A data-region reference, which a `VAR_IN_OUT` argument `arr[i]` or `s.x` passes ([var-in-out-parameters.md](var-in-out-parameters.md#references)): the byte is in a run the object table lists
+5. Any other value names no variable, and traps
+6. The variable holds one value there, in the form the instruction states; then read or write it
 
-Both follow the exact same safety pattern as existing `LOAD_VAR`/`STORE_VAR` (scope check + variable table access), plus the null and range checks.
+[Pointers and the Bytes of a Value](pointer-memory-model.md#what-the-bytecode-vm-checks) holds the rules of steps 3 to 6.
 
 ## Performance Considerations
 
 ### Indirect Access Overhead
 
-Each `LOAD_INDIRECT` / `STORE_INDIRECT` performs: one stack pop, one null check, one range check, one scope check, and one variable table access. A direct `LOAD_VAR_I64` performs only a variable table access. The indirect path is roughly 3-4x more instructions per access.
+Each `LOAD_INDIRECT` / `STORE_INDIRECT` performs: one stack pop, one null check, one range check, one scope check, one look-up in the object table, one comparison with the variable found there, and one variable table or data region access. A direct `LOAD_VAR_I64` performs only a variable table access. The cost of the indirect path has not been measured.
 
 This is the correct trade-off for PLC safety: preventing null dereferences and out-of-bounds access is more important than raw throughput. For time-critical inner loops, users should dereference the reference once and work with the resulting value directly.
 
