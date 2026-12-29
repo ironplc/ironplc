@@ -68,11 +68,14 @@ impl Visitor<Infallible> for RuleDeclaredOnly<'_> {
     type Value = ();
 
     fn visit_function(&mut self, node: &Function) -> Result<(), Infallible> {
-        let declared_only = self
-            .context
-            .functions()
-            .get(&node.name)
-            .is_some_and(|signature| signature.is_declared_only());
+        // A call of a base set's overload that is left after expression
+        // typing selected no implementation, which that pass reports
+        // (REQ-BSD-analyzer-032); the overload's own declaration runs nothing.
+        let functions = self.context.functions();
+        let declared_only = functions.overload(&node.name).is_none()
+            && functions
+                .get(&node.name)
+                .is_some_and(|signature| signature.is_declared_only());
         if declared_only {
             self.diagnostics.push(
                 Diagnostic::problem(

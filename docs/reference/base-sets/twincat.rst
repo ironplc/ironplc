@@ -109,6 +109,34 @@ Data Types
        member starts at ``0``, and ``sVersion`` starts empty. No value is
        checked on assignment.
 
+Overloaded TO_STRING
+--------------------
+
+``TO_STRING`` converts its one input to a ``STRING`` with the conversion of
+the input's type: ``TO_STRING(x)`` is ``UINT_TO_STRING(x)`` when ``x`` is a
+``UINT``, and ``BOOL_TO_STRING(x)`` when it is a ``BOOL``. It takes an input
+of any of these types:
+
+``BOOL``, ``SINT``, ``INT``, ``DINT``, ``LINT``, ``USINT``, ``UINT``,
+``UDINT``, ``ULINT``, ``REAL``, ``LREAL``, ``BYTE``, ``WORD``, ``DWORD``,
+``LWORD``, ``TIME``, ``LTIME``, ``DATE``, ``TOD`` and ``DT``.
+
+* An input of a subrange type converts as its base type, and an input of a
+  type declared as one of these types converts as that type.
+* An input never converts to another type to find a conversion. An input of
+  any other type, such as ``STRING`` or an enumeration, is
+  :doc:`P4144 </reference/compiler/problems/P4144>`. TwinCAT writes an
+  enumeration's name or number; IronPLC does not yet.
+* An integer literal with no type converts as a ``DINT``, or as a ``LINT``
+  when it does not fit a ``DINT``. A real literal with no type converts as an
+  ``LREAL``. TwinCAT's choice for these has not been observed, so the text
+  IronPLC writes for a real literal may differ from TwinCAT's.
+* Pass the input by position, as in ``TO_STRING(x)``. A named input, as in
+  ``TO_STRING(IN := x)``, is :doc:`P4023 </reference/compiler/problems/P4023>`.
+
+A program that selects this base set cannot declare its own ``TO_STRING``
+(:doc:`P4016 </reference/compiler/problems/P4016>`).
+
 Conversions of Times and Dates to STRING
 ----------------------------------------
 
@@ -130,6 +158,10 @@ Examples
 .. code-block::
 
    statusText := BOOL_TO_STRING(running);
+
+.. code-block::
+
+   countText := TO_STRING(testCount);
 
 .. code-block::
 

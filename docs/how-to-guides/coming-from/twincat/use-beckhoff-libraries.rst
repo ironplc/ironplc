@@ -31,8 +31,9 @@ A library is only activated when your project references it, matching
 TwinCAT's own behavior.
 
 The operators that TwinCAT provides to every project without any reference,
-for example ``BOOL_TO_STRING``, come with the ``twincat`` profile, which
-selects the :doc:`twincat base set </reference/base-sets/twincat>`. Pass
+for example ``BOOL_TO_STRING`` and ``TO_STRING``, come with the ``twincat``
+profile, which selects the :doc:`twincat base set </reference/base-sets/twincat>`.
+Pass
 ``--profile twincat``.
 
 -------------------------------------------
