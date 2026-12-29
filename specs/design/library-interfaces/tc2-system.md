@@ -58,6 +58,15 @@ A string of the largest length the library's string functions handle. The
 page says longer strings are allowed elsewhere, but the string functions are
 limited to 255 characters.
 
+The library's source writes the length in brackets,
+`STRING[MAX_STRING_LENGTH]`: IronPLC parses a bundled library's files with
+no dialect extensions, and the parenthesis form is one.
+
+The page does not give the type's size in bytes. `SIZEOF(T_MaxString)` is
+256 by IronPLC's own rule for a `STRING(n)`, `n + 1` bytes
+([pointer-memory-model.md](../pointer-memory-model.md)), not by a documented
+fact.
+
 ### Global constants
 
 | Name | Type | Value |
@@ -132,6 +141,24 @@ uses in TcUnit 1.3.1 and its Verifier together.
 | `GETCPUCOUNTER` | 4 | Durations of tests and suites |
 | `GETCURTASKINDEX` | 4 | An index into `TwinCAT_SystemInfoVarList._TaskInfo`, which TwinCAT generates and is not part of `Tc2_System` |
 
+TcUnit writes `T_MaxString` without a library prefix everywhere. Other
+public TwinCAT projects also write it with one, found by a code search on
+GitHub on 2026-12-29. These are usage, not inputs to the interface above:
+
+| Written as | Seen in |
+|---|---|
+| `Tc2_System.T_MaxString` | [TcControl](https://github.com/rruiter87/TcControl/blob/HEAD/TcControl/TcControl/InstancePath.TcPOU), [FB_CaseStateMachine](https://github.com/FellowWithLaptop/FB_CaseStateMachine/blob/HEAD/SystemManager/PLC/FB_CaseStateMachine.TcPOU), [log4TC](https://github.com/mbc-engineering/log4TC/blob/HEAD/source/TwinCat_Lib/log4tc/log4tc/mbc_Log4TC/POUs/F_InternalLog.TcPOU), [TwinCAT.OpenFramework](https://github.com/trofimich/TwinCAT.OpenFramework/blob/HEAD/Sources/TwinCAT.OpenFramework.FileSystem/PathHelper.TcPOU) |
+| `STRING(Tc2_System.MAX_STRING_LENGTH)` | [TwinCAT.OpenFramework](https://github.com/trofimich/TwinCAT.OpenFramework/blob/HEAD/Sources/TwinCAT.OpenFramework.Temporary/Communication/OPC_UA/OpcUaCommunicator.TcPOU) |
+| `Tc2_Utilities.T_MaxString` | [log4TC](https://github.com/mbc-engineering/log4TC/blob/HEAD/source/TwinCat_Lib/log4tc/log4tc/mbc_Log4TC/POUs/F_LogTArg.TcPOU), [tc-otel](https://github.com/pirminbleiker/tc-otel/blob/HEAD/source/TwinCat_Lib/tc-otel/tc-otel/TcOtel/POUs/Logs/FB_LogEntry.TcPOU) |
+
+No project was found writing `Tc2_Standard.T_MaxString`. The prefix
+`Tc2_Utilities` names a library that does not declare the type; whether
+TwinCAT accepts it through `Tc2_Utilities`' own reference to `Tc2_System` was
+not established. IronPLC reports it as a prefix that does not name the
+declaring library, as it does any prefix through a library's own references
+([base-sets-and-library-definitions.md](../base-sets-and-library-definitions.md),
+*Non-goals*).
+
 ## Inconsistencies in the documentation
 
 - **`MEMSET`'s declaration** is written `MEMSET FUNCTION: UDINT` on its
@@ -139,6 +166,13 @@ uses in TcUnit 1.3.1 and its Verifier together.
   writes it.
 - **`T_MaxString`'s page** closes the constant list with `ENd_VAR`. The case
   does not matter in IEC 61131-3.
+
+## Inconsistency in IronPLC's own specs
+
+The [`Tc2_Utilities` spec](tc2-utilities.md) called `T_MaxString` "a
+`Tc2_Utilities` alias" and "conventionally `STRING(255)`". Neither came from
+a documented page. The `T_MaxString` page is in the `Tc2_System` manual and
+declares the type as `STRING(MAX_STRING_LENGTH)`. That spec now refers here.
 
 ## Open questions
 
