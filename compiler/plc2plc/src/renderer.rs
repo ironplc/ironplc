@@ -2088,14 +2088,32 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
 
     /// A list's variable, which the analyzer recorded from `GVL.nCount`,
     /// is written as it was: the list's name, a period and the variable's.
+    /// One written with a library prefix (`Lib.nCount`) is written so.
     fn visit_list_variable(
         &mut self,
         node: &dsl::textual::ListVariable,
     ) -> Result<Self::Value, Diagnostic> {
-        self.visit_id(&node.list)?;
+        self.visit_id(node.qualifier.as_deref().unwrap_or(&node.list))?;
         self.write(".");
         self.write(node.name.original().as_str());
         Ok(())
+    }
+
+    /// A variable written by its name, or, as the analyzer records a global
+    /// variable written `Tc2_System.PI`, with the library prefix it carries.
+    fn visit_named_variable(
+        &mut self,
+        node: &dsl::textual::NamedVariable,
+    ) -> Result<Self::Value, Diagnostic> {
+        match &node.qualifier {
+            Some(qualifier) => {
+                self.visit_id(qualifier)?;
+                self.write(".");
+                self.write(node.name.original().as_str());
+                Ok(())
+            }
+            None => self.visit_id(&node.name),
+        }
     }
 
     fn visit_instance_path(

@@ -358,37 +358,58 @@ impl ConstantResolver {
             span: expr.span(),
         })
     }
+
+    /// The value of the constant `reference`, named `name` and written at
+    /// `span`, as a string length or a bound that is one constant. `None`
+    /// once a diagnostic says why it has none.
+    fn length_constant(
+        &mut self,
+        reference: &ConstantReference,
+        name: &Id,
+        span: SourceSpan,
+    ) -> Option<Integer> {
+        if self.reject_if_not_allowed(name) {
+            return None;
+        }
+        match self.find(reference, span.clone()) {
+            Ok(info) => Some(Integer {
+                value: info.value,
+                span,
+            }),
+            Err(diagnostic) => {
+                self.diagnostics.push(diagnostic);
+                None
+            }
+        }
+    }
 }
 
 impl<E> Fold<E> for ConstantResolver {
     fn fold_integer_ref(&mut self, node: IntegerRef) -> Result<IntegerRef, E> {
-        match node {
-            IntegerRef::Literal(_) => Ok(node),
-            IntegerRef::Constant(ref constant) => {
-                if self.reject_if_not_allowed(&constant.name) {
-                    return Ok(node);
+        let resolved = match &node {
+            IntegerRef::Literal(_) => None,
+            IntegerRef::Constant(constant) => {
+                self.length_constant(&constant.as_ref().into(), &constant.name, constant.span())
+            }
+            // A constant written with a library prefix
+            // (`Tc2_System.MAX_STRING_LENGTH`) is a constant, as its name
+            // alone is (`xform_resolve_library_prefixes`), not an expression.
+            IntegerRef::Expression(expr) => match ConstantReference::of(&expr.kind) {
+                Some(reference @ ConstantReference::Bare(name)) => {
+                    self.length_constant(&reference, name, expr.span())
                 }
-                let span = constant.span();
-                match self.find(&constant.as_ref().into(), span.clone()) {
-                    Ok(info) => Ok(IntegerRef::Literal(Integer {
-                        value: info.value,
-                        span,
-                    })),
+                _ => match self.string_length(expr) {
+                    Ok(length) => Some(length),
                     Err(diagnostic) => {
                         self.diagnostics.push(diagnostic);
-                        // Return the node as-is; the diagnostic will cause an error
-                        Ok(node)
+                        None
                     }
-                }
-            }
-            IntegerRef::Expression(ref expr) => match self.string_length(expr) {
-                Ok(length) => Ok(IntegerRef::Literal(length)),
-                Err(diagnostic) => {
-                    self.diagnostics.push(diagnostic);
-                    Ok(node)
-                }
+                },
             },
-        }
+        };
+        // Unresolved, the node is returned as-is; the diagnostic will cause
+        // an error.
+        Ok(resolved.map_or(node, IntegerRef::Literal))
     }
 
     fn fold_signed_integer_ref(&mut self, node: SignedIntegerRef) -> Result<SignedIntegerRef, E> {

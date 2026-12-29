@@ -193,6 +193,8 @@ P2051,RefBindCallNotReference,REF= binds to a call whose result is not a referen
 P2052,TemporalLiteralNotExact,Temporal literal has a part finer than its type stores
 P2053,BooleanConstantNotZeroOrOne,Integer literal stored as a BOOL or BIT is not 0 or 1
 P2054,QualifiedTypeNameLevelNotLibrary,Level of a library prefix on a type name names no library the level before it references
+P2055,QualifiedVariableNameLibraryMismatch,Library prefix on a global variable does not name the library or project that declares the variable
+P2056,QualifiedVariableNameOwnLibrary,Library prefix on a global variable names the library or project the name is written in
 P4111,QualifiedFunctionNameNotAllowed,Library prefix on a function call requires choosing a dialect or --allow-qualified-names flag
 P4112,EdgeInputNotBool,R_EDGE or F_EDGE input is not declared BOOL
 P4113,FunctionCallStatementNotAllowed,Function called as a statement requires choosing a dialect or --allow-function-call-statement flag
@@ -227,3 +229,4 @@ P4142,PropertyNotAllowed,PROPERTY declaration requires choosing a dialect or --a
 P4143,ThisPointerNotAllowed,THIS as a pointer requires choosing a dialect or --allow-this-pointer flag
 P4144,OverloadNoImplementation,No implementation of the overload takes the argument's type
 P4145,PositionalAfterNamedCallNotAllowed,A call that names its first inputs and passes the rest by position requires choosing a dialect or --allow-positional-after-named-call flag
+P4146,QualifiedVariableNameNotAllowed,Library prefix on a global variable requires choosing a dialect or --allow-qualified-names flag

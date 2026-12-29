@@ -417,10 +417,11 @@ struct FileArgs {
     #[arg(long)]
     allow_dotted_enum_value: bool,
 
-    /// Allow a library prefix on a type name (`TcUnit.FB_TestSuite`) or a
-    /// function call (`Tc2_Math.LTRUNC(x)`). The prefix must name the library
-    /// or project that declares the type or function. This is an extension
-    /// not part of the IEC 61131-3 standard.
+    /// Allow a library prefix on a type name (`TcUnit.FB_TestSuite`), a
+    /// function call (`Tc2_Math.LTRUNC(x)`) or a global variable
+    /// (`Tc2_System.PI`). The prefix must name the library or project that
+    /// declares the name. This is an extension not part of the IEC 61131-3
+    /// standard.
     #[arg(long)]
     allow_qualified_names: bool,
 

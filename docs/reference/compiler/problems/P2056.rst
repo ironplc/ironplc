@@ -1,0 +1,52 @@
+=====
+P2056
+=====
+
+.. problem-summary:: P2056
+
+This error occurs when a global variable has a library prefix, such as
+``App.LIMIT``, and the prefix names the project or library that the variable
+is written in.
+
+A prefix names another library that a project uses, to say where a global
+variable comes from. Inside a project, its own variables are written without a
+prefix.
+
+.. include:: /includes/library-prefix-own-project.rst
+
+The prefix is reported even though the library it names does declare the
+variable, which is what :doc:`P2055 </reference/compiler/problems/P2055>`
+checks.
+
+Example
+-------
+
+The following code in the project ``App`` generates error P2056:
+
+.. code-block::
+
+   VAR_GLOBAL CONSTANT
+       LIMIT : DINT := 10;
+   END_VAR
+
+   PROGRAM main
+   VAR
+       n : DINT;
+   END_VAR
+       n := App.LIMIT;  (* Error: App is this project *)
+   END_PROGRAM
+
+To fix this error, write the variable by its name alone:
+
+.. code-block::
+
+   n := LIMIT;
+
+See Also
+--------
+
+- :doc:`P2055` — the prefix does not name the library that declares the
+  variable
+- :doc:`P2049` — the same error for a prefix on a function call
+- :doc:`P4146` — a library prefix on a global variable requires a dialect or
+  flag

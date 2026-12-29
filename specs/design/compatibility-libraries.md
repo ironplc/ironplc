@@ -368,7 +368,7 @@ libraries last, so a name in scope keeps its meaning.
 The rules for type names apply unchanged: the prefix takes no part in finding
 the function, and the problems a prefix on a call reports are its own
 (`P2048`, `P2049`, `P4111`), not those of a prefix on a type name. A prefix on
-anything other than a type name or a function call is not covered.
+a global variable is covered below (*A prefix on a global variable*).
 
 A function called as a statement may carry the prefix too (`TcUnit.RUN();`),
 as every TcUnit test program does. It is written as a method call statement
@@ -403,6 +403,49 @@ Decided by Garret Fick:
 - A program that writes `Lib.F(args)`, where `Lib` is not in scope and `F` is a
   function, reports the prefix (`P4111` without the flag) instead of
   `P4012`.
+
+#### A prefix on a global variable
+
+A global variable, a constant among them, may carry the library it comes from
+too (`Tc2_System.PI`, `STRING(Tc2_System.MAX_STRING_LENGTH)`), behind the same
+flag, `--allow-qualified-names`. The parser reads `Lib.C` as the field `C` of a
+variable `Lib`, as it reads `GVL.C` and `instance.field`; the analyzer decides
+which it is by the order a call's prefix follows (`REQ-CL-analyzer-010`), so a
+name in scope keeps its meaning.
+
+- **REQ-CL-analyzer-019** `Lib.C` is the global variable `C` with a library
+  prefix when nothing in scope declares the name `Lib` (no variable, function
+  block instance, global variable list, type, function block or program) and
+  `C` names a global variable that code may write by its name alone. Wherever
+  such a name may be written, it is: in an expression, as the target of an
+  assignment, in an initializer, in the length of a string and in a bound.
+  Otherwise `Lib.C` keeps its meaning as a field or a list's variable.
+- **REQ-CL-analyzer-020** A name written with a library prefix is the variable
+  the unprefixed name is: a constant has its value wherever the unprefixed
+  constant has it, so a prefixed constant as the length of a string is a
+  constant, not an expression, and needs `--allow-constant-type-params` alone.
+- **REQ-CL-analyzer-021** A library prefix on a global variable is accepted
+  only when it names, ignoring case, the library whose source files declare
+  the variable, as for a type name (`REQ-CL-analyzer-008`). Any other prefix is
+  reported (`P2055`), including one before a variable no library declares.
+- **REQ-CL-analyzer-022** A library prefix on a global variable that names the
+  library the file writing it belongs to is reported (`P2056`), as for a type
+  name (`REQ-CL-analyzer-009`).
+- **REQ-CL-analyzer-023** A library prefix on a global variable without
+  `--allow-qualified-names` is reported (`P4146`).
+
+The prefix takes no part in finding the variable, and the problems it reports
+are its own, as a prefix on a call has its own. A prefix of more than one level
+before a variable (`SysDir.CmpErrors.Errors.ERR_OK`) is not covered (#2764).
+
+Decided by Garret Fick:
+
+- A prefix is accepted before a global variable wherever the variable may be
+  written, not only in a type parameter. It is a vendor feature, which TwinCAT
+  has and CODESYS likely has, not part of IEC 61131-3, so it shares the flag
+  of the other prefixes.
+- When `Lib` is both the name of a library and a name in scope, the name in
+  scope wins: `Lib.C` keeps the meaning it has without the library.
 
 ### What a library is on disk
 
@@ -575,11 +618,10 @@ distribution mechanism, out of scope here.
   rule (a call to a declare-only POU is a compile error). Omitted from the first
   increment, which ships only fully-defined ST.
 - **Accept source-written namespace qualifiers beyond type names and function
-  calls.** A prefix on a type name and on a function call is accepted (*A
-  prefix on a type name*, *A prefix on a function call*). Still deferred: a
-  prefix on a global (`Tc2_System.PI`), where `a.b` already reads as a
-  structured variable; and a project's `<Namespace>` when it differs from the
-  library's name. A `Tc2_Standard` prefix is proposed in
+  calls.** A prefix on a type name, on a function call and on a global
+  variable is accepted (*A prefix on a type name*, *A prefix on a function
+  call*, *A prefix on a global variable*). Still deferred: a project's
+  `<Namespace>` when it differs from the library's name. A `Tc2_Standard` prefix is proposed in
   [Base Sets and Library Definitions](base-sets-and-library-definitions.md): with
   `Tc2_Standard` activated, `Tc2_Standard.TON` names its `TON` and
   `Tc2_Standard.LEN(STR := s)` calls its `LEN`.
@@ -618,9 +660,10 @@ Prior open questions are now decided:
 - **Dialects never auto-activate libraries** — dialect and vendor are independent
   axes (REQ-CL-analyzer-006).
 - **Qualified access** — names inject **flat**. A prefix the source writes on a
-  type name or a function call is accepted when it names the library that
-  declares the type or function (*A prefix on a type name*, *A prefix on a
-  function call*); prefixes elsewhere are deferred (see *Future Goals*).
+  type name, a function call or a global variable is accepted when it names
+  the library that declares it (*A prefix on a type name*, *A prefix on a
+  function call*, *A prefix on a global variable*); prefixes elsewhere are
+  deferred (see *Future Goals*).
 - **Version matching** and the **`.plcproj` shape** — *Reference matching* and the
   *Appendix*.
 

@@ -664,17 +664,22 @@
    ``SysFile.SysTypes.RTS_IEC_HANDLE``
    (:doc:`P2054 </reference/compiler/problems/P2054>`), and on a function call, as in
    ``Tc2_Math.LTRUNC(x)``, or ``TcUnit.RUN();`` with
-   ``--allow-function-call-statement``. IEC 61131-3 Edition 2 names a type or
-   a function by its bare identifier. The prefix must name the library or project that
-   declares the type (:doc:`P2046 </reference/compiler/problems/P2046>`) or
-   the function (:doc:`P2048 </reference/compiler/problems/P2048>`), and not
-   the one the name is written in
-   (:doc:`P2047 </reference/compiler/problems/P2047>`,
-   :doc:`P2049 </reference/compiler/problems/P2049>`). A variable, instance,
+   ``--allow-function-call-statement``, and on a global variable, as in
+   ``Tc2_System.PI`` or ``STRING(Tc2_System.MAX_STRING_LENGTH)``. IEC 61131-3
+   Edition 2 names a type, a function or a variable by its bare identifier.
+   The prefix must name the library or project that declares the type
+   (:doc:`P2046 </reference/compiler/problems/P2046>`), the function
+   (:doc:`P2048 </reference/compiler/problems/P2048>`) or the variable
+   (:doc:`P2055 </reference/compiler/problems/P2055>`), and not the one the
+   name is written in (:doc:`P2047 </reference/compiler/problems/P2047>`,
+   :doc:`P2049 </reference/compiler/problems/P2049>`,
+   :doc:`P2056 </reference/compiler/problems/P2056>`). A variable, instance,
    type or program in scope with the prefix's name keeps its meaning:
-   ``Lib.F(x)`` is then a method call. Without this flag a prefix on a type
-   name produces :doc:`P4105 </reference/compiler/problems/P4105>`, and on a
-   function call :doc:`P4111 </reference/compiler/problems/P4111>`.
+   ``Lib.F(x)`` is then a method call, and ``Lib.C`` a field. Without this
+   flag a prefix on a type name produces
+   :doc:`P4105 </reference/compiler/problems/P4105>`, on a function call
+   :doc:`P4111 </reference/compiler/problems/P4111>`, and on a global
+   variable :doc:`P4146 </reference/compiler/problems/P4146>`.
 
 ``--allow-var-temp-fb-instances``
    Allow a function block instance declared in ``VAR_TEMP``. IEC 61131-3

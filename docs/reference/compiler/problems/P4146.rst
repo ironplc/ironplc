@@ -1,0 +1,42 @@
+=====
+P4146
+=====
+
+.. problem-summary:: P4146
+
+This error occurs when a global variable has a library prefix, such as
+``Tc2_System.MAX_STRING_LENGTH``, without the ``--allow-qualified-names``
+compiler flag.
+
+IEC 61131-3 Edition 2 names a variable by its bare identifier. Writing the
+library a global variable comes from before its name, as TwinCAT does, is an
+extension. With the extension enabled, the prefix must name the library that
+declares the variable (:doc:`P2055 </reference/compiler/problems/P2055>`).
+
+``Lib.C`` is a variable with a prefix only when nothing in scope is named
+``Lib`` and ``C`` is a global variable. A prefix on a function call is
+:doc:`P4111 </reference/compiler/problems/P4111>`.
+
+Example
+-------
+
+The following code will generate error P4146:
+
+.. code-block::
+
+   PROGRAM main
+   VAR
+       name : STRING(Tc2_System.MAX_STRING_LENGTH);
+   END_VAR
+   END_PROGRAM
+
+To fix this error, either drop the prefix:
+
+.. code-block::
+
+   name : STRING(MAX_STRING_LENGTH);
+
+Or enable the extension:
+
+.. |flag| replace:: ``--allow-qualified-names``
+.. include:: /includes/enabled-by-flag.rst

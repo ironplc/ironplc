@@ -76,10 +76,10 @@ impl ListVariableResolver<'_> {
                 ambiguous.list
             }
         };
-        Some(ListVariable {
-            list: list.clone().with_position(name.span()),
-            name: name.clone(),
-        })
+        Some(ListVariable::new(
+            list.clone().with_position(name.span()),
+            name.clone(),
+        ))
     }
 
     /// Whether `name`, written before a period, is a list here.
@@ -104,7 +104,7 @@ impl Fold<Infallible> for ListVariableResolver<'_> {
             return Ok(node);
         }
         Ok(match self.bare(&node.name) {
-            Some(ListVariable { list, name }) => ConstantRef {
+            Some(ListVariable { list, name, .. }) => ConstantRef {
                 list: Some(list),
                 name,
             },
@@ -125,7 +125,7 @@ impl Fold<Infallible> for ListVariableResolver<'_> {
                     list: Some(record),
                     name: field,
                 } if self.names.is_hidden_list(&record, &self.scope.current()) => {
-                    let record = SymbolicVariableKind::Named(NamedVariable { name: record });
+                    let record = SymbolicVariableKind::Named(NamedVariable::new(record));
                     let field = SymbolicVariableKind::Structured(StructuredVariable {
                         record: Box::new(record),
                         field,
@@ -173,19 +173,23 @@ impl Fold<Infallible> for ListVariableResolver<'_> {
         node: SymbolicVariableKind,
     ) -> Result<SymbolicVariableKind, Infallible> {
         match node {
+            // A prefix written before the name stays with it
+            // (`xform_resolve_library_prefixes`).
             SymbolicVariableKind::Named(named) => Ok(match self.bare(&named.name) {
-                Some(in_list) => SymbolicVariableKind::InList(Box::new(in_list)),
+                Some(in_list) => SymbolicVariableKind::InList(Box::new(ListVariable {
+                    qualifier: named.qualifier,
+                    ..in_list
+                })),
                 None => SymbolicVariableKind::Named(named),
             }),
             SymbolicVariableKind::Structured(StructuredVariable { record, field }) => match *record
             {
-                SymbolicVariableKind::Named(NamedVariable { name: list })
+                SymbolicVariableKind::Named(NamedVariable { name: list, .. })
                     if self.is_list(&list) =>
                 {
-                    Ok(SymbolicVariableKind::InList(Box::new(ListVariable {
-                        list,
-                        name: field,
-                    })))
+                    Ok(SymbolicVariableKind::InList(Box::new(ListVariable::new(
+                        list, field,
+                    ))))
                 }
                 record => SymbolicVariableKind::Structured(StructuredVariable {
                     record: Box::new(record),
@@ -211,10 +215,7 @@ impl Fold<Infallible> for ListVariableResolver<'_> {
         match list {
             Some(list) => StmtKind::FbCall(FbCall {
                 instance: InstancePath {
-                    head: PathHead::InList(Box::new(ListVariable {
-                        list,
-                        name: call.method,
-                    })),
+                    head: PathHead::InList(Box::new(ListVariable::new(list, call.method))),
                     steps: vec![],
                 },
                 params: call.params,
@@ -232,10 +233,7 @@ impl Fold<Infallible> for ListVariableResolver<'_> {
         let head = match head {
             PathHead::Named(name) => match steps.first() {
                 Some(PathStep::Field(field)) if self.is_list(&name) => {
-                    let in_list = ListVariable {
-                        list: name,
-                        name: field.clone(),
-                    };
+                    let in_list = ListVariable::new(name, field.clone());
                     steps.remove(0);
                     PathHead::InList(Box::new(in_list))
                 }

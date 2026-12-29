@@ -1292,7 +1292,7 @@ parser! {
     }
     rule symbolic_variable_head() -> SymbolicVariableKind =
       s:self_ref() { SymbolicVariableKind::SelfRef(s) }
-      / name:variable_identifier() { SymbolicVariableKind::Named(NamedVariable { name }) }
+      / name:variable_identifier() { SymbolicVariableKind::Named(NamedVariable::new(name)) }
     rule symbolic_variable_element() -> Element =
       tok(TokenType::Period) _ n:integer() { Element::Bit(n) }
       / tok(TokenType::Period) _ pa:tok(TokenType::PartialAccessBit) {? Integer::new(&pa.text[2..], SourceSpan::default()).map(Element::Bit) }
@@ -2860,7 +2860,7 @@ parser! {
     // `rule_for_control_allowed` enforces `--allow-array-element-for-control`
     // for it (ADR-0040).
     rule control_variable() -> SymbolicVariableKind = name:variable_identifier() subscripts:(_ s:subscript_list() { s })? {
-      let named = SymbolicVariableKind::Named(NamedVariable { name });
+      let named = SymbolicVariableKind::Named(NamedVariable::new(name));
       match subscripts {
         Some(subscripts) => SymbolicVariableKind::Array(ArrayVariable { subscripted_variable: Box::new(named), subscripts }),
         None => named,

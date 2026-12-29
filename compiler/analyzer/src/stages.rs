@@ -60,6 +60,7 @@ use crate::{
     xform_remove_unsigned_abs, xform_resolve_adr, xform_resolve_constant_expressions,
     xform_resolve_decl_types, xform_resolve_expr_types, xform_resolve_initial_values,
     xform_resolve_late_bound_expr_kind, xform_resolve_late_bound_type_initializer,
+    xform_resolve_library_prefixes,
     xform_resolve_list_variables::{self, ListNames},
     xform_resolve_self_method_calls, xform_resolve_sizeof_type,
     xform_resolve_symbol_and_function_environment, xform_resolve_type_decl_environment,
@@ -248,6 +249,12 @@ pub(crate) fn resolve_types_with_library_files(
         library_files,
         options.policy_library_global_conflict,
     );
+    // A global variable written with its library (`Tc2_System.PI`) is
+    // recorded first, so that the pass after it finds a list's variable
+    // written so.
+    library = run_best_effort(library, &mut diagnostics, |lib| {
+        xform_resolve_library_prefixes::apply(lib, &list_names, options)
+    });
     library = run_best_effort(library, &mut diagnostics, |lib| {
         xform_resolve_list_variables::apply(lib, &list_names)
     });
@@ -295,6 +302,9 @@ pub(crate) fn resolve_types_with_library_files(
     // The type of a variable says whether a name given as its initial value is
     // an enumerated value or an expression. The names of the expressions that
     // the pass above has made are now recorded as the others were.
+    library = run_best_effort(library, &mut diagnostics, |lib| {
+        xform_resolve_library_prefixes::apply(lib, &list_names, options)
+    });
     library = run_best_effort(library, &mut diagnostics, |lib| {
         xform_resolve_list_variables::apply(lib, &list_names)
     });

@@ -27,12 +27,12 @@ impl Fold<Infallible> for InList {
         node: SymbolicVariableKind,
     ) -> Result<SymbolicVariableKind, Infallible> {
         if let SymbolicVariableKind::Structured(StructuredVariable { record, field }) = &node {
-            if let SymbolicVariableKind::Named(NamedVariable { name }) = record.as_ref() {
+            if let SymbolicVariableKind::Named(NamedVariable { name, .. }) = record.as_ref() {
                 if name.original() == "GVL" {
-                    return Ok(SymbolicVariableKind::InList(Box::new(ListVariable {
-                        list: name.clone(),
-                        name: field.clone(),
-                    })));
+                    return Ok(SymbolicVariableKind::InList(Box::new(ListVariable::new(
+                        name.clone(),
+                        field.clone(),
+                    ))));
                 }
             }
         }
@@ -45,10 +45,7 @@ impl Fold<Infallible> for InList {
                 if list.original() == "GVL" =>
             {
                 Ok(InstancePath {
-                    head: PathHead::InList(Box::new(ListVariable {
-                        list: list.clone(),
-                        name: name.clone(),
-                    })),
+                    head: PathHead::InList(Box::new(ListVariable::new(list.clone(), name.clone()))),
                     steps: rest.to_vec(),
                 })
             }

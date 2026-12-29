@@ -116,10 +116,7 @@ mod tests {
 
     #[test]
     fn of_when_list_variable_then_in_list() {
-        let in_list = ListVariable {
-            list: Id::from("GVL"),
-            name: Id::from("C"),
-        };
+        let in_list = ListVariable::new(Id::from("GVL"), Id::from("C"));
         let kind = ExprKind::Variable(Variable::Symbolic(SymbolicVariableKind::InList(Box::new(
             in_list,
         ))));
@@ -169,9 +166,9 @@ mod tests {
         let kind = ExprKind::Variable(Variable::Symbolic(SymbolicVariableKind::Structured(
             StructuredVariable {
                 record: Box::new(SymbolicVariableKind::Structured(StructuredVariable {
-                    record: Box::new(SymbolicVariableKind::Named(NamedVariable {
-                        name: Id::from("Lib"),
-                    })),
+                    record: Box::new(SymbolicVariableKind::Named(NamedVariable::new(Id::from(
+                        "Lib",
+                    )))),
                     field: Id::from("GVL"),
                 })),
                 field: Id::from("C"),

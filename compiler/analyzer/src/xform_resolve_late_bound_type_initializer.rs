@@ -278,7 +278,7 @@ impl TypeResolver<'_> {
                 InitialValueAssignmentKind::SimpleExpr(SimpleExprInitializer {
                     type_name: name,
                     initial_value: Expr::new(ExprKind::Variable(Variable::Symbolic(
-                        SymbolicVariableKind::Named(NamedVariable { name: value }),
+                        SymbolicVariableKind::Named(NamedVariable::new(value)),
                     ))),
                 })
             }
@@ -300,7 +300,7 @@ fn dotted_variable(value: &EnumeratedValue) -> SymbolicVariableKind {
         .expect("a type name always has its own name")
         .clone();
     let record = names.fold(
-        SymbolicVariableKind::Named(NamedVariable { name: first }),
+        SymbolicVariableKind::Named(NamedVariable::new(first)),
         |record, field| {
             SymbolicVariableKind::Structured(StructuredVariable {
                 record: Box::new(record),

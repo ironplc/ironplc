@@ -22,13 +22,13 @@ use std::collections::{HashMap, HashSet};
 
 use indexmap::IndexSet;
 use ironplc_dsl::common::*;
-use ironplc_dsl::core::{Id, Located, SourceSpan};
+use ironplc_dsl::core::{FileId, Id, Located, SourceSpan};
 use ironplc_dsl::diagnostic::{Diagnostic, Label};
 use ironplc_parser::options::LibraryGlobalConflict;
 use ironplc_problems::Problem;
 
 use crate::library_files::LibraryFiles;
-use crate::symbol_environment::{ScopeKind, ScopePath, SymbolEnvironment};
+use crate::symbol_environment::{Resolution, ScopeKind, ScopePath, SymbolEnvironment};
 use crate::xform_resolve_symbol_and_function_environment::declared_names;
 
 /// What a bare name means, as far as the global variable lists decide it.
@@ -131,10 +131,6 @@ impl ListNames {
         library_files: &LibraryFiles,
         conflict: LibraryGlobalConflict,
     ) -> Self {
-        let is_list = |element| matches!(element, &LibraryElementKind::GlobalVariableList(_));
-        if !library.elements.iter().any(is_list) {
-            return Self::default();
-        }
         let mut names = Self {
             names: declared_names(library),
             library_files: library_files.clone(),
@@ -212,6 +208,25 @@ impl ListNames {
         self.names.is_variable_list(name) && !self.is_hidden_list(name, from)
     }
 
+    /// Whether nothing in the scope `from` declares `name`: no variable, list,
+    /// POU, type, method or property. Written before a period, such a name
+    /// may be a library prefix (`xform_resolve_library_prefixes`).
+    pub(crate) fn is_undeclared(&self, name: &Id, from: &ScopeKind) -> bool {
+        !self.names.is_variable_list(name)
+            && !self.is_member(name, from)
+            && matches!(
+                self.names.resolve_variable(name, from),
+                Resolution::Undeclared
+            )
+    }
+
+    /// Whether code may write the global variable `name` by its name alone:
+    /// a `VAR_GLOBAL` that no list holds, or a variable of a list that is not
+    /// `qualified_only`.
+    pub(crate) fn is_global_variable(&self, name: &Id) -> bool {
+        !self.declarations(name).is_empty()
+    }
+
     /// Whether `name` is a list that a variable hides in the scope `from`.
     pub(super) fn is_hidden_list(&self, name: &Id, from: &ScopeKind) -> bool {
         self.names.is_variable_list(name)
@@ -235,22 +250,7 @@ impl ListNames {
     /// name, or, when a declaration of the project the reference is in comes
     /// before one of a library, those of its own project if it has any.
     fn reached(&self, name: &Id) -> Vec<GlobalDeclaration<'_>> {
-        let global = self.names.global_variable(name);
-        let global = global.map(|(_, info)| (None, info));
-        let in_lists = self.lists.get(name).into_iter().flatten();
-        let in_lists = in_lists.filter_map(|list| {
-            let info = self.names.resolve_list_variable(list, name).declared()?;
-            Some((Some(list), info))
-        });
-        let mut declarations: Vec<_> = global
-            .into_iter()
-            .chain(in_lists)
-            .map(|(list, info)| GlobalDeclaration {
-                span: &info.span,
-                list,
-                library: self.library_files.library_of(&info.span.file_id),
-            })
-            .collect();
+        let mut declarations = self.declarations(name);
         let here = self.library_files.library_of(&name.span.file_id);
         if self.conflict == LibraryGlobalConflict::ProjectFirst
             && declarations
@@ -260,6 +260,42 @@ impl ListNames {
             declarations.retain(|declaration| declaration.library == here);
         }
         declarations
+    }
+
+    /// The libraries that declare the global variable `name`, as code may
+    /// write it by its name alone, one for each declaration: `None` for a
+    /// declaration in a file of no library.
+    pub(crate) fn declaring_libraries(&self, name: &Id) -> Vec<Option<&Id>> {
+        self.declarations(name)
+            .into_iter()
+            .map(|declaration| declaration.library)
+            .collect()
+    }
+
+    /// Every global variable named `name` that code may write by its name
+    /// alone.
+    fn declarations(&self, name: &Id) -> Vec<GlobalDeclaration<'_>> {
+        let global = self.names.global_variable(name);
+        let global = global.map(|(_, info)| (None, info));
+        let in_lists = self.lists.get(name).into_iter().flatten();
+        let in_lists = in_lists.filter_map(|list| {
+            let info = self.names.resolve_list_variable(list, name).declared()?;
+            Some((Some(list), info))
+        });
+        global
+            .into_iter()
+            .chain(in_lists)
+            .map(|(list, info)| GlobalDeclaration {
+                span: &info.span,
+                list,
+                library: self.library_files.library_of(&info.span.file_id),
+            })
+            .collect()
+    }
+
+    /// The library `file` belongs to, or `None` for a file of no library.
+    pub(crate) fn library_of(&self, file: &FileId) -> Option<&Id> {
+        self.library_files.library_of(file)
     }
 }
 

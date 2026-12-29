@@ -698,7 +698,7 @@ define_compiler_options! {
     [Codesys, TwinCat, Oip],
     allow_dotted_enum_value,
 
-    "Allow a library prefix on a type name (TcUnit.FB_TestSuite) or a function call (Tc2_Math.LTRUNC(x))",
+    "Allow a library prefix on a type name (TcUnit.FB_TestSuite), a function call (Tc2_Math.LTRUNC(x)) or a global variable (Tc2_System.PI)",
     "--allow-qualified-names",
     [Codesys, TwinCat, Oip],
     allow_qualified_names,

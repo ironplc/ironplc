@@ -1,0 +1,62 @@
+=====
+P2055
+=====
+
+.. problem-summary:: P2055
+
+This error occurs when a global variable has a library prefix, such as
+``Tc2_System.MAX_STRING_LENGTH``, and the prefix does not name the library
+that declares the variable.
+
+A prefix names the library a global variable comes from. IronPLC finds the
+variable by its name alone, then checks that the prefix names a library whose
+source files declare it.
+
+.. include:: /includes/library-prefix-libraries.rst
+
+The prefix is reported when:
+
+- it names no library the build knows (``Nonsense.MAX_STRING_LENGTH``)
+- it names a library that does not declare the variable
+  (``Tc2_Standard.MAX_STRING_LENGTH`` when ``MAX_STRING_LENGTH`` is in
+  ``Tc2_System``)
+- no library declares the variable: one declared in a source that belongs to
+  no project
+
+``Lib.C`` is the global variable ``C`` only when no variable, function block
+instance, global variable list, type or program in scope is named ``Lib``
+and ``C`` is a global variable. Otherwise it keeps its meaning, such as the
+field ``C`` of the variable ``Lib``.
+
+A prefix needs the ``--allow-qualified-names`` flag, which the ``codesys``
+and ``twincat`` dialects enable
+(:doc:`P4146 </reference/compiler/problems/P4146>`). A prefix that names the
+project the variable is written in is
+:doc:`P2056 </reference/compiler/problems/P2056>`, even when that project
+declares the variable. A prefix on a function call is checked the same way
+(:doc:`P2048 </reference/compiler/problems/P2048>`).
+
+Example
+-------
+
+With the ``Tc2_System`` library, which declares ``MAX_STRING_LENGTH``, the
+following code generates error P2055:
+
+.. code-block::
+
+   PROGRAM main
+   VAR
+       name : STRING(Tc2_Standard.MAX_STRING_LENGTH);  (* Error *)
+   END_VAR
+   END_PROGRAM
+
+To fix this error, write the library that declares the variable, or drop the
+prefix:
+
+.. code-block::
+
+   PROGRAM main
+   VAR
+       name : STRING(Tc2_System.MAX_STRING_LENGTH);
+   END_VAR
+   END_PROGRAM

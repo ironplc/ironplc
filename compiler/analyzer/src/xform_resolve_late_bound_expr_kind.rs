@@ -179,7 +179,7 @@ impl LateBoundResolver<'_> {
             })
         } else {
             ExprKind::Variable(Variable::Symbolic(SymbolicVariableKind::Named(
-                NamedVariable { name: value },
+                NamedVariable::new(value),
             )))
         }
     }
@@ -196,9 +196,12 @@ impl LateBoundResolver<'_> {
             return None;
         };
         let (first, type_name) = match record.as_ref() {
-            SymbolicVariableKind::Named(NamedVariable { name }) => (name, TypeName::from_id(name)),
+            SymbolicVariableKind::Named(NamedVariable { name, .. }) => {
+                (name, TypeName::from_id(name))
+            }
             SymbolicVariableKind::Structured(StructuredVariable { record, field }) => {
-                let SymbolicVariableKind::Named(NamedVariable { name: library }) = record.as_ref()
+                let SymbolicVariableKind::Named(NamedVariable { name: library, .. }) =
+                    record.as_ref()
                 else {
                     return None;
                 };

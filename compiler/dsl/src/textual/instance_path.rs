@@ -150,9 +150,7 @@ impl InstancePath {
     /// element `ps[i]`.
     pub fn to_variable(&self) -> SymbolicVariableKind {
         let head = match &self.head {
-            PathHead::Named(name) => {
-                SymbolicVariableKind::Named(NamedVariable { name: name.clone() })
-            }
+            PathHead::Named(name) => SymbolicVariableKind::Named(NamedVariable::new(name.clone())),
             PathHead::SelfRef(self_ref) => SymbolicVariableKind::SelfRef(self_ref.clone()),
             PathHead::InList(in_list) => SymbolicVariableKind::InList(in_list.clone()),
         };
@@ -255,9 +253,7 @@ mod tests {
         let variable = InstancePath::named(Id::from("m")).to_variable();
 
         assert_eq!(
-            SymbolicVariableKind::Named(NamedVariable {
-                name: Id::from("m")
-            }),
+            SymbolicVariableKind::Named(NamedVariable::new(Id::from("m"))),
             variable
         );
     }
@@ -274,9 +270,9 @@ mod tests {
         let variable = chain().to_variable();
 
         let element = SymbolicVariableKind::Array(ArrayVariable {
-            subscripted_variable: Box::new(SymbolicVariableKind::Named(NamedVariable {
-                name: id_at("ps", 0, 2),
-            })),
+            subscripted_variable: Box::new(SymbolicVariableKind::Named(NamedVariable::new(id_at(
+                "ps", 0, 2,
+            )))),
             subscripts: vec![Expr::new(ExprKind::LateBound(LateBound {
                 value: id_at("i", 3, 4),
             }))],
@@ -324,9 +320,7 @@ mod tests {
 
     #[test]
     fn from_variable_when_name_then_named_receiver() {
-        let variable = SymbolicVariableKind::Named(NamedVariable {
-            name: Id::from("m"),
-        });
+        let variable = SymbolicVariableKind::Named(NamedVariable::new(Id::from("m")));
 
         assert_eq!(
             Some(InstancePath::named(Id::from("m"))),
@@ -337,9 +331,9 @@ mod tests {
     #[test]
     fn from_variable_when_bit_access_inside_then_none() {
         let bit = SymbolicVariableKind::BitAccess(crate::textual::BitAccessVariable {
-            variable: Box::new(SymbolicVariableKind::Named(NamedVariable {
-                name: Id::from("x"),
-            })),
+            variable: Box::new(SymbolicVariableKind::Named(NamedVariable::new(Id::from(
+                "x",
+            )))),
             index: crate::common::Integer::new("3", SourceSpan::default()).unwrap(),
         });
         let variable = SymbolicVariableKind::Structured(StructuredVariable {

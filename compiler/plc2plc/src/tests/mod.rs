@@ -61,6 +61,7 @@ mod pou_header_semicolon;
 mod program_members;
 mod property;
 mod qualified_function_names;
+mod qualified_global_variables;
 mod qualified_type_names;
 mod radix_subrange_bound;
 mod ref_bind_call;

@@ -151,25 +151,52 @@ impl Variable {
     }
 
     pub fn named(name: &str) -> Variable {
-        Variable::Symbolic(SymbolicVariableKind::Named(NamedVariable {
-            name: Id::from(name),
-        }))
+        Variable::Symbolic(SymbolicVariableKind::Named(NamedVariable::new(Id::from(
+            name,
+        ))))
     }
 
     pub fn structured(record: &str, field: &str) -> Variable {
         Variable::Symbolic(SymbolicVariableKind::Structured(StructuredVariable {
-            record: Box::new(SymbolicVariableKind::Named(NamedVariable {
-                name: Id::from(record),
-            })),
+            record: Box::new(SymbolicVariableKind::Named(NamedVariable::new(Id::from(
+                record,
+            )))),
             field: Id::from(field),
         }))
     }
 }
 
-#[derive(Debug, PartialEq, Clone, Recurse, Located)]
+#[derive(Debug, Clone, Recurse, Located)]
 pub struct NamedVariable {
+    /// The library prefix written before the name (`Tc2_System` in
+    /// `Tc2_System.PI`), or `None` for a name written without one. Only a
+    /// global variable has one, which `xform_resolve_library_prefixes`
+    /// records from what the parser reads as a field.
+    ///
+    /// As with [`Function::qualifier`], the prefix is kept so the source text
+    /// is reproduced as written. It takes no part in equality or lookup: a
+    /// library's names are flat (`specs/design/compatibility-libraries.md`).
+    /// Boxed, as most names have none and every variable reference holds one.
+    #[recurse(ignore)]
+    pub qualifier: Option<Box<Id>>,
     #[located(delegate)]
     pub name: Id,
+}
+
+impl PartialEq for NamedVariable {
+    fn eq(&self, other: &Self) -> bool {
+        self.name == other.name
+    }
+}
+
+impl NamedVariable {
+    /// The variable `name`, written without a library prefix.
+    pub fn new(name: Id) -> Self {
+        Self {
+            qualifier: None,
+            name,
+        }
+    }
 }
 
 impl fmt::Display for NamedVariable {
@@ -231,12 +258,35 @@ impl Located for StructuredVariable {
 /// [`ConstantRef`](crate::common::ConstantRef) with its list. A list's
 /// variable written by its name alone (`nCount`) has this form too, with the
 /// list at the position of the name.
-#[derive(Debug, PartialEq, Clone, Recurse)]
+#[derive(Debug, Clone, Recurse)]
 pub struct ListVariable {
+    /// The library prefix written before the variable's name, as
+    /// [`NamedVariable::qualifier`] records it, for a list's variable written
+    /// `Lib.nCount`. It takes no part in equality or lookup.
+    #[recurse(ignore)]
+    pub qualifier: Option<Box<Id>>,
     /// The name of the list that declares the variable.
     pub list: Id,
     /// The variable's name.
     pub name: Id,
+}
+
+impl PartialEq for ListVariable {
+    fn eq(&self, other: &Self) -> bool {
+        self.list == other.list && self.name == other.name
+    }
+}
+
+impl ListVariable {
+    /// The variable `name` of the list `list`, written without a library
+    /// prefix.
+    pub fn new(list: Id, name: Id) -> Self {
+        Self {
+            qualifier: None,
+            list,
+            name,
+        }
+    }
 }
 
 impl fmt::Display for ListVariable {
@@ -1257,9 +1307,9 @@ impl StmtKind {
 
     pub fn structured_assignment(target: &str, record: &str, field: &str) -> StmtKind {
         let variable = Variable::Symbolic(SymbolicVariableKind::Structured(StructuredVariable {
-            record: Box::new(SymbolicVariableKind::Named(NamedVariable {
-                name: Id::from(record),
-            })),
+            record: Box::new(SymbolicVariableKind::Named(NamedVariable::new(Id::from(
+                record,
+            )))),
             field: Id::from(field),
         }));
         StmtKind::Assignment(Assignment {
@@ -1408,9 +1458,9 @@ mod tests {
     #[test]
     fn array_variable_display_when_single_subscript_then_formats_with_brackets() {
         let array_var = ArrayVariable {
-            subscripted_variable: Box::new(SymbolicVariableKind::Named(NamedVariable {
-                name: Id::from("data"),
-            })),
+            subscripted_variable: Box::new(SymbolicVariableKind::Named(NamedVariable::new(
+                Id::from("data"),
+            ))),
             subscripts: vec![Expr::new(ExprKind::integer_literal("0"))],
         };
 
@@ -1422,9 +1472,9 @@ mod tests {
     #[test]
     fn array_variable_display_when_multiple_subscripts_then_formats_with_comma_separated() {
         let array_var = ArrayVariable {
-            subscripted_variable: Box::new(SymbolicVariableKind::Named(NamedVariable {
-                name: Id::from("matrix"),
-            })),
+            subscripted_variable: Box::new(SymbolicVariableKind::Named(NamedVariable::new(
+                Id::from("matrix"),
+            ))),
             subscripts: vec![
                 Expr::new(ExprKind::integer_literal("1")),
                 Expr::new(ExprKind::integer_literal("2")),
@@ -1439,9 +1489,9 @@ mod tests {
     #[test]
     fn array_variable_display_when_variable_subscript_then_formats_variable_name() {
         let array_var = ArrayVariable {
-            subscripted_variable: Box::new(SymbolicVariableKind::Named(NamedVariable {
-                name: Id::from("arr"),
-            })),
+            subscripted_variable: Box::new(SymbolicVariableKind::Named(NamedVariable::new(
+                Id::from("arr"),
+            ))),
             subscripts: vec![Expr::new(ExprKind::named_variable("i"))],
         };
 
@@ -1465,9 +1515,9 @@ mod tests {
     #[test]
     fn display_when_bit_access_variable_then_dot_index() {
         let ba = BitAccessVariable {
-            variable: Box::new(SymbolicVariableKind::Named(NamedVariable {
-                name: Id::from("val"),
-            })),
+            variable: Box::new(SymbolicVariableKind::Named(NamedVariable::new(Id::from(
+                "val",
+            )))),
             index: Integer::new("3", SourceSpan::default()).unwrap(),
         };
         assert_eq!(format!("{ba}"), "val.3");
@@ -1476,9 +1526,9 @@ mod tests {
     #[test]
     fn display_when_deref_variable_then_caret() {
         let d = DerefVariable {
-            variable: Box::new(SymbolicVariableKind::Named(NamedVariable {
-                name: Id::from("ptr"),
-            })),
+            variable: Box::new(SymbolicVariableKind::Named(NamedVariable::new(Id::from(
+                "ptr",
+            )))),
         };
         assert_eq!(format!("{d}"), "ptr^");
     }
@@ -1652,9 +1702,7 @@ mod tests {
 
     #[test]
     fn display_when_symbolic_variable_kind_named_then_name() {
-        let svk = SymbolicVariableKind::Named(NamedVariable {
-            name: Id::from("foo"),
-        });
+        let svk = SymbolicVariableKind::Named(NamedVariable::new(Id::from("foo")));
         assert_eq!(format!("{svk}"), "foo");
     }
 

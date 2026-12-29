@@ -167,6 +167,7 @@ mod xform_resolve_expr_types;
 pub mod xform_resolve_initial_values;
 mod xform_resolve_late_bound_expr_kind;
 mod xform_resolve_late_bound_type_initializer;
+mod xform_resolve_library_prefixes;
 mod xform_resolve_list_variables;
 mod xform_resolve_self_method_calls;
 mod xform_resolve_sizeof_type;
@@ -239,6 +240,8 @@ mod spec_conformance_input_constant;
 mod spec_conformance_keyword_function_forms;
 #[cfg(test)]
 mod spec_conformance_library_prefix_chains;
+#[cfg(test)]
+mod spec_conformance_library_prefix_variables;
 #[cfg(test)]
 mod spec_conformance_pointer_to;
 #[cfg(test)]
