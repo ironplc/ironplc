@@ -82,8 +82,9 @@ resolves unchanged. This intentionally differs from the
 [`Tc2_Math` spec](tc2-math.md), whose homogeneous one/two-argument math
 signatures are realistically only called positionally.
 
-The vendor's nominal return type is `T_MaxString` (a `Tc2_Utilities`
-alias for a maximum-length `STRING`). IronPLC declares plain `STRING`
+The vendor's nominal return type is `T_MaxString` (the alias for a
+maximum-length `STRING` that `Tc2_System` declares; see the
+[`Tc2_System` spec](tc2-system.md)). IronPLC declares plain `STRING`
 (default capacity 254): the longest possible result under this
 specification is 36 characters (sign + 19 integer digits + point + 15
 fraction digits), so no truncation can occur. This is a recorded
@@ -325,7 +326,8 @@ manifest `references`):
 > must be captured and substituted here and in `library.toml` before this
 > spec merges. While pinning, confirm against the page: (a) the exact
 > documented return type — #1246 records `STRING(510)`, while
-> `T_MaxString` is conventionally `STRING(255)`; either way the plain
+> `T_MaxString` is `STRING(MAX_STRING_LENGTH)`, 255 characters, per the
+> [`Tc2_System` spec](tc2-system.md); either way the plain
 > `STRING` declaration above stands, but the record should be accurate —
 > and (b) whether the page documents a precision limit, a rounding mode,
 > or any result examples; documented examples should be added to the test
