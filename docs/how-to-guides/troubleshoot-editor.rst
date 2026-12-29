@@ -36,6 +36,10 @@ No Diagnostics Appearing
 3. **Enable debug logging**: Set ``ironplc.logLevel`` to ``DEBUG`` and check the
    Output panel for error messages.
 
+4. **Check the status bar for TwinCAT files**: IronPLC checks a TwinCAT file
+   only when the loaded project lists it, and the status bar says when it does
+   not. See :doc:`/how-to-guides/coming-from/twincat/check-twincat-projects`.
+
 Extension Not Activating
 ========================
 

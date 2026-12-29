@@ -1,7 +1,8 @@
 //! The language server's own requests, which the Language Server Protocol
-//! does not define: `ironplc/disassemble`, `ironplc/run`, `ironplc/step` and
-//! `ironplc/stop`, which run a program for the VS Code extension, and
-//! `ironplc/variableList` and `ironplc/variableHistory`, which show it.
+//! does not define: `ironplc/disassemble`, `ironplc/fileStatus`,
+//! `ironplc/run`, `ironplc/step` and `ironplc/stop`, which run a program for
+//! the VS Code extension, and `ironplc/variableList` and
+//! `ironplc/variableHistory`, which show it.
 
 use std::str::FromStr;
 
@@ -23,6 +24,7 @@ pub(crate) fn respond(project: &mut LspProject, request: &Request) -> Option<Res
     let params = &request.params;
     let response = match request.method.as_str() {
         "ironplc/disassemble" => Response::new_ok(id, disassemble(params)),
+        "ironplc/fileStatus" => Response::new_ok(id, file_status(project, params)),
         "ironplc/run" => Response::new_ok(id, run(project, params)),
         "ironplc/step" => Response::new_ok(id, step(project, params)),
         "ironplc/stop" => Response::new_ok(id, project.run_stop()),
@@ -42,6 +44,15 @@ fn disassemble(params: &Value) -> Value {
     match uri.map_err(|_| ()).and_then(|uri| to_path_buf(&uri)) {
         Ok(path) => disassemble_file(&path),
         Err(()) => json!({"error": "Invalid URI"}),
+    }
+}
+
+/// Whether the language server checks the file that `uri` names
+/// (`REQ-TPD-cli-002`).
+fn file_status(project: &LspProject, params: &Value) -> Value {
+    match Uri::from_str(params["uri"].as_str().unwrap_or("")) {
+        Ok(uri) => json!({"status": project.file_status(&uri).as_str()}),
+        Err(_) => json!({"error": "Invalid URI"}),
     }
 }
 
@@ -130,6 +141,27 @@ END_PROGRAM
     #[test]
     fn respond_when_method_unknown_then_none() {
         assert!(respond_to("ironplc/unknown", json!({})).is_none());
+    }
+
+    #[test]
+    fn respond_when_file_status_uri_invalid_then_answer_holds_error() {
+        let response = respond_to("ironplc/fileStatus", json!({"uri": "not a uri"})).unwrap();
+
+        assert_eq!(
+            response.response_result.unwrap(),
+            json!({"error": "Invalid URI"})
+        );
+    }
+
+    #[test]
+    fn respond_when_file_status_and_no_project_then_no_project() {
+        let uri = "file:///localhost/MAIN.TcPOU";
+        let response = respond_to("ironplc/fileStatus", json!({"uri": uri})).unwrap();
+
+        assert_eq!(
+            response.response_result.unwrap(),
+            json!({"status": "noProject"})
+        );
     }
 
     #[test]

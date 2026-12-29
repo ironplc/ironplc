@@ -18,8 +18,8 @@ the :file:`.sln` itself — and select the ``twincat`` profile:
    ironplcc check --profile twincat path/to/my-solution/MySolution.sln
 
 IronPLC follows the solution layout the same way TwinCAT XAE does. It
-reads the :file:`.sln` to find the :file:`.tsproj` files, each
-:file:`.tsproj` to find the :file:`.plcproj` PLC projects, and each
+reads the :file:`.sln` to find the :file:`.tsproj` (or :file:`.tspproj`)
+files, each of those to find the :file:`.plcproj` PLC projects, and each
 :file:`.plcproj` to find the :file:`.TcPOU`, :file:`.TcGVL`,
 :file:`.TcDUT`, :file:`.TcIO`, and :file:`.TcTTO` files to analyze. A
 solution that contains more than one PLC project is checked as a whole, so
@@ -49,12 +49,22 @@ IronPLC activates its bundled compatibility libraries automatically — see
 Check with the VS Code Extension
 -----------------------------------
 
-1. Open your TwinCAT solution folder in VS Code.
+1. Open the folder that holds your :file:`.sln` or :file:`.plcproj` in VS
+   Code. IronPLC loads the project and lists its problems in the Problems
+   panel, without a source file being opened first.
 2. In the settings (:menuselection:`File --> Preferences --> Settings`),
    set :guilabel:`Ironplc: Profile` to ``twincat``.
+   Reload the window after changing it.
 3. Open any TwinCAT source file the project lists. The extension highlights
-   errors and warnings in the editor as you type. Files outside the
-   project get no diagnostics.
+   errors in the editor as you type.
+
+If the project does not load, the Problems panel says why, on the project file
+that has the problem. Reload the window after correcting it: IronPLC reads the
+project files when it starts.
+
+IronPLC checks only the files the loaded project lists. When you open another
+TwinCAT file, the status bar shows :guilabel:`Not in TwinCAT project`, or
+:guilabel:`No TwinCAT project` when none is loaded.
 
 -------------------------------------------
 See Also

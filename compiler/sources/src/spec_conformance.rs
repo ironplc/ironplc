@@ -830,3 +830,57 @@ fn sources_spec_req_tpd_008_parent_segment_resolved_from_path_text() {
             .join("LIVE.TcPOU")]
     );
 }
+
+/// REQ-TPD-sources-009: A `.sln` that names a `.tspproj`, a standalone PLC
+/// project, resolves to the `.plcproj` it names.
+#[spec_test(REQ_TPD_sources_009)]
+fn sources_spec_req_tpd_009_standalone_plc_project_followed_to_its_plcproj() {
+    let tree = discovery_tree("sln_tspproj_chain");
+
+    let project = discover(&tree).unwrap();
+
+    assert!(
+        project.errors.is_empty(),
+        "unexpected: {:?}",
+        project.errors
+    );
+    assert_eq!(
+        project.files,
+        vec![tree
+            .join("Main")
+            .join("Runtime")
+            .join("POUs")
+            .join("LIVE.TcPOU")]
+    );
+}
+
+/// REQ-TPD-sources-010: A manifest that names a project file that does not
+/// exist is reported on the manifest, at every link of the chain.
+#[spec_test(REQ_TPD_sources_010)]
+fn sources_spec_req_tpd_010_missing_project_file_reported_on_manifest_that_names_it() {
+    let dir = TempDir::new().unwrap();
+    let sln = dir.path().join("Solution.sln");
+    let tsproj = dir.path().join("Main.tsproj");
+    let chain = discovery_tree("sln_chain");
+    fs::copy(chain.join("Solution.sln"), &sln).unwrap();
+
+    // The solution names `Main.tsproj`, which is not there yet.
+    let error = discover(dir.path()).unwrap_err();
+    assert_eq!(error.code, Problem::ProjectManifestUnresolvable.code());
+    assert_eq!(error.primary.file_id, FileId::from_path(&sln));
+
+    // `Main.tsproj` names `Runtime.plcproj`, which is not there.
+    fs::copy(chain.join("Main.tsproj"), &tsproj).unwrap();
+    let error = discover(dir.path()).unwrap_err();
+    assert_eq!(error.code, Problem::CannotReadFile.code());
+    assert_eq!(error.primary.file_id, FileId::from_path(&tsproj));
+
+    // `Main.tsproj` names `Runtime.xti`, which is not there.
+    let tree = discovery_tree("sln_xti_missing");
+    let error = discover(&tree).unwrap_err();
+    assert_eq!(error.code, Problem::ProjectManifestUnresolvable.code());
+    assert_eq!(
+        error.primary.file_id,
+        FileId::from_path(&tree.join("Main").join("Main.tsproj"))
+    );
+}

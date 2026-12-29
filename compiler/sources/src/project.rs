@@ -305,7 +305,9 @@ impl SourceProject {
             discovered.files.len()
         );
 
-        let mut errors = vec![];
+        // A file the manifest names but discovery could not find is a problem
+        // of the project, even though the files it did find are loaded.
+        let mut errors = discovered.errors;
 
         // Auto-activate the compatibility libraries the project declares it
         // references (`REQ-CL-sources-001`). Resolution is by strict name match
@@ -678,6 +680,22 @@ mod tests {
                 ("MAIN.TcPOU".to_string(), "Main".to_string()),
             ]
         );
+    }
+
+    #[test]
+    fn initialize_from_directory_when_listed_file_missing_then_reports_it_and_loads_rest() {
+        let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("resources/test/discovery/plcproj_valid_and_missing_entries");
+
+        let mut project = SourceProject::new();
+        let errors = project.initialize_from_directory(&dir);
+
+        assert_eq!(errors.len(), 1, "unexpected: {errors:?}");
+        assert_eq!(
+            errors[0].code,
+            ironplc_problems::Problem::CannotReadFile.code()
+        );
+        assert_eq!(project.len(), 1);
     }
 
     #[test]

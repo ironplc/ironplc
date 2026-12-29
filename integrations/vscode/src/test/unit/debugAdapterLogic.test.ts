@@ -53,6 +53,15 @@ suite('sourceExtensionsFromLanguages', () => {
     assert.deepStrictEqual(result, ['.st']);
   });
 
+  test('sourceExtensionsFromLanguages_when_project_file_language_then_left_out', () => {
+    const result = sourceExtensionsFromLanguages([
+      { id: 'twincat-pou', extensions: ['.TcPOU'] },
+      { id: 'twincat-plcproj', extensions: ['.plcproj'] },
+      { id: 'sln', extensions: ['.sln'] },
+    ]);
+    assert.deepStrictEqual(result, ['.tcpou']);
+  });
+
   test('sourceExtensionsFromLanguages_when_empty_then_empty', () => {
     assert.deepStrictEqual(sourceExtensionsFromLanguages([]), []);
   });

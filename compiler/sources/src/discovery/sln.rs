@@ -5,6 +5,10 @@
 //! among them), and each `.tsproj` in turn names its `.plcproj`
 //! sub-projects via nested `PrjFilePath` attributes.
 //!
+//! A *standalone PLC project* is a `.tspproj` instead of a `.tsproj`. The
+//! two hold the same `<TcSmProject>` content, so everything said of a
+//! `.tsproj` here is true of a `.tspproj`.
+//!
 //! A PLC project saved as an *independent project file* adds one link to
 //! that chain. Its entry moves out of the `.tsproj` into an `.xti` file of
 //! its own under `_Config/PLC/`, the `.tsproj` keeps only that file's name
@@ -56,6 +60,11 @@ pub(super) fn find_manifests(dir: &Path, extensions: &[&str]) -> Vec<PathBuf> {
     manifests
 }
 
+/// The extensions of the TwinCAT projects a `.sln` lists that can name a PLC
+/// project: a TwinCAT project, and a standalone PLC project
+/// (`REQ-TPD-sources-009`).
+const TWINCAT_PROJECT_EXTENSIONS: &[&str] = &["tsproj", "tspproj"];
+
 /// Resolve the `.plcproj` paths a `.sln` names, via the `.tsproj` files
 /// it lists.
 ///
@@ -68,6 +77,7 @@ pub(super) fn resolve_plcproj_via_sln(sln_path: &Path) -> Result<Vec<PathBuf>, D
 
     let mut plcproj_paths = Vec::new();
     for tsproj_path in &tsproj_paths {
+        require_exists(sln_path, tsproj_path, Problem::ProjectManifestUnresolvable)?;
         plcproj_paths.extend(resolve_plcproj_via_tsproj(tsproj_path)?);
     }
 
@@ -87,7 +97,8 @@ pub(super) fn resolve_plcproj_via_sln(sln_path: &Path) -> Result<Vec<PathBuf>, D
 ///
 /// Each project entry has the form:
 /// `Project("{TypeGUID}") = "Name", "RelativePath", "{ProjectGUID}"`.
-/// Entries whose `RelativePath` doesn't end in `.tsproj` are other
+/// Entries whose `RelativePath` doesn't end in one of
+/// [`TWINCAT_PROJECT_EXTENSIONS`] are other
 /// Visual Studio project types the `.sln` may also list (a
 /// `DriveManager.tcdmproj`, a `Scope.tcmproj`, ...) and are ignored, not
 /// treated as an error.
@@ -119,7 +130,10 @@ fn tsproj_paths_in_sln(content: &str, sln_path: &Path) -> Result<Vec<PathBuf>, D
             continue;
         };
 
-        if !has_extension(relative_path, "tsproj") {
+        if !TWINCAT_PROJECT_EXTENSIONS
+            .iter()
+            .any(|extension| has_extension(relative_path, extension))
+        {
             continue;
         }
 
@@ -154,7 +168,9 @@ fn resolve_plcproj_via_tsproj(tsproj_path: &Path) -> Result<Vec<PathBuf>, Diagno
         .map_err(|e| unresolvable(tsproj_path, &format!("cannot read the project file: {e}")))?;
 
     let mut plcproj_paths = plcproj_paths_in_tsproj(&content, tsproj_path)?;
+    require_each_plcproj_exists(tsproj_path, &plcproj_paths)?;
     for xti_path in plc_xti_paths_in_tsproj(&content, tsproj_path)? {
+        require_exists(tsproj_path, &xti_path, Problem::ProjectManifestUnresolvable)?;
         plcproj_paths.extend(resolve_plcproj_via_xti(&xti_path)?);
     }
 
@@ -176,7 +192,39 @@ fn resolve_plcproj_via_xti(xti_path: &Path) -> Result<Vec<PathBuf>, Diagnostic> 
         )
     })?;
 
-    plcproj_paths_in_tsproj(&content, xti_path)
+    let plcproj_paths = plcproj_paths_in_tsproj(&content, xti_path)?;
+    require_each_plcproj_exists(xti_path, &plcproj_paths)?;
+    Ok(plcproj_paths)
+}
+
+/// Requires every `.plcproj` that `manifest_path` names to exist.
+fn require_each_plcproj_exists(
+    manifest_path: &Path,
+    plcproj_paths: &[PathBuf],
+) -> Result<(), Diagnostic> {
+    plcproj_paths
+        .iter()
+        .try_for_each(|path| require_exists(manifest_path, path, Problem::CannotReadFile))
+}
+
+/// Requires `named`, a file `manifest_path` names, to exist, and otherwise
+/// reports `problem` on `manifest_path` (`REQ-TPD-sources-010`): the mistake
+/// is there, and it is a file an editor can open.
+fn require_exists(manifest_path: &Path, named: &Path, problem: Problem) -> Result<(), Diagnostic> {
+    if named.exists() {
+        return Ok(());
+    }
+    Err(Diagnostic::problem(
+        problem,
+        Label::file(
+            FileId::from_path(manifest_path),
+            format!(
+                "{} names {}, which does not exist",
+                manifest_path.display(),
+                named.display()
+            ),
+        ),
+    ))
 }
 
 /// The `.plcproj` paths a `.tsproj`'s or an `.xti`'s text names, resolved
@@ -250,9 +298,8 @@ fn plc_xti_paths_in_tsproj(content: &str, tsproj_path: &Path) -> Result<Vec<Path
 /// Resolve a reference from one manifest to the next, ignoring case the
 /// way TwinCAT's filesystem does (`REQ-TPD-sources-004`).
 ///
-/// A reference that names nothing is returned as written: reading it
-/// fails, and that failure is reported as the manifest being
-/// unresolvable, the same as before case was ignored. A reference that
+/// A reference that names nothing is returned as written, for the caller
+/// to report (see [`require_exists`]). A reference that
 /// matches more than one file ignoring case is reported here.
 fn resolve_reference(
     manifest_path: &Path,
@@ -459,6 +506,20 @@ EndGlobal
         .unwrap();
 
         assert!(!paths.iter().any(|path| path.ends_with("Scope.tcmproj")));
+    }
+
+    #[test]
+    fn tsproj_paths_in_sln_when_standalone_plc_project_then_resolved() {
+        let paths = tsproj_paths_in_sln(
+            &SOLUTION_SLN.replace("Main.tsproj", "Main.tspproj"),
+            Path::new("/solutions/MySolution/MySolution.sln"),
+        )
+        .unwrap();
+
+        assert_eq!(
+            paths,
+            vec![PathBuf::from("/solutions/MySolution/Main/Main.tspproj")]
+        );
     }
 
     #[test]
