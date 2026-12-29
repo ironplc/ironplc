@@ -23,7 +23,7 @@ use crate::common::{Snapshot, Value};
 /// `Tc2_Standard` definition, analyzes them with `source` under the
 /// `twincat` profile, compiles, and runs one scan cycle. The full activate →
 /// analyze → codegen → VM-run path the acceptance criteria require.
-fn run_with_tc2_utilities(source: &str) -> Snapshot {
+pub(crate) fn run_with_tc2_utilities(source: &str) -> Snapshot {
     let options = CompilerOptions::from_profile(Profile::TwinCat);
     let registry = LibraryRegistry::bundled();
     let mut files = LibraryFiles::new();

@@ -7,7 +7,7 @@ library: utility and formatting functions and data types. Activated by a project
 reference or ``--library Tc2_Utilities``.
 
 The library needs :doc:`Tc2_System <tc2-system>` activated too, because its
-functions return ``T_MaxString``. Under the ``twincat`` profile it also needs
+functions use ``T_MaxString``. Under the ``twincat`` profile it also needs
 ``Tc2_Standard``, for the string functions its functions call. Reference all
 three, as TwinCAT projects that use ``Tc2_Utilities`` do. Without them,
 ``check`` reports problems inside the library's own source.
@@ -43,9 +43,29 @@ Functions
    * - ``LWORD_TO_HEXSTR``
      - ``LWORD_TO_HEXSTR(in : LWORD, iPrecision : INT, bLoCase : BOOL) : T_MaxString``
      - Formats *in* as hexadecimal digits.
+   * - ``F_LTrim``
+     - ``F_LTrim(in : T_MaxString) : T_MaxString``
+     - Returns *in* without its leading spaces. Only the space character
+       is removed; tabs, line breaks and no-break spaces are kept.
+   * - ``F_RTrim``
+     - ``F_RTrim(in : T_MaxString) : T_MaxString``
+     - Returns *in* without its trailing spaces, as ``F_LTrim`` does for
+       leading ones.
+   * - ``F_ToLCase``
+     - ``F_ToLCase(in : T_MaxString) : T_MaxString``
+     - Returns *in* with each upper-case letter of Windows code page 1252
+       (``A``–``Z``, ``À``–``Þ`` except ``×``, ``Š``, ``Œ``, ``Ž``,
+       ``Ÿ``) replaced by its lower case. Other characters are unchanged.
+   * - ``F_ToUCase``
+     - ``F_ToUCase(in : T_MaxString) : T_MaxString``
+     - The reverse of ``F_ToLCase``: each lower-case letter that has an
+       upper case in code page 1252 is replaced by it. ``ß`` and ``µ``
+       are unchanged.
 
 The formal parameter names (``in``, ``iPrecision``, ``bRound``,
-``bLoCase``) match the vendor's documented names.
+``bLoCase``) match the vendor's documented names. TwinCAT's
+``GLOBAL_SBCS_TABLE``, which switches ``F_ToLCase`` and ``F_ToUCase`` to
+code page 1250, is not provided.
 
 Hexadecimal formatting
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -91,6 +111,13 @@ Examples
 
    text := CONCAT(STR1 := '0x', STR2 := WORD_TO_HEXSTR(in := 16#2A, iPrecision := 4, bLoCase := FALSE));
    (* text = '0x002A' *)
+
+.. code-block::
+
+   name := F_LTrim(in := F_RTrim(in := '  Motor 1  '));
+   (* name = 'Motor 1' *)
+   key := F_ToLCase(in := name);
+   (* key = 'motor 1' *)
 
 .. code-block::
 

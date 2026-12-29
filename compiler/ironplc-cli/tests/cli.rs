@@ -860,8 +860,8 @@ fn check_when_twincat_solution_declares_interface_then_ok() -> Result<(), Box<dy
 /// `Tc2_Utilities` activation from the project file alone: a realistic
 /// TwinCAT solution whose `.plcproj` declares `<PlaceholderReference>`s to
 /// `Tc2_Standard`, `Tc2_System` and `Tc2_Utilities`, whose `MAIN` calls
-/// `LREAL_TO_FMTSTR` and the four `*_TO_HEXSTR` functions by name, as TcUnit
-/// does. The check passes
+/// `LREAL_TO_FMTSTR`, the four `*_TO_HEXSTR` functions, `F_LTrim` and
+/// `F_RTrim` by name, as TcUnit does. The check passes
 /// with no `--library` flag — activation comes from the reference, matching
 /// how real TwinCAT projects state their `Tc2_Utilities` dependency.
 #[test]
