@@ -1,16 +1,20 @@
 //! The language server's own requests, which the Language Server Protocol
-//! does not define: `ironplc/disassemble`, `ironplc/fileStatus`, and `ironplc/run`, `ironplc/step`
-//! and `ironplc/stop`, which run a program for the VS Code extension.
+//! does not define: `ironplc/disassemble`, `ironplc/fileStatus`,
+//! `ironplc/run`, `ironplc/step` and `ironplc/stop`, which run a program for
+//! the VS Code extension, and `ironplc/variableList` and
+//! `ironplc/variableHistory`, which show it.
 
 use std::str::FromStr;
 
+use ironplc_cli_support::variable_history::VariableHistoryArguments;
 use ironplc_project::disassemble::disassemble_file;
-use lsp_server::{Request, Response};
+use lsp_server::{ErrorCode, Request, RequestId, Response};
 use lsp_types::Uri;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::lsp_project::LspProject;
-use crate::lsp_runner::RunResult;
+use crate::lsp_runner::{RunResult, VmRunner, NO_PROGRAM};
 use crate::lsp_uri::to_path_buf;
 
 /// Answers `request`, or returns `None` when it is not one of the language
@@ -24,6 +28,11 @@ pub(crate) fn respond(project: &mut LspProject, request: &Request) -> Option<Res
         "ironplc/run" => Response::new_ok(id, run(project, params)),
         "ironplc/step" => Response::new_ok(id, step(project, params)),
         "ironplc/stop" => Response::new_ok(id, project.run_stop()),
+        "ironplc/variableList" => show(project, id, VmRunner::variable_list),
+        "ironplc/variableHistory" => match VariableHistoryArguments::deserialize(params) {
+            Ok(arguments) => show(project, id, |runner| runner.variable_history(&arguments)),
+            Err(error) => Response::new_err(id, ErrorCode::InvalidParams as i32, error.to_string()),
+        },
         _ => return None,
     };
     Some(response)
@@ -60,16 +69,73 @@ fn step(project: &mut LspProject, params: &Value) -> RunResult {
     project.run_step(scans)
 }
 
+/// Answers the request `id` with what `answer` gives of the loaded program, or
+/// with an error when none is loaded.
+fn show<T: Serialize>(
+    project: &LspProject,
+    id: RequestId,
+    answer: impl FnOnce(&VmRunner) -> T,
+) -> Response {
+    match project.runner() {
+        Some(runner) => Response::new_ok(id, answer(runner)),
+        None => Response::new_err(id, ErrorCode::RequestFailed as i32, NO_PROGRAM.to_string()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use ironplc_project::FileBackedProject;
+    use ironplc_test::read_shared_resource;
+    use rstest::rstest;
+
+    /// Divides by zero in its third scan.
+    const FAULTING_PROGRAM: &str = "
+PROGRAM main
+  VAR
+    n : DINT;
+    q : DINT;
+  END_VAR
+  n := n + 1;
+  q := 10 / (3 - n);
+END_PROGRAM
+";
+
+    fn empty_project() -> LspProject {
+        LspProject::new(Box::new(FileBackedProject::default()))
+    }
 
     /// The answer to one request, sent to a server with an empty project.
     fn respond_to(method: &str, params: Value) -> Option<Response> {
-        let mut project = LspProject::new(Box::new(FileBackedProject::default()));
+        send(&mut empty_project(), method, params)
+    }
+
+    fn send(project: &mut LspProject, method: &str, params: Value) -> Option<Response> {
         let request = Request::new(1.into(), method.to_string(), params);
-        respond(&mut project, &request)
+        respond(project, &request)
+    }
+
+    /// The body of the answer to a request that succeeds.
+    fn body(project: &mut LspProject, method: &str, params: Value) -> Value {
+        let response = send(project, method, params).unwrap();
+        response.response_result.unwrap()
+    }
+
+    /// The code and the message of the error that answers a request.
+    fn error(project: &mut LspProject, method: &str, params: Value) -> (i32, String) {
+        let response = send(project, method, params).unwrap();
+        let error = response.response_result.unwrap_err();
+        (error.code, error.message)
+    }
+
+    /// A server that runs `source`, after a request for each of `steps` scans.
+    fn run_and_step(source: &str, steps: &[u32]) -> LspProject {
+        let mut project = empty_project();
+        body(&mut project, "ironplc/run", json!({ "source": source }));
+        for scans in steps {
+            body(&mut project, "ironplc/step", json!({ "scans": scans }));
+        }
+        project
     }
 
     #[test]
@@ -106,6 +172,87 @@ mod tests {
             response.response_result.unwrap(),
             json!({"error": "Invalid URI"})
         );
+    }
+
+    fn examples() -> Value {
+        serde_json::from_str(&read_shared_resource("variable_history.json")).unwrap()
+    }
+
+    /// REQ-VH-cli-001 and REQ-VH-cli-006: the examples have the values of
+    /// every scan, and ask for a variable that the program does not have.
+    #[rstest]
+    #[case::one_request(&[5])]
+    #[case::several_requests(&[1, 3, 1])]
+    fn respond_when_five_scans_then_same_as_examples(#[case] steps: &[u32]) {
+        let examples = examples();
+        let mut project = run_and_step(&read_shared_resource("variable_history.st"), steps);
+
+        let list = body(&mut project, "ironplc/variableList", Value::Null);
+        assert_eq!(list, examples["variableList"]);
+        let arguments = examples["variableHistoryArguments"].clone();
+        let history = body(&mut project, "ironplc/variableHistory", arguments);
+        assert_eq!(history, examples["variableHistory"]);
+    }
+
+    /// REQ-VH-cli-002: a scan that faults is not recorded, and the values are
+    /// those at the fault.
+    #[test]
+    fn respond_when_program_faulted_then_values_at_fault() {
+        let mut project = run_and_step(FAULTING_PROGRAM, &[3]);
+
+        let list = body(&mut project, "ironplc/variableList", Value::Null);
+        assert_eq!(list["variables"].as_array().unwrap().len(), 2);
+        let arguments = json!({ "evaluateNames": ["n"], "after": 1 });
+        let history = body(&mut project, "ironplc/variableHistory", arguments);
+        assert_eq!(
+            history,
+            json!({ "historyId": 1, "firstScan": 0, "scans": [[2, 100.0]],
+              "variables": [
+                { "evaluateName": "n", "value": "3",
+                  "points": [{ "scan": 2, "number": 2.0, "text": "2" }],
+                  "current": 3.0 } ] })
+        );
+    }
+
+    /// REQ-VH-cli-002.
+    #[test]
+    fn respond_when_no_program_loaded_then_error() {
+        let no_program = (ErrorCode::RequestFailed as i32, NO_PROGRAM.to_string());
+        let arguments = json!({ "evaluateNames": [] });
+
+        let mut project = empty_project();
+        let list = error(&mut project, "ironplc/variableList", Value::Null);
+        assert_eq!(list, no_program);
+
+        let mut project = run_and_step(FAULTING_PROGRAM, &[1]);
+        body(&mut project, "ironplc/stop", Value::Null);
+        let history = error(&mut project, "ironplc/variableHistory", arguments);
+        assert_eq!(history, no_program);
+    }
+
+    /// REQ-VH-cli-003.
+    #[test]
+    fn respond_when_run_again_then_new_history_with_initial_values() {
+        let mut project = run_and_step(FAULTING_PROGRAM, &[2]);
+        let source = json!({ "source": FAULTING_PROGRAM });
+        body(&mut project, "ironplc/stop", Value::Null);
+        body(&mut project, "ironplc/run", source);
+
+        let arguments = json!({ "evaluateNames": [] });
+        let history = body(&mut project, "ironplc/variableHistory", arguments);
+        assert_eq!(
+            history,
+            json!({ "historyId": 2, "firstScan": 0, "scans": [[0, 0.0]], "variables": [] })
+        );
+    }
+
+    #[test]
+    fn respond_when_arguments_invalid_then_error() {
+        let mut project = run_and_step(FAULTING_PROGRAM, &[]);
+        let (code, message) = error(&mut project, "ironplc/variableHistory", json!({}));
+
+        assert_eq!(code, ErrorCode::InvalidParams as i32);
+        assert!(message.contains("evaluateNames"), "{message}");
     }
 
     /// VS Code percent-encodes the URI it sends, so a folder with a space in

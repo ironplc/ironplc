@@ -11,6 +11,9 @@ use std::time::Duration;
 use ironplc_analyzer::stages::analyze;
 use ironplc_analyzer::CleanAnalysis;
 use ironplc_cli_support::clock::InstantClock;
+use ironplc_cli_support::variable_history::{
+    HistoryId, ProgramHistory, VariableHistory, VariableHistoryArguments, VariableList,
+};
 use ironplc_codegen::compile as codegen_compile;
 use ironplc_container::debug_format::VariableRenderer;
 use ironplc_container::Container;
@@ -19,7 +22,11 @@ use ironplc_dsl::diagnostic::Diagnostic;
 use ironplc_parser::options::CompilerOptions;
 use ironplc_sources::{parse_source, FileType};
 use ironplc_vm::{FaultLocation, VariableView, Vm, VmBuffers};
+use ironplc_vm_variables::ScanNumber;
 use serde::{Deserialize, Serialize};
+
+/// The error of a request that needs a program when none is loaded.
+pub(crate) const NO_PROGRAM: &str = "No program loaded. Send ironplc/run first.";
 
 /// A variable value read from the VM after execution.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -76,10 +83,11 @@ impl RunResult {
 /// Persistent state for step-through execution.
 ///
 /// Holds the loaded program and the VM's buffers, so variables persist across
-/// calls to [`VmRunner::step`].
+/// calls to [`VmRunner::step`], and the values of the latest scans.
 pub struct VmRunner {
     container: Container,
     bufs: VmBuffers,
+    history: ProgramHistory,
     scan_count: u64,
     cycle_time_us: u64,
     faulted: bool,
@@ -89,11 +97,13 @@ impl VmRunner {
     /// Compile source code and create a new runner session.
     ///
     /// Runs the init function once so initial values are applied to the
-    /// variable buffer. Returns the runner and initial variable metadata.
+    /// variable buffer, and records them as the start of the history
+    /// `history_id`. Returns the runner and initial variable metadata.
     pub fn load(
         source: &str,
         cycle_time_us: u64,
         options: &CompilerOptions,
+        history_id: HistoryId,
     ) -> Result<(Self, RunResult), RunResult> {
         let container = compile(source, options)?;
 
@@ -111,9 +121,13 @@ impl VmRunner {
             return Err(RunResult::failed(0, format!("VM init trap: {trap}")));
         }
 
+        let history = ProgramHistory::new(history_id, &container, &bufs)
+            .map_err(|e| RunResult::failed(0, format!("Failed to record variables: {e}")))?;
+
         let runner = VmRunner {
             container,
             bufs,
+            history,
             scan_count: 0,
             cycle_time_us,
             faulted: false,
@@ -137,6 +151,7 @@ impl VmRunner {
         let result = run_step_scans(
             &self.container,
             &mut self.bufs,
+            &mut self.history,
             self.scan_count,
             scans,
             self.cycle_time_us,
@@ -149,13 +164,27 @@ impl VmRunner {
 
         result
     }
+
+    /// The variables of the program.
+    pub fn variable_list(&self) -> VariableList {
+        self.history.list()
+    }
+
+    /// The current values of the variables that `arguments` names, and what
+    /// they were in the latest scans.
+    pub fn variable_history(&self, arguments: &VariableHistoryArguments) -> VariableHistory {
+        self.history.recent(&self.bufs, arguments)
+    }
 }
 
 /// Runs scan cycles on an already-prepared [`VmBuffers`], returning a
 /// [`RunResult`] with variable snapshots and the total scan count.
+///
+/// Records each scan that completes in `history`.
 fn run_step_scans(
     container: &Container,
     bufs: &mut VmBuffers,
+    history: &mut ProgramHistory,
     base_scan_count: u64,
     scans: u32,
     cycle_time_us: u64,
@@ -184,6 +213,8 @@ fn run_step_scans(
                 )),
             };
         }
+        // When no task was due, no scan ran, and the history has this one.
+        history.record(&running, ScanNumber::new(running.scan_count()), uptime);
     }
 
     let renderer = VariableRenderer::new(container);
@@ -271,7 +302,7 @@ END_PROGRAM
     #[test]
     fn load_when_valid_source_then_creates_session() {
         let options = CompilerOptions::default();
-        let result = VmRunner::load(SIMPLE_PROGRAM, 100_000, &options);
+        let result = VmRunner::load(SIMPLE_PROGRAM, 100_000, &options, HistoryId::default());
         assert!(result.is_ok());
         let (_, run_result) = result.unwrap();
         assert!(run_result.ok);
@@ -281,7 +312,7 @@ END_PROGRAM
     #[test]
     fn load_when_invalid_source_then_returns_error() {
         let options = CompilerOptions::default();
-        let result = VmRunner::load("INVALID CODE", 100_000, &options);
+        let result = VmRunner::load("INVALID CODE", 100_000, &options, HistoryId::default());
         assert!(result.is_err());
         match result {
             Err(err) => {
@@ -295,7 +326,8 @@ END_PROGRAM
     #[test]
     fn step_when_one_scan_then_returns_variables() {
         let options = CompilerOptions::default();
-        let (mut runner, _) = VmRunner::load(SIMPLE_PROGRAM, 100_000, &options).unwrap();
+        let (mut runner, _) =
+            VmRunner::load(SIMPLE_PROGRAM, 100_000, &options, HistoryId::default()).unwrap();
         let result = runner.step(1);
         assert!(result.ok);
         assert_eq!(result.total_scans, 1);
@@ -307,7 +339,8 @@ END_PROGRAM
     #[test]
     fn step_when_multiple_scans_then_accumulates_count() {
         let options = CompilerOptions::default();
-        let (mut runner, _) = VmRunner::load(SIMPLE_PROGRAM, 100_000, &options).unwrap();
+        let (mut runner, _) =
+            VmRunner::load(SIMPLE_PROGRAM, 100_000, &options, HistoryId::default()).unwrap();
         runner.step(5);
         let result = runner.step(3);
         assert!(result.ok);
@@ -344,7 +377,8 @@ END_PROGRAM
 ";
 
     fn load(source: &str) -> VmRunner {
-        VmRunner::load(source, 100_000, &CompilerOptions::default())
+        let options = CompilerOptions::default();
+        VmRunner::load(source, 100_000, &options, HistoryId::default())
             .unwrap()
             .0
     }
