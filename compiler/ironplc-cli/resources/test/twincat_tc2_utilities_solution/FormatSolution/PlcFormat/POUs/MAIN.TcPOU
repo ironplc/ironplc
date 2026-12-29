@@ -5,11 +5,18 @@
 VAR
     measured : LREAL;
     display : STRING;
+    count : BYTE;
+    hex : T_MaxString;
 END_VAR
 ]]></Declaration>
     <Implementation>
       <ST><![CDATA[measured := measured + 0.125;
-display := LREAL_TO_FMTSTR(measured, 2, TRUE);]]></ST>
+display := LREAL_TO_FMTSTR(measured, 2, TRUE);
+count := count + 1;
+hex := CONCAT(STR1 := '0x', STR2 := BYTE_TO_HEXSTR(in := count, iPrecision := 2, bLoCase := FALSE));
+hex := WORD_TO_HEXSTR(in := BYTE_TO_WORD(count), iPrecision := 4, bLoCase := FALSE);
+hex := DWORD_TO_HEXSTR(in := BYTE_TO_DWORD(count), iPrecision := 8, bLoCase := FALSE);
+hex := LWORD_TO_HEXSTR(in := BYTE_TO_LWORD(count), iPrecision := 16, bLoCase := FALSE);]]></ST>
     </Implementation>
   </POU>
 </TcPlcObject>

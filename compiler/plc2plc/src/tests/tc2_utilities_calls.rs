@@ -1,11 +1,11 @@
 //! Round-tripping of user source that calls the `Tc2_Utilities` library
-//! function.
+//! functions.
 //!
 //! The compatibility-library mechanism must leave user source untouched
-//! (`REQ-CL-plc2plc-001`): calls to `LREAL_TO_FMTSTR` render back under the
-//! exact vendor name — including formal (named) argument passing with the
-//! vendor's documented parameter names — and no library declaration is ever
-//! emitted as user source. See
+//! (`REQ-CL-plc2plc-001`): calls to `LREAL_TO_FMTSTR` and the `*_TO_HEXSTR`
+//! functions render back under the exact vendor names — including formal
+//! (named) argument passing with the vendor's documented parameter names —
+//! and no library declaration is ever emitted as user source. See
 //! specs/design/library-interfaces/tc2-utilities.md.
 
 use super::common::*;
@@ -35,4 +35,40 @@ END_PROGRAM
     // Nothing of the library implementation leaks into rendered user source.
     assert!(!rendered.contains("__TRUNC"));
     assert!(!rendered.contains("0123456789"));
+}
+
+#[test]
+fn write_to_string_when_source_calls_hexstr_functions_then_round_trips() {
+    let source = "
+PROGRAM main
+VAR
+    b : BYTE;
+    w : WORD;
+    d : DWORD;
+    l : LWORD;
+    display : STRING;
+END_VAR
+display := CONCAT(STR1 := '0x', STR2 := BYTE_TO_HEXSTR(in := b, iPrecision := 2, bLoCase := FALSE));
+display := WORD_TO_HEXSTR(in := w, iPrecision := 4, bLoCase := TRUE);
+display := DWORD_TO_HEXSTR(d, 8, FALSE);
+display := LWORD_TO_HEXSTR(in := l, iPrecision := 16, bLoCase := FALSE);
+END_PROGRAM
+";
+    let rendered = assert_round_trips(source, &CompilerOptions::default());
+
+    for name in [
+        "BYTE_TO_HEXSTR",
+        "WORD_TO_HEXSTR",
+        "DWORD_TO_HEXSTR",
+        "LWORD_TO_HEXSTR",
+        "iPrecision",
+        "bLoCase",
+    ] {
+        assert!(
+            rendered.contains(name),
+            "rendered source must keep {name}:\n{rendered}"
+        );
+    }
+    // Nothing of the library implementation leaks into rendered user source.
+    assert!(!rendered.contains("0123456789ABCDEF"));
 }

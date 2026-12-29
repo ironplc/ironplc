@@ -51,8 +51,8 @@ Bundled Libraries
        ``FRAC``, ``FLOOR``)
      - Reference
    * - :doc:`Tc2_Utilities <tc2-utilities>`
-     - Formatting functions (``LREAL_TO_FMTSTR``) and the date and time
-       structure ``TIMESTRUCT``
+     - Formatting functions (``LREAL_TO_FMTSTR``, ``*_TO_HEXSTR``) and the
+       date and time structure ``TIMESTRUCT``
      - Reference
    * - :doc:`Tc2_Standard <tc2-standard>`
      - Bistables, counters, timers, edge detectors and string functions
