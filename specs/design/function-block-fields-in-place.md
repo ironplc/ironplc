@@ -29,10 +29,11 @@ It has four parts:
 
 Several choices here are [decisions a person
 makes](../steering/development-standards.md#decisions-a-person-makes). They
-are listed first, with a recommendation each. **The first is open, and the
-sections marked "depends on decision 1" are outlines until it is answered.**
-No ADR is drafted yet for the same reason: each would record a decision that
-has not been made.
+are listed first, with a recommendation each. The first is made. The rest
+are open, and the two of ADR weight have a draft:
+[ADR-0095](../adrs/0095-an-instance-is-one-run-and-a-body-receives-a-reference-to-it.md)
+and
+[ADR-0096](../adrs/0096-an-instance-is-checked-when-a-call-binds-it.md).
 
 This document has no requirement IDs. Each rule gets one together with its
 conformance test, in the pull request that builds it, as in
@@ -42,7 +43,7 @@ conformance test, in the pull request that builds it, as in
 
 | | Decision | Recommendation |
 |---|---|---|
-| 1 | How wide a value is in the data region | Keep 8-byte slots for this change. Decide packing separately, before the VM's translation for pointers is written |
+| 1 | How wide a value is in the data region | **Decided 2026-12-29: 8-byte slots stay.** Packing is a separate decision, to make before the VM's translation for pointers is written |
 | 2 | An instance is one run, a body receives a reference to it, and `ADR(inst)` is that reference | Yes |
 | 3 | An instance is checked when a call binds it, and not again at each field | Yes |
 | 4 | Which variable a pointer to a field of an instance names | The run that holds the instance, with the field found from the address |
@@ -119,10 +120,12 @@ What I found when I tested the case for (b):
 | Memory of `ARRAY OF BYTE` | 8 bytes an element | 1 | 1 |
 | Layouts the backend holds | Slots, and bytes for `SIZEOF` and addresses | Bytes | Bytes, and a slot for each scalar field |
 
-**Recommendation: (a) for this change.** It is the smaller step, it reverses
-nothing, and none of it is thrown away if aggregates are packed later: the
-layout is one function, and an instruction names a field by a byte offset,
-not by a field number.
+**Decided by the maintainer on 2026-12-29: (a).** ADR-0026 and point 4 of
+ADR-0090 stand, so this decision needs no ADR of its own. It was the
+recommendation: it is the smaller step, it reverses nothing, and none of it
+is thrown away if aggregates are packed later, because the layout is one
+function, and an instruction names a field by a byte offset, not by a field
+number.
 
 Packing is still worth deciding, as a decision of its own, and the time to
 decide it is before the VM's translation of ADR-0090 point 4 is written,
@@ -130,9 +133,8 @@ because that translation is the code packing deletes. If it is decided then,
 my lean is (c): it removes the hard half of the translation and the memory
 cost, and leaves the standard blocks and field access alone.
 
-If the answer is (b) or (c) now, this design gains the pull requests that
-change element access, and the marked sections change as
-[What decision 1 changes](#what-decision-1-changes) lists.
+[If aggregates are packed later](#if-aggregates-are-packed-later) lists what
+that would change in this design.
 
 ### 2. An instance is one run, and a body receives a reference to it
 
@@ -313,8 +315,6 @@ addresses the data region relative to an instance.
 
 ## An instance is one run
 
-*The offsets below depend on decision 1. The shape does not.*
-
 An instance of a function block is one run of the data region. For a block
 `B`:
 
@@ -328,14 +328,16 @@ An instance of a function block is one run of the data region. For a block
 |---|---|
 | An elementary value, an enumeration, a subrange | One slot |
 | A reference, a pointer, an interface value | One slot |
-| A structure or an array | The run a variable of that type takes, inline |
+| A structure or an array | The run a variable of that type takes, inline: a slot for each elementary field and element ([ADR-0026](../adrs/0026-structure-memory-layout.md)) |
 | A `STRING` or `WSTRING` | Its header and its capacity, inline, padded to a whole number of slots |
 | A function block instance | That block's run, inline |
 | An array of instances | The elements' runs one after another, each the size of the block's run |
 
 - A standard block's run is the fields the VM's native block uses, the
   hidden ones included, as today.
-- The size of a run is a whole number of slots.
+- The size of a run is a whole number of slots, and every field starts at
+  a multiple of 8 bytes.
+- An offset is 32 bits. A block has no limit on its number of fields.
 
 One function of the layout gives the size of a type's run and the offset of
 each field. Nothing else in the backend computes either.
@@ -573,8 +575,6 @@ with it, since all are in the run.
 
 ## The object table
 
-*The size of a scalar depends on decision 1. The rest does not.*
-
 The table gains a held type for an instance:
 
 | Kind | Layout after the kind byte | Size of a value |
@@ -585,6 +585,8 @@ The table gains a held type for an instance:
 - `base` is the index of the held type of the block it extends, or `0xFFFF`.
 - The fields are all of the instance's, the base's first. A standard
   block's are its slots, hidden ones included.
+- A scalar or a reference field is a slot of 8 bytes, as the table's scalar
+  and reference held types already are.
 
 A run that holds an instance, or an array of instances, is a run object. So
 is the static run of each instance a body declares for itself.
@@ -688,19 +690,22 @@ a user-defined block. The pull request that switches the backend adds one,
 for a block with few fields and one with many, and reports both before and
 after.
 
-## What decision 1 changes
+## If aggregates are packed later
 
-| Section | (a) Slots | (b) Bytes | (c) Slots for fields, bytes for aggregates |
-|---|---|---|---|
-| The layout of a run | As above | Each value at its byte size and alignment, as the pointer design lays out a structure | As above for scalar fields; an array or structure field takes its bytes, aligned to a slot |
-| `LOAD_CELL`, `STORE_CELL`, `LOAD_SELF`, `STORE_SELF` | 8 bytes | State a width and a sign | 8 bytes, plus forms that state a width for an element or a structure field |
-| `INDEX` | Stride from the descriptor, in slots | Stride in bytes | Stride in bytes |
-| Existing element instructions | Unchanged | Changed | Changed |
-| Scalar held type | 8 bytes | The size of its form | 8 bytes as a field, the size of its form in an aggregate |
-| Structure and array held types | A byte offset and a slot offset for each field | One offset | One offset |
-| Native standard blocks | Unchanged | Read each field by its width | Unchanged |
-| Debug section | Offsets change | Offsets and sizes change | Offsets and sizes change |
-| Pull requests | As below | Those below, and the change of element access before the switch | The same as (b), without the standard blocks |
+Storing arrays and structures as their bytes stays open as a decision of
+its own ([decision 1](#1-how-wide-a-value-is-in-the-data-region)). This
+design is written so that it would change these parts and no others:
+
+| Part | Change |
+|---|---|
+| The layout function | An array or a structure field takes its bytes, aligned to a slot. A scalar field of an instance can keep its slot |
+| `LOAD_CELL`, `STORE_CELL` | Gain forms that state a width, for an element or a structure field |
+| `INDEX` | Its stride is in bytes already |
+| Structure and array held types | One offset for each field, where slots need a byte offset and a slot offset |
+| The debug section | The offsets and sizes it records |
+
+The frame's instance, the calls, the binding check, the instance held type
+and the fold over a place do not change.
 
 ## What is deleted from `compiler/codegen`
 
@@ -767,15 +772,15 @@ IDs are not reused.
 | ADR | What happens |
 |---|---|
 | [ADR-0062](../adrs/0062-a-body-works-on-its-instances-fields-in-place.md) | `proposed` becomes `accepted` in the pull request that switches the backend |
-| [ADR-0026](../adrs/0026-structure-memory-layout.md) | Stands under (a). Superseded under (b) or (c) |
-| [ADR-0090](../adrs/0090-a-pointer-names-a-variable-and-a-byte-in-it.md) | Stands under (a). Point 4 superseded under (b) or (c) |
+| [ADR-0026](../adrs/0026-structure-memory-layout.md) | Stands |
+| [ADR-0090](../adrs/0090-a-pointer-names-a-variable-and-a-byte-in-it.md) | Stands, point 4 included |
 | [ADR-0068](../adrs/0068-a-bodys-structures-and-arrays-have-static-storage.md) | The decision stands. A postscript says that what a field holds is inline, where the ADR and its two postscripts put it after the instance's fields |
 | [ADR-0076](../adrs/0076-a-restarting-instance-is-copied-from-a-template.md) | The decision stands. A postscript says the offsets are no longer stored again and the limit on a run's size is gone |
-| [ADR-0089](../adrs/0089-every-access-through-a-reference-is-checked-when-it-runs.md) | Read for an instance parameter by the new ADR of decision 3 |
+| [ADR-0089](../adrs/0089-every-access-through-a-reference-is-checked-when-it-runs.md) | Read for an instance parameter by ADR-0096 |
 
-**New ADRs**, written once the decisions are made: one for decision 2, one
-for decision 3, and one for decision 1 if it supersedes anything.
-Decision 4 amends [Pointers and the Bytes of a Value](pointer-memory-model.md)
+**New ADRs**, both drafts until their decisions are confirmed: ADR-0095 for
+decision 2 and ADR-0096 for decision 3. Decision 1 supersedes nothing and
+has none. Decision 4 amends [Pointers and the Bytes of a Value](pointer-memory-model.md)
 in place, which is a design document, and removes its sentence that a
 pointer to a field "names a copy that every instance shares". Decisions 5
 and 6 are recorded in this document.
