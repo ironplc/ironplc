@@ -777,4 +777,52 @@ END_FUNCTION_BLOCK
         apply_when_structure_output_negated_then_left_to_negated_output_rule,
         &block_with_structure_output("f(x := 1, NOT p => q);")
     );
+
+    /// A function block whose method `Get` has a structure output `o`, with
+    /// a field `m` of the output's type and `w` of another, whose body is
+    /// `body`.
+    fn block_calling_own_method(body: &str) -> String {
+        format!(
+            "
+TYPE
+  ST_Msg : STRUCT x : DWORD; s : DINT; END_STRUCT;
+  Wide : STRUCT x : DWORD; s : DINT; c : DINT; END_STRUCT;
+END_TYPE
+FUNCTION_BLOCK FB
+VAR
+  m : ST_Msg;
+  w : Wide;
+END_VAR
+METHOD Get
+VAR_OUTPUT
+  o : ST_Msg;
+END_VAR
+END_METHOD
+  {body}
+END_FUNCTION_BLOCK
+"
+        )
+    }
+
+    /// A call of the block's own method, by its bare name or through
+    /// `THIS^`, gives its output the type the method declares, as a call
+    /// through an instance does.
+    #[rstest]
+    #[case::bare_name_same_type("Get(o => m);", OK)]
+    #[case::this_same_type("THIS^.Get(o => m);", OK)]
+    #[case::bare_name_other_type("Get(o => w);", MISMATCH)]
+    #[case::this_other_type("THIS^.Get(o => w);", MISMATCH)]
+    fn apply_when_own_method_structure_output_stored_then_types_compared(
+        #[case] body: &str,
+        #[case] expected: &[Problem],
+    ) {
+        assert_eq!(
+            rule_codes(
+                apply,
+                &block_calling_own_method(body),
+                &fb_inheritance_options()
+            ),
+            codes(expected)
+        );
+    }
 }
