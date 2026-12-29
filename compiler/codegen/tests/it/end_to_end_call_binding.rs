@@ -527,3 +527,50 @@ END_PROGRAM
         &[("r1", 417i64), ("r2", 457i64), ("r3", 427i64)],
     );
 }
+
+/// Named first inputs before positional ones, as TwinCAT allows: the names
+/// supply the first inputs, the positional inputs the ones after them, and an
+/// input neither supplies starts from its initial value, or keeps the block's
+/// last one.
+#[spec_test(REQ_CB_codegen_064)]
+fn end_to_end_when_positional_after_named_call_then_computes_normal_form() {
+    let source = "
+FUNCTION F : INT
+VAR_INPUT a : INT; b : INT := 1; c : INT := 2; END_VAR
+F := a * 100 + b * 10 + c;
+END_FUNCTION
+
+FUNCTION_BLOCK FB
+VAR_INPUT a : INT; b : INT; c : INT; END_VAR
+VAR_OUTPUT y : INT; END_VAR
+METHOD W : INT
+VAR_INPUT p : INT; size : INT; END_VAR
+W := p * 10 + size;
+END_METHOD
+y := a * 100 + b * 10 + c;
+END_FUNCTION_BLOCK
+
+PROGRAM main
+VAR r1 : INT; r2 : INT; r3 : INT; r4 : INT; fb : FB; END_VAR
+r1 := F(a := 4, 5);
+r2 := F(a := 4, b := 5, 6);
+fb(1, 2, 3);
+fb(a := 4, 5, y => r3);
+r4 := fb.W(p := 3, 4);
+END_PROGRAM
+";
+    let options = CompilerOptions {
+        allow_positional_after_named_call: true,
+        ..options()
+    };
+    assert_run_with(
+        source,
+        &options,
+        &[
+            ("r1", 452i64),
+            ("r2", 456i64),
+            ("r3", 453i64),
+            ("r4", 34i64),
+        ],
+    );
+}

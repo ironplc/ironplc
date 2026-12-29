@@ -23,6 +23,7 @@ belongs:
 | A name of IronPLC's standard function tables, with no library reference | The base set's `keep` list |
 | Such a name, declared differently from IEC 61131-3 (other input names or types) | The `keep` list and a `[[function]]` entry |
 | A vendor function or data type, with no library reference, whose name is not in the tables | An ST source of the base set |
+| A vendor name whose argument's type selects one of the base set's own functions, as TwinCAT's `TO_STRING` selects a typed conversion | An `[[overload]]` entry (ADR-0094) |
 | Names the product has only through a library reference | A library definition (when they are IronPLC's standard operations) or a compatibility library (ST) |
 
 A product never gets names through its base set that it has only through a
@@ -88,6 +89,10 @@ name = "TRUNC"
 operation = "TRUNC"
 returns = "DINT"
 inputs = [{ name = "IN", type = "REAL" }]
+
+[[overload]]                    # one per name its argument's type selects for
+name = "TO_STRING"
+implementations = ["BOOL_TO_STRING", "INT_TO_STRING"]  # every one written out
 ```
 
 - **`keep`** lists every name, with no patterns, so the file is the complete
@@ -107,6 +112,15 @@ inputs = [{ name = "IN", type = "REAL" }]
   a name the product declares differently is a `[[function]]` entry instead.
   Head each file with a comment naming the clean-room spec it was written from,
   and the non-affiliation statement.
+- **An `[[overload]]` entry** (ADR-0094) names a vendor name and the base
+  set's own functions it stands for: names it keeps and functions its ST
+  sources declare. The argument's type selects one, exactly, with no
+  conversion. List one implementation per input type: two spellings of one
+  type, such as `DT_TO_STRING` and `DATE_AND_TIME_TO_STRING`, are one. The
+  implementations take the same number of inputs, and the overload's own name
+  is not a function the base set has. Its spec says what the vendor's
+  overload does with an untyped literal and with a type no implementation
+  takes, or that it is not established.
 
 ## Step 3: Register It
 
@@ -135,14 +149,18 @@ expect them to fail if the file is wrong:
 - every listed source is bundled, and declares no name of the tables
   (REQ-BSD-analyzer-020);
 - every entry fits its operation and names a kept function
-  (REQ-BSD-analyzer-021).
+  (REQ-BSD-analyzer-021);
+- every overload names functions the base set has, with agreeing input
+  counts and differing input types (REQ-BSD-analyzer-028).
 
 Add, in `compiler/analyzer/src/base_set/tests.rs`, a test that holds the keep
 list to the spec's rules, as
 `bundled_when_twincat_then_keeps_edition_2_names_twincat_documents_but_tc2_standards`
 does, so a later edit to the file cannot drift from the spec. Add analysis
-tests for each entry's declaration, and an end-to-end test in
-`compiler/codegen/tests/it/` that runs each entry and each ST source. When the
+tests for each entry's declaration and for which implementation each
+overload's argument selects, and an end-to-end test in
+`compiler/codegen/tests/it/` that runs each entry, each ST source and each
+overload. When the
 product has a library definition, test that activating it under the profile is
 no duplicate, as REQ-BSD-analyzer-018 does for `twincat` and `Tc2_Standard`.
 

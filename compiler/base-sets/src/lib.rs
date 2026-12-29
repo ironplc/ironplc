@@ -189,6 +189,18 @@ impl fmt::Display for BaseSetError {
 
 impl std::error::Error for BaseSetError {}
 
+/// An `[[overload]]` entry of a `base-set.toml`: a name that stands for a
+/// list of the base set's own functions, one of which the argument's type
+/// selects (ADR-0094).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Overload {
+    /// The name a program calls.
+    pub name: String,
+    /// The functions the name stands for, as the file writes them. Never
+    /// empty.
+    pub implementations: Vec<String>,
+}
+
 /// A parsed `base-set.toml`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BaseSet {
@@ -200,6 +212,7 @@ pub struct BaseSet {
     keep: Vec<String>,
     kept: HashSet<String>,
     functions: Vec<toml::Table>,
+    overloads: Vec<Overload>,
     sources: Vec<String>,
     system_globals: Vec<SystemGlobals>,
 }
@@ -213,6 +226,7 @@ const KEYS: &[&str] = &[
     "extensible_compare",
     "keep",
     "function",
+    "overload",
     "sources",
     "system_globals",
 ];
@@ -282,6 +296,20 @@ impl BaseSet {
             Some(_) => return Err(error("`function` must be a list of tables".to_string())),
         };
 
+        let overloads = match table.get("overload") {
+            None => Vec::new(),
+            Some(toml::Value::Array(items)) => items
+                .iter()
+                .map(|item| {
+                    item.as_table()
+                        .ok_or_else(|| "`overload` must be a list of tables".to_string())
+                        .and_then(overload)
+                        .map_err(error)
+                })
+                .collect::<Result<Vec<_>, _>>()?,
+            Some(_) => return Err(error("`overload` must be a list of tables".to_string())),
+        };
+
         let sources = if table.contains_key("sources") {
             string_array(&table, "sources").map_err(error)?
         } else {
@@ -311,6 +339,7 @@ impl BaseSet {
             keep,
             kept,
             functions,
+            overloads,
             sources,
             system_globals,
         })
@@ -358,6 +387,12 @@ impl BaseSet {
         &self.functions
     }
 
+    /// The base set's `[[overload]]` entries, in the order its file writes
+    /// them. The analyzer checks each against the functions the base set has.
+    pub fn overloads(&self) -> &[Overload] {
+        &self.overloads
+    }
+
     /// The ST files the base set adds, by name.
     pub fn sources(&self) -> &[String] {
         &self.sources
@@ -381,6 +416,30 @@ fn string_array(table: &toml::Table, key: &str) -> Result<Vec<String>, String> {
         .iter()
         .map(|item| item.as_str().map(str::to_string).ok_or_else(shape_error))
         .collect()
+}
+
+/// Read an `[[overload]]` table: a non-empty `name` and a non-empty
+/// `implementations` list, and no other key.
+fn overload(table: &toml::Table) -> Result<Overload, String> {
+    if let Some(key) = table
+        .keys()
+        .find(|key| !matches!(key.as_str(), "name" | "implementations"))
+    {
+        return Err(format!("overload has unknown key `{key}`"));
+    }
+    let name = match table.get("name").and_then(|v| v.as_str()) {
+        Some(name) if !name.is_empty() => name.to_string(),
+        _ => return Err("an overload's `name` must be a non-empty string".to_string()),
+    };
+    let implementations = string_array(table, "implementations")
+        .map_err(|message| format!("overload {name}: {message}"))?;
+    if implementations.is_empty() {
+        return Err(format!("overload {name} has no implementations"));
+    }
+    Ok(Overload {
+        name,
+        implementations,
+    })
 }
 
 /// Read a required boolean.

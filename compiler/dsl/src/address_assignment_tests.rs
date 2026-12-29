@@ -1,4 +1,4 @@
-//! Tests that [`AddressAssignment::try_from`] reads a direct address the way
+//! Tests that [`AddressAssignment::from_str`] reads a direct address the way
 //! IEC 61131-3 (B.1.4.1) writes one: each field is an `integer`
 //! (`digit {['_'] digit}`) of any length, and the letters are not
 //! case-sensitive.
@@ -7,6 +7,8 @@
 //! one place the spelling lives: `plc2plc` writes source through it and the
 //! MCP tools `symbols` and `project_io` show it, so it may not fall back to
 //! `Debug` text.
+
+use std::str::FromStr;
 
 use rstest::rstest;
 
@@ -23,13 +25,13 @@ use crate::core::SourceSpan;
 #[case("%mb3", LocationPrefix::M, SizePrefix::B, &[3])]
 #[case("%MW1_000", LocationPrefix::M, SizePrefix::W, &[1000])]
 #[case("%m*", LocationPrefix::M, SizePrefix::Unspecified, &[])]
-fn try_from_when_valid_address_then_fields(
+fn from_str_when_valid_address_then_fields(
     #[case] text: &str,
     #[case] location: LocationPrefix,
     #[case] size: SizePrefix,
     #[case] fields: &[u32],
 ) {
-    let address = AddressAssignment::try_from(text).unwrap();
+    let address = AddressAssignment::from_str(text).unwrap();
 
     assert_eq!(address.location, location);
     assert_eq!(address.size, size);
@@ -45,8 +47,8 @@ fn try_from_when_valid_address_then_fields(
 #[case::double_underscore("%MW1__0")]
 #[case::overflow("%MW4294967296")]
 #[case::size_before_star("%IX*")]
-fn try_from_when_not_a_direct_address_then_err(#[case] text: &str) {
-    assert!(AddressAssignment::try_from(text).is_err());
+fn from_str_when_not_a_direct_address_then_err(#[case] text: &str) {
+    assert!(AddressAssignment::from_str(text).is_err());
 }
 
 #[rstest]

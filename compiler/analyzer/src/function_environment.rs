@@ -247,6 +247,10 @@ impl FunctionSignature {
 pub struct FunctionEnvironment {
     /// Map from lowercase function name to signature
     table: HashMap<String, FunctionSignature>,
+    /// Map from the lowercase name of a base set's overload to the functions
+    /// it stands for (ADR-0094). Each overload also has a signature in
+    /// `table`, so that its name is declared.
+    overloads: HashMap<String, Vec<Id>>,
 }
 
 impl FunctionEnvironment {
@@ -254,7 +258,41 @@ impl FunctionEnvironment {
     pub fn new() -> Self {
         Self {
             table: HashMap::new(),
+            overloads: HashMap::new(),
         }
+    }
+
+    /// Declares the overload `signature` names, which stands for the
+    /// functions `implementations`: `signature` declares the name, and a call
+    /// of it is a call of the implementation its argument's type selects
+    /// (ADR-0094).
+    ///
+    /// Returns an error if a function already exists with the same name.
+    pub fn insert_overload(
+        &mut self,
+        signature: FunctionSignature,
+        implementations: Vec<Id>,
+    ) -> Result<(), Diagnostic> {
+        let key = signature.name.lower_case().to_string();
+        self.insert(signature)?;
+        self.overloads.insert(key, implementations);
+        Ok(())
+    }
+
+    /// The functions the overload `name` stands for, or `None` when `name`
+    /// is no overload. Uses case-insensitive lookup.
+    pub fn overload(&self, name: &Id) -> Option<&[Id]> {
+        self.overloads
+            .get(&name.lower_case().to_string())
+            .map(Vec::as_slice)
+    }
+
+    /// Returns an iterator over every overload's signature and the functions
+    /// it stands for.
+    pub fn overloads(&self) -> impl Iterator<Item = (&FunctionSignature, &[Id])> {
+        self.overloads.iter().filter_map(|(key, implementations)| {
+            Some((self.table.get(key)?, implementations.as_slice()))
+        })
     }
 
     /// Inserts a function signature into the environment.

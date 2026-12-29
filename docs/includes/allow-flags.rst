@@ -641,6 +641,18 @@
    that give every input by position. Without this flag it produces
    :doc:`P4001 </reference/compiler/problems/P4001>`.
 
+``--allow-positional-after-named-call``
+   Allow a call that passes its first inputs by name, in declaration order,
+   and the rest by position, as in ``FIND(STR1 := s, '.')``. The positional
+   inputs supply the inputs after the named ones, in declaration order, and an
+   input neither supplies is left out as from a call that names its inputs.
+   The named inputs must be the first inputs, in order: any other positional
+   input after a named one, as in ``F(B := 2, 1)``, is still
+   :doc:`P4001 </reference/compiler/problems/P4001>`. The IEC 61131-3
+   standard has only calls that name every input and calls that give every
+   input by position. Without this flag it produces
+   :doc:`P4145 </reference/compiler/problems/P4145>`.
+
 ``--allow-dotted-enum-value``
    Allow ``Type.value`` as the spelling of a qualified enumerated value,
    besides the standard ``Type#value``. Without this flag it produces

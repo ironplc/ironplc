@@ -332,6 +332,7 @@ fn twincat_dialect_enables_exactly_these_flags() {
             "allow_omitted_call_argument",
             "allow_trailing_call_comma",
             "allow_positional_prefix_call",
+            "allow_positional_after_named_call",
             "allow_dotted_enum_value",
             "allow_qualified_names",
             "allow_var_temp_fb_instances",

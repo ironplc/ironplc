@@ -19,7 +19,8 @@ use std::collections::HashSet;
 
 use crate::lsp_custom_requests;
 use crate::lsp_libraries;
-use crate::lsp_project::{LspProject, UriKey};
+use crate::lsp_project::LspProject;
+use crate::lsp_uri::UriKey;
 use crate::semantic_tokens::TOKEN_TYPE_LEGEND;
 
 /// Start the LSP server.
@@ -306,7 +307,7 @@ impl<'a> LspServer<'a> {
         // edit — would block.
         if !new_published.contains(&edited_key) && !self.published_uris.contains(&edited_key) {
             self.send_notification::<PublishDiagnostics>(PublishDiagnosticsParams {
-                uri: edited_uri.clone(),
+                uri: edited_key.to_uri(),
                 diagnostics: vec![],
                 version: edited_version,
             });
@@ -516,8 +517,11 @@ mod test {
     use std::collections::HashMap;
     use std::str::FromStr;
 
-    use crate::lsp_project::{LspProject, UriKey};
+    use crate::lsp_project::LspProject;
+    use crate::lsp_uri::UriKey;
     use ironplc_project::{FileBackedProject, Project};
+    use ironplc_test::fixtures;
+    use rstest::rstest;
 
     use super::start_with_connection;
 
@@ -1246,7 +1250,7 @@ mod test {
         server.send_notification::<notification::DidChangeTextDocument>(
             DidChangeTextDocumentParams {
                 text_document: VersionedTextDocumentIdentifier {
-                    uri: Uri::from_str("file://example.net/test.st").unwrap(),
+                    uri: Uri::from_str("file:///workspace/test.st").unwrap(),
                     version: 1,
                 },
                 content_changes: vec![TextDocumentContentChangeEvent {
@@ -1405,7 +1409,7 @@ mod test {
         server.send_notification::<notification::DidChangeTextDocument>(
             DidChangeTextDocumentParams {
                 text_document: VersionedTextDocumentIdentifier {
-                    uri: Uri::from_str("file://example.net/test.st").unwrap(),
+                    uri: Uri::from_str("file:///workspace/test.st").unwrap(),
                     version: 1,
                 },
                 content_changes: vec![TextDocumentContentChangeEvent {
@@ -1612,5 +1616,51 @@ mod test {
         assert!(n.contains_key(&clean_key));
         assert!(!n[&broken_key].diagnostics.is_empty());
         assert!(n[&clean_key].diagnostics.is_empty());
+    }
+
+    /// A folder name that a raw path and a client's URI spell differently must
+    /// not move a file's error to another file, or clear it. The URIs are the
+    /// ones VS Code sends.
+    #[rstest]
+    #[case::space("file:///my%20plc")]
+    #[case::encoded_drive("file:///c%3A/plc")]
+    // Windows does not allow `:` in a folder name.
+    #[cfg_attr(not(windows), case::folder_named_as_drive("file:///plc/c%3A"))]
+    #[case::percent("file:///100%25")]
+    #[case::hash("file:///a%23b")]
+    #[case::question("file:///a%3Fb")]
+    #[case::non_ascii("file:///T%C3%BCr")]
+    #[case::unc("file://server/share")]
+    fn multi_file_when_folder_is_encoded_then_error_stays_on_broken_file(#[case] folder: &str) {
+        let mut server = TestServer::new(Box::new(FileBackedProject::default()));
+        let broken = Uri::from_str(&format!("{folder}/broken.st")).unwrap();
+        let clean = Uri::from_str(&format!("{folder}/clean.st")).unwrap();
+
+        server.send_notification::<notification::DidChangeTextDocument>(change_doc(
+            &broken,
+            1,
+            fixtures::SYNTAX_ERROR_PROGRAM,
+        ));
+        let opened = server.receive_notification::<PublishDiagnosticsParams>();
+        assert_eq!(opened.uri.as_str(), broken.as_str());
+        assert!(!opened.diagnostics.is_empty());
+        assert_eq!(opened.version, Some(1));
+
+        server.send_notification::<notification::DidChangeTextDocument>(change_doc(
+            &clean,
+            1,
+            fixtures::VALID_PROGRAM,
+        ));
+        let errors = server.receive_notification::<PublishDiagnosticsParams>();
+        assert_eq!(errors.uri.as_str(), broken.as_str());
+        assert!(!errors.diagnostics.is_empty());
+        let empty = server.receive_notification::<PublishDiagnosticsParams>();
+        assert_eq!(empty.uri.as_str(), clean.as_str());
+        assert!(empty.diagnostics.is_empty());
+
+        // Nothing else is published for either file: the next message the
+        // server sends is the reply to this request.
+        let id = server.send_raw_request("ironplc/stop", serde_json::json!({}));
+        server.receive_response::<serde_json::Value>(id);
     }
 }

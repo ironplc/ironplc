@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-use crate::{BaseSet, BaseSetName, Edition, SystemGlobals};
+use crate::{BaseSet, BaseSetName, Edition, Overload, SystemGlobals};
 
 /// Every bundled base set parses, records a non-empty
 /// list of references, and lists each kept name once.
@@ -185,4 +185,49 @@ fn from_toml_when_system_globals_then_reads_them_else_error() {
     let text = format!("{VALID}system_globals = [\"clock\"]\n");
     let error = BaseSet::from_toml(&text, "x").unwrap_err();
     assert!(error.message.contains("clock"));
+}
+
+/// An `[[overload]]` table gives a name and a non-empty list of
+/// implementations; any other shape does not parse, and the error names the
+/// base set.
+#[spec_test_macro::spec_test(REQ_BSD_base_sets_006)]
+fn from_toml_when_overload_tables_then_reads_them_else_error_names_base_set() {
+    let with_overload = format!(
+        "{VALID}[[overload]]\nname = \"TO_STRING\"\n\
+         implementations = [\"INT_TO_STRING\", \"BOOL_TO_STRING\"]\n"
+    );
+    let base_set = BaseSet::from_toml(&with_overload, "x").unwrap();
+    assert_eq!(
+        base_set.overloads(),
+        &[Overload {
+            name: "TO_STRING".to_string(),
+            implementations: vec!["INT_TO_STRING".to_string(), "BOOL_TO_STRING".to_string()],
+        }]
+    );
+
+    for bad in [
+        "overload = [\"TO_STRING\"]\n".to_string(),
+        "overload = 1\n".to_string(),
+        "[[overload]]\nname = \"TO_STRING\"\nimplementations = []\n".to_string(),
+        "[[overload]]\nname = \"TO_STRING\"\n".to_string(),
+        "[[overload]]\nimplementations = [\"INT_TO_STRING\"]\n".to_string(),
+        "[[overload]]\nname = \"TO_STRING\"\nimplementations = [\"INT_TO_STRING\"]\nother = 1\n"
+            .to_string(),
+    ] {
+        // A table key must follow the top-level keys, so the overload goes last.
+        let text = if bad.starts_with("[[") {
+            format!("{VALID}{bad}")
+        } else {
+            format!("{bad}{VALID}")
+        };
+        let error = BaseSet::from_toml(&text, "x").unwrap_err();
+        assert_eq!(error.base_set, "x", "{bad}");
+        assert!(error.message.contains("overload"), "{bad}: {error:?}");
+    }
+}
+
+#[test]
+fn overloads_when_none_then_empty() {
+    let base_set = BaseSet::bundled(BaseSetName::Iec61131_3Ed2).unwrap();
+    assert!(base_set.overloads().is_empty());
 }
