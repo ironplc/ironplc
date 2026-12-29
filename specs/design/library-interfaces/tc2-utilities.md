@@ -15,11 +15,12 @@ used nominatively: it records whose interface this library mirrors.
 
 ## Scope
 
-Five functions and one data type mirroring Beckhoff's TwinCAT 3
-`Tc2_Utilities` PLC library: the function `LREAL_TO_FMTSTR`, the four
-hexadecimal formatters `BYTE_TO_HEXSTR`, `WORD_TO_HEXSTR`,
-`DWORD_TO_HEXSTR` and `LWORD_TO_HEXSTR`, and the structure `TIMESTRUCT`.
-`LREAL_TO_FMTSTR` resolves the `LREAL_TO_FMTSTR` portion of the
+Nine functions and one data type mirroring Beckhoff's TwinCAT 3
+`Tc2_Utilities` PLC library: the formatting function `LREAL_TO_FMTSTR`,
+the four hexadecimal formatters `BYTE_TO_HEXSTR`, `WORD_TO_HEXSTR`,
+`DWORD_TO_HEXSTR` and `LWORD_TO_HEXSTR`, the string functions `F_LTrim`,
+`F_RTrim`, `F_ToLCase` and `F_ToUCase`, and the structure `TIMESTRUCT`.
+`LREAL_TO_FMTSTR` resolves its portion of the
 stalled contribution in
 [#1246](https://github.com/ironplc/ironplc/pull/1246) the way review
 directed — as a compatibility library, not a flag-gated stdlib
@@ -54,11 +55,15 @@ fully-defined ST body and the data type is a plain ST type declaration.
 
 ### Names the library's bodies need from other libraries
 
-The hexadecimal formatters return `T_MaxString`, which `Tc2_System`
-declares (see the [`Tc2_System` spec](tc2-system.md)). Under
-`--profile twincat`, the standard string functions the bodies call
-(`CONCAT`, `MID`) are declared only when `Tc2_Standard` is active, because
-the twincat base set leaves them to `Tc2_Standard`
+The hexadecimal formatters return `T_MaxString`, and the string functions
+take and return it. `Tc2_System` declares it (see the
+[`Tc2_System` spec](tc2-system.md)). The string functions write it with
+its library prefix, `Tc2_System.T_MaxString`, so the declaration says
+which library the type comes from. Under `--profile twincat`, the standard
+string functions the bodies call (`CONCAT`, `MID`, and for the string
+functions also `LEN`, `LEFT`, `RIGHT` and `FIND`) are declared only when
+`Tc2_Standard` is active, because the twincat base set leaves them to
+`Tc2_Standard`
 ([ADR-0075](../../adrs/0075-a-profile-selects-the-dialect-the-behavior-policies-and-the-base-set.md)).
 A bundled library cannot yet declare that it needs another one, so a
 project that uses these functions must reference `Tc2_System` and, under
@@ -69,7 +74,21 @@ accepted limitation, tracked as
 [#3113](https://github.com/ironplc/ironplc/issues/3113); `LREAL_TO_FMTSTR`
 already has the `Tc2_Standard` half of it.
 
+Two consequences follow:
+
+- Without `Tc2_System`, `check` fails for the whole library, including a
+  program that uses only `LREAL_TO_FMTSTR` or `TIMESTRUCT`.
+- The library prefix needs a profile that allows a library prefix on a
+  type name (`--allow-qualified-names`; the `twincat`, `codesys` and `oip`
+  profiles do). `Tc2_System` already needs a dialect profile for its own
+  declarations.
+
 ## Implementation medium
+
+Each function is an **ST body** in a library `.st` file. The string
+functions (see their section below) may use loops and call the standard
+string functions `LEN`, `LEFT`, `RIGHT`, `MID`, `FIND` and `CONCAT`. The
+rest of this section is about `LREAL_TO_FMTSTR`.
 
 `LREAL_TO_FMTSTR` is an **ST body** in the library's `.st` file — no VM
 builtin, no func_id, no manifest binding. The body may call the typed
@@ -441,12 +460,167 @@ The functions in the vendor library that produce or consume a
 
 ---
 
+## String functions — `F_LTrim`, `F_RTrim`, `F_ToLCase`, `F_ToUCase`
+
+### Signatures
+
+```iecst
+FUNCTION F_LTrim : Tc2_System.T_MaxString
+VAR_INPUT
+    in : Tc2_System.T_MaxString;
+END_VAR
+
+FUNCTION F_RTrim : Tc2_System.T_MaxString
+VAR_INPUT
+    in : Tc2_System.T_MaxString;
+END_VAR
+
+FUNCTION F_ToLCase : Tc2_System.T_MaxString
+VAR_INPUT
+    in : Tc2_System.T_MaxString;
+END_VAR
+
+FUNCTION F_ToUCase : Tc2_System.T_MaxString
+VAR_INPUT
+    in : Tc2_System.T_MaxString;
+END_VAR
+```
+
+Each page documents one input, `in : T_MaxString`, and a result of type
+`T_MaxString`. The formal parameter name `in` is the vendor's, so a call
+that passes it by name (`F_LTrim(in := s)`) resolves unchanged. `T_MaxString`
+is `STRING(MAX_STRING_LENGTH)`, 255 characters
+([`Tc2_System` spec](tc2-system.md)). Each result is at most as long as
+`in`, so no result is truncated.
+
+### Characters
+
+A `STRING` holds one byte per character
+([ADR-0016](../../adrs/0016-string-encoding.md)). These functions work on
+byte values. The values below are bytes, written `16#xx`. Bytes 16#00 to
+16#7F are ASCII.
+
+### `F_LTrim` and `F_RTrim` (normative)
+
+The documentation says `F_LTrim` "removes leading spaces from the string
+and returns the reduced string", and `F_RTrim` "truncates all trailing
+spaces from the specified value and returns the result".
+
+1. A **space** is the byte 16#20 and nothing else. The pages say "spaces",
+   and every example uses spaces. Tab (16#09), line feed (16#0A), carriage
+   return (16#0D) and no-break space (16#A0) are not removed.
+2. `F_LTrim(in)` is `in` without the run of spaces at its start.
+3. `F_RTrim(in)` is `in` without the run of spaces at its end.
+4. Spaces between other characters are kept.
+5. An empty `in` gives `''`. An `in` of only spaces gives `''`: every
+   character is a leading (or trailing) space.
+
+The pages show their examples with a no-break space wherever the source
+has a blank, which is how they render code. This spec reads each one as
+a space.
+
+### `F_ToLCase` and `F_ToUCase` (normative)
+
+The documentation says `F_ToLCase` "converts all upper-case letters in a
+string into lower-case letters", and `F_ToUCase` "converts all lower-case
+letters of a string to upper-case letters". Both pages say the default
+character set is Windows code page 1252 (Latin 1).
+
+1. The result has the same length as `in`. Each byte is converted on its
+   own.
+2. `F_ToLCase` replaces each byte in the upper-case column below with the
+   byte beside it in the lower-case column. `F_ToUCase` does the reverse.
+   Every other byte is copied unchanged.
+
+| Upper case | Lower case | Characters (code page 1252) |
+|---|---|---|
+| 16#41 – 16#5A | 16#61 – 16#7A | `A`–`Z`, `a`–`z` |
+| 16#8A | 16#9A | `Š` `š` |
+| 16#8C | 16#9C | `Œ` `œ` |
+| 16#8E | 16#9E | `Ž` `ž` |
+| 16#9F | 16#FF | `Ÿ` `ÿ` |
+| 16#C0 – 16#D6 | 16#E0 – 16#F6 | `À`–`Ö`, `à`–`ö` |
+| 16#D8 – 16#DE | 16#F8 – 16#FE | `Ø`–`Þ`, `ø`–`þ` |
+
+These are the 60 pairs of code page 1252 whose upper- and lower-case
+forms both have a byte in it, from Unicode's published mapping of the
+code page. The letters with no such pair are unchanged by both
+functions: `ƒ` (16#83), `ˆ` (16#88), `ª` (16#AA), `µ` (16#B5), `º`
+(16#BA) and `ß` (16#DF). So are `×` (16#D7) and `÷` (16#F7), which lie
+between the letter ranges and are not letters.
+
+Latin-1 has no character for bytes 16#8A, 16#8C, 16#8E, 16#9A, 16#9C,
+16#9E and 16#9F. IronPLC rejects `Š` in a `STRING` literal (P4052), so
+source writes these bytes as `$8A` and so on. They can also arrive at
+run time.
+
+The pages also describe `GLOBAL_SBCS_TABLE`, a global variable that
+switches both functions to code page 1250 (Central European) at run time.
+It is out of scope: this library declares neither the variable nor its
+type, so a program that assigns it fails `check`. Both functions always
+use code page 1252.
+
+### Test vectors (exact string equality)
+
+Strings are written as IronPLC source literals.
+
+The documentation's examples, verbatim:
+
+| Call | Result |
+|---|---|
+| `F_LTrim(' <trim ')` | `'<trim '` |
+| `F_LTrim(' <trim')` | `'<trim'` |
+| `F_LTrim('<trim')` | `'<trim'` |
+| `F_LTrim('')` | `''` |
+| `F_RTrim(' trim> ')` | `' trim>'` |
+| `F_RTrim('trim> ')` | `'trim>'` |
+| `F_RTrim('trim>')` | `'trim>'` |
+| `F_RTrim('')` | `''` |
+| `F_RTrim(F_LTrim(' <trim> '))` | `'<trim>'` |
+| `F_ToLCase('TO LOWER CASE 1234567890 ÄÖÜß')` | `'to lower case 1234567890 äöüß'` |
+| `F_ToUCase('to upper case 1234567890 äöüß')` | `'TO UPPER CASE 1234567890 ÄÖÜß'` |
+
+The documentation's code page 1250 examples are not vectors:
+`GLOBAL_SBCS_TABLE` is out of scope.
+
+IronPLC's own vectors, for the cases the documentation does not show:
+
+| Call | Result |
+|---|---|
+| `F_LTrim('   a b   ')` | `'a b   '` (a run of spaces; the inner space stays) |
+| `F_RTrim('   a b   ')` | `'   a b'` |
+| `F_LTrim('     ')` | `''` (only spaces) |
+| `F_RTrim('     ')` | `''` |
+| `F_LTrim('$Ta')` | `'$Ta'` (a tab is not a space) |
+| `F_RTrim('a$R$L')` | `'a$R$L'` (carriage return and line feed are not spaces) |
+| `F_LTrim('$A0a')` | `'$A0a'` (a no-break space is not a space) |
+| `F_LTrim(in := F_RTrim(in := '  name  '))` | `'name'` (named arguments, as TcUnit calls them) |
+| `F_LTrim(s)`, `s` 255 characters with no leading space | `s` (a full-length string is returned whole) |
+| `F_ToLCase('$8A$8C$8E$9F')` | `'$9A$9C$9E$FF'` |
+| `F_ToUCase('$9A$9C$9E$FF')` | `'$8A$8C$8E$9F'` |
+| `F_ToLCase('ÀÖØÞ×')` | `'àöøþ×'` (the ends of each range; `×` unchanged) |
+| `F_ToUCase('àöøþ÷')` | `'ÀÖØÞ÷'` (`÷` unchanged) |
+| `F_ToUCase('ßµ$83')` | `'ßµ$83'` (letters with no pair unchanged) |
+| `F_ToLCase('')`, `F_ToUCase('')` | `''` |
+
+### Analysis test vectors
+
+| Program | Result |
+|---|---|
+| A call of each function with `Tc2_System` and `Tc2_Utilities` active (and `Tc2_Standard` under the `twincat` profile) | `check` passes |
+| The same program without `Tc2_System` | `check` fails: `T_MaxString` is undeclared |
+| A project that does not reference `Tc2_Utilities` calling `F_LTrim` | `check` fails: the function is undeclared (dormant by default) |
+| A user-defined function named `F_LTrim` | the user's function is called, not the library's |
+
+---
+
 ## Package contents (normative for the implementation PR)
 
 ```
 compiler/sources/resources/libs/Tc2_Utilities/
 ├── library.toml
 └── 1.0.0/
+    ├── StringFunctions.st
     ├── TIMESTRUCT.st
     ├── Tc2_Utilities.st
     └── Tc2_Utilities_HexStr.st
@@ -463,6 +637,9 @@ compiler/sources/resources/libs/Tc2_Utilities/
   header comment.
 - `Tc2_Utilities_HexStr.st`: the four `*_TO_HEXSTR` functions as ST
   bodies implementing the definition above, with the same header comment.
+- `StringFunctions.st`: `F_LTrim`, `F_RTrim`, `F_ToLCase` and `F_ToUCase`
+  as fully-defined ST bodies implementing the string-function section
+  above, with the same header comment.
 
 ## Acceptance criteria for the implementation PR
 
@@ -501,6 +678,21 @@ The implementation is opened once `Tc2_System` declares `T_MaxString`.
    *How TcUnit uses them* no longer report it.
 7. Full CI (`cd compiler && just`) green.
 
+## Acceptance criteria for the string-function implementation PR
+
+1. Every string-function test vector above is pinned by an end-to-end
+   test (activate `Tc2_System` and `Tc2_Utilities` → analyze → codegen →
+   VM run) asserting exact string equality, and every analysis vector by
+   an analysis test.
+2. `plc2plc` round-trips user source calling each string function, with
+   the argument passed by name, unchanged.
+3. `library.toml`'s `references` gains the four page URLs below, and the
+   documentation page for the library lists the functions.
+4. The PR records TcUnit's P4017 count before and after; its five calls
+   each of `F_LTrim` and `F_RTrim`, and one of `F_ToLCase`, no longer
+   report it.
+5. Full CI (`cd compiler && just`) green.
+
 ## Clearance
 
 No licensed copy of a vendor implementation was available or consulted.
@@ -525,6 +717,24 @@ manifest `references`):
 - TcUnit 1.3.1 (MIT), https://github.com/tcunit/TcUnit, tag `1.3.1`:
   how the functions are called (*How TcUnit uses them*). Not a source of
   the functions' behavior.
+- Beckhoff InfoSys, TwinCAT 3 PLC Library `Tc2_Utilities`: the string
+  function pages, each fetched on 2026-12-29 from
+  `https://infosys.beckhoff.com/content/1033/tcplclib_tc2_utilities/`
+  (manual version 2.18.3). The signatures, descriptions, character-set
+  paragraphs and examples above come from them:
+
+  | Function | Page |
+  |---|---|
+  | `F_LTrim` | `35126795.html` |
+  | `F_RTrim` | `35128331.html` |
+  | `F_ToLCase` | `35131403.html` |
+  | `F_ToUCase` | `35132939.html` |
+
+Code page 1252's upper- and lower-case pairs come from Unicode's published
+mapping of the code page,
+`https://www.unicode.org/Public/MAPPINGS/VENDORS/MICSFT/WINDOWS/CP1252.TXT`,
+and the Unicode case of each character it maps to. The table above was
+checked against Python's `cp1252` codec, which is generated from that file.
 
 - Beckhoff InfoSys, TwinCAT 3 PLC Library `Tc2_Utilities`: `TIMESTRUCT`
   data type page (section *TwinCAT 3 → PLC libraries → Tc2_Utilities →
