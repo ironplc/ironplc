@@ -57,6 +57,8 @@ fn diagnostics_in(library: Option<&str>, main: &str) -> Vec<ironplc_dsl::diagnos
     let mut files = LibraryFiles::new();
     files.insert(FileId::from_string("brot.st"), "BROTLib");
     files.insert(FileId::from_string("math.st"), "Tc2_Math");
+    // The project `Renamer` references `Tc2_Math` by the namespace `M`.
+    files.insert_reference("Renamer", "Tc2_Math", Some("M"));
     if let Some(library) = library {
         files.insert(FileId::from_string("main.st"), library);
     }
@@ -288,4 +290,27 @@ fn apply_when_call_prefix_names_files_own_library_then_own_library(
 #[test]
 fn apply_when_project_prefixes_function_of_other_project_then_ok() {
     assert_eq!(codes_in("App", &in_call("BROTLib.Blinks(1.0)")), codes(&[]));
+}
+
+// A project that references `Tc2_Math` as `M` writes `M` before its functions.
+#[test]
+fn apply_when_call_prefix_is_namespace_of_reference_then_ok() {
+    assert_eq!(codes_in("Renamer", &in_call("M.LMOD()")), codes(&[]));
+}
+
+#[test]
+fn apply_when_call_prefix_is_name_of_library_referenced_by_namespace_then_mismatch() {
+    assert_eq!(
+        codes_in("Renamer", &in_call("Tc2_Math.LMOD()")),
+        codes(&[Problem::QualifiedFunctionNameLibraryMismatch])
+    );
+}
+
+// The namespace belongs to the project that gives it.
+#[test]
+fn apply_when_call_prefix_is_namespace_of_another_project_then_mismatch() {
+    assert_eq!(
+        codes_in("App", &in_call("M.LMOD()")),
+        codes(&[Problem::QualifiedFunctionNameLibraryMismatch])
+    );
 }

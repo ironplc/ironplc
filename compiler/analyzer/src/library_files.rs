@@ -15,7 +15,9 @@
 //!
 //! The record also says which libraries each library references, each by the
 //! namespace a library prefix writes for it, so that a prefix of more than
-//! one level can be checked (ADR-0093).
+//! one level can be checked (ADR-0093), and so that a prefix written in a
+//! file of the library names what it references by that namespace
+//! (`REQ-CL-analyzer-019`).
 //!
 //! Names compare as identifiers do, ignoring case.
 
@@ -87,6 +89,18 @@ impl LibraryFiles {
             .iter()
             .find(|(written, _)| written == namespace)
             .map(|(_, referenced)| referenced)
+    }
+
+    /// The namespace by which `library` references the library named
+    /// `referenced`, or `None` when it does not reference it. A library
+    /// prefix written in a file of `library` names the referenced library by
+    /// this namespace, and not by its name when the two differ.
+    pub fn namespace_of(&self, library: &Id, referenced: &Id) -> Option<&Id> {
+        self.references
+            .get(library)?
+            .iter()
+            .find(|(_, name)| name == referenced)
+            .map(|(namespace, _)| namespace)
     }
 
     /// Whether `name` names a library of the build: one a recorded file
@@ -185,6 +199,30 @@ mod tests {
         );
         assert_eq!(
             files.referenced(&Id::from("SysFile"), &Id::from("SysTypes2 Interfaces")),
+            None
+        );
+    }
+
+    #[test]
+    fn namespace_of_when_library_referenced_then_its_namespace() {
+        let mut files = LibraryFiles::new();
+        files.insert_reference("App", "Base Interfaces", Some("IBaseLibrary"));
+        files.insert_reference("App", "Lib", None);
+
+        assert_eq!(
+            files.namespace_of(&Id::from("app"), &Id::from("BASE INTERFACES")),
+            Some(&Id::from("IBaseLibrary"))
+        );
+        assert_eq!(
+            files.namespace_of(&Id::from("App"), &Id::from("Lib")),
+            Some(&Id::from("Lib"))
+        );
+        assert_eq!(
+            files.namespace_of(&Id::from("App"), &Id::from("Other")),
+            None
+        );
+        assert_eq!(
+            files.namespace_of(&Id::from("Other"), &Id::from("Lib")),
             None
         );
     }

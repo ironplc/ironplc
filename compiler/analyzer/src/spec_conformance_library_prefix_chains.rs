@@ -5,7 +5,8 @@
 //! and declare only what the tests name: `SysFile` references
 //! `SysTypes2 Interfaces` as `SysTypes`, `SysDir` references
 //! `CmpErrors2 Interfaces` as `CmpErrors` and `SysTypes2 Interfaces` as
-//! `SysTypes`, and `Outer` references `SysFile` by its name.
+//! `SysTypes`, and `Outer` references `SysFile` by its name. The project `App`
+//! references `Outer` as `Out` and `SysTypes2 Interfaces` as `SysTypes`.
 //!
 //! See `specs/design/compatibility-libraries.md` and ADR-0093.
 
@@ -42,7 +43,9 @@ const LIBRARIES: [(&str, &str, &str); 5] = [
 
 /// Each fixture reference: the library, the library it references and the
 /// namespace it gives it.
-const REFERENCES: [(&str, &str, Option<&str>); 4] = [
+const REFERENCES: [(&str, &str, Option<&str>); 6] = [
+    ("App", "Outer", Some("Out")),
+    ("App", "SysTypes2 Interfaces", Some("SysTypes")),
     ("SysFile", "SysTypes2 Interfaces", Some("SysTypes")),
     ("SysDir", "CmpErrors2 Interfaces", Some("CmpErrors")),
     ("SysDir", "SysTypes2 Interfaces", Some("SysTypes")),
@@ -140,6 +143,71 @@ fn analyzer_spec_req_cl_018_first_level_naming_own_library_reported() {
     assert_eq!(codes, [Problem::QualifiedTypeNameOwnLibrary.code()]);
     // Written in another library, the same prefix is accepted.
     assert!(diagnostics_in(Some("SysDir"), "SysFile.SysTypes.RTS_IEC_HANDLE").is_empty());
+}
+
+/// The problem codes of [`diagnostics_in`], for a file of the project `App`.
+fn codes_in_app(type_name: &str) -> Vec<String> {
+    diagnostics_in(Some("App"), type_name)
+        .into_iter()
+        .map(|diagnostic| diagnostic.code)
+        .collect()
+}
+
+/// REQ-CL-analyzer-019: The first level names the library that the library
+/// or project of the file references by that namespace.
+#[spec_test(REQ_CL_analyzer_019)]
+fn analyzer_spec_req_cl_019_first_level_names_reference_by_namespace() {
+    // A namespace that is no library's name, as TcUnit's `IBaseLibrary`.
+    assert!(codes_in_app("SysTypes.RTS_IEC_HANDLE").is_empty());
+    assert!(codes_in_app("Out.OUTER_T").is_empty());
+    assert!(codes_in_app("out.OUTER_T").is_empty());
+    // The levels after it follow the referenced library's references.
+    assert!(codes_in_app("Out.SysFile.SysTypes.RTS_IEC_HANDLE").is_empty());
+    // The library of the namespace must declare the type.
+    assert_eq!(
+        codes_in_app("SysTypes.OUTER_T"),
+        [Problem::QualifiedTypeNameLibraryMismatch.code()]
+    );
+    // A library the project does not reference is named by its name.
+    assert!(codes_in_app("SysFile.ACCESS_MODE").is_empty());
+    // The namespace is the project's: another file does not have it.
+    assert_eq!(
+        codes_of("Out.OUTER_T"),
+        [Problem::QualifiedTypeNameLibraryMismatch.code()]
+    );
+}
+
+/// REQ-CL-analyzer-020: A first level that names a library by its name is
+/// reported when the file's library or project references that library by
+/// another namespace.
+#[spec_test(REQ_CL_analyzer_020)]
+fn analyzer_spec_req_cl_020_library_name_reported_when_namespace_differs() {
+    assert_eq!(
+        codes_in_app("Outer.OUTER_T"),
+        [Problem::QualifiedTypeNameLibraryMismatch.code()]
+    );
+    assert_eq!(
+        codes_in_app("Outer.SysFile.ACCESS_MODE"),
+        [Problem::QualifiedTypeNameLevelNotLibrary.code()]
+    );
+    // A file of no project names the library by its name.
+    assert!(codes_of("Outer.OUTER_T").is_empty());
+}
+
+#[test]
+fn analyze_when_library_name_written_for_namespace_then_diagnostic_names_namespace() {
+    let diagnostics = diagnostics_in(Some("App"), "Outer.OUTER_T");
+    let diagnostic = &diagnostics[0];
+    let source = "PROGRAM main VAR v : Outer.OUTER_T; END_VAR END_PROGRAM";
+    let start = source.find("Outer").unwrap();
+    assert_eq!(diagnostic.primary.location.start, start);
+    assert!(
+        diagnostic
+            .described
+            .iter()
+            .any(|context| context == "namespace=Out"),
+        "the diagnostic must name the namespace: {diagnostic:?}"
+    );
 }
 
 #[test]
