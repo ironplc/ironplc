@@ -621,10 +621,13 @@ mod test {
     // Compatibility-library activation.
     // -----------------------------------------------------------------
 
+    /// The extensions `Tc2_System`'s declarations use: a top-level
+    /// `VAR_GLOBAL`, and a constant as `T_MaxString`'s length.
     fn library_options() -> CompilerOptions {
         CompilerOptions {
             allow_top_level_var_global: true,
             allow_constant_initializer_expressions: true,
+            allow_constant_type_params: true,
             ..CompilerOptions::default()
         }
     }
