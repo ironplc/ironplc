@@ -879,9 +879,9 @@ fn check_when_twincat_solution_references_tc2_utilities_then_ok(
 }
 
 /// Negative control for the test above: the identical solution with the
-/// `Tc2_Utilities` `<PlaceholderReference>` removed must fail —
-/// `Tc2_Utilities` is reference-activated only (dormant by default, never
-/// implicit), so its functions no longer resolve.
+/// `Tc2_Utilities` `<PlaceholderReference>` removed (the other references
+/// stay) must fail — `Tc2_Utilities` is reference-activated only (dormant
+/// by default, never implicit), so its functions no longer resolve.
 #[test]
 fn check_when_twincat_solution_tc2_utilities_reference_removed_then_undefined(
 ) -> Result<(), Box<dyn std::error::Error>> {
@@ -919,8 +919,9 @@ fn check_when_twincat_solution_tc2_utilities_reference_removed_then_undefined(
         .arg(temp.path());
     cmd.assert()
         .failure()
-        .stderr(predicate::str::contains("LREAL_TO_FMTSTR"))
-        .stderr(predicate::str::contains("BYTE_TO_HEXSTR"));
+        .stderr(predicate::str::contains("P4017"))
+        .stderr(predicate::str::contains("function=LREAL_TO_FMTSTR"))
+        .stderr(predicate::str::contains("function=BYTE_TO_HEXSTR"));
 
     Ok(())
 }
