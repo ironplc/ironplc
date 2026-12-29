@@ -425,11 +425,11 @@ mod tests {
         assert_eq!(LibraryName::new(String::from("Tc2_System")), name);
     }
 
-    /// The bundled `Tc2_System` library loads and provides the global `PI`.
-    fn library_declares_pi(library: &Library) -> bool {
+    /// Whether `library` declares a global variable named `name`, as written.
+    fn library_declares_global(library: &Library, name: &str) -> bool {
         library.elements.iter().any(|element| {
             matches!(element, LibraryElementKind::GlobalVarDeclarations(globals)
-                if globals.iter().any(|v| v.identifier.symbolic_id().is_some_and(|id| id.original() == "PI")))
+                if globals.iter().any(|v| v.identifier.symbolic_id().is_some_and(|id| id.original() == name)))
         })
     }
 
@@ -523,9 +523,20 @@ mod tests {
         assert_eq!(loaded.manifest.name, "Tc2_System");
         assert_eq!(loaded.manifest.default_version, "1.0.0");
         assert!(
-            library_declares_pi(&loaded.library),
+            library_declares_global(&loaded.library, "PI"),
             "Tc2_System must declare the global constant PI"
         );
+    }
+
+    #[test]
+    fn load_when_tc2_system_then_provides_t_maxstring_and_max_string_length() {
+        let registry = LibraryRegistry::bundled();
+        let loaded = registry.load(&LibraryName::from("Tc2_System")).unwrap();
+        assert!(
+            library_declares_global(&loaded.library, "MAX_STRING_LENGTH"),
+            "Tc2_System must declare the global constant MAX_STRING_LENGTH"
+        );
+        assert_eq!(data_type_names(&loaded.library), ["T_MaxString"]);
     }
 
     #[test]
