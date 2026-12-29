@@ -135,7 +135,7 @@ enum CallFrame {
     /// signature declares.
     Function(Id),
     /// A call of a method on a receiver: an output has the type the method
-    /// declares it with. A `THIS^` or `SUPER^` receiver gives it none.
+    /// declares it with.
     Method { receiver: InstancePath, method: Id },
 }
 
@@ -264,18 +264,7 @@ impl ExprTypeResolver<'_> {
             // The method's return type. A call to a method without a return
             // type has no type here; the method call rule reports it.
             ExprKind::MethodCall(call) => {
-                let block = match (&call.receiver.head, call.receiver.steps.as_slice()) {
-                    (PathHead::Named(instance), []) => self.declared_type_id(instance)?,
-                    (PathHead::InList(_), _) | (_, [_, ..]) => {
-                        self.symbolic_type_id(&call.receiver.to_variable())?
-                    }
-                    (PathHead::SelfRef(self_ref), []) => {
-                        let block = self
-                            .symbols
-                            .self_type(&self.scope.current(), self_ref.kind)?;
-                        self.type_environment.id_of(&block)?
-                    }
-                };
+                let block = self.receiver_block(&call.receiver)?;
                 // The result's type named again, as a function call's
                 // is, so a `STRING[10]` result types the call as `STRING`.
                 // A reference spelled in place names no type, so it is the
@@ -361,15 +350,30 @@ impl ExprTypeResolver<'_> {
                     ParameterType::Generic(_) | ParameterType::Unresolved(_) => None,
                 }
             }
-            // A receiver that is a variable gives its outputs a type;
-            // `THIS^` and `SUPER^` do not.
+            // The output has the type the method declares it with, whatever
+            // the receiver: a variable, or `THIS^` or `SUPER^`, as a call of
+            // the block's own method by its bare name is written.
             CallFrame::Method { receiver, method } => {
-                let block = match receiver.as_named() {
-                    Some(instance) => self.declared_type_id(instance)?,
-                    None if receiver.steps.is_empty() => return None,
-                    None => self.symbolic_type_id(&receiver.to_variable())?,
-                };
+                let block = self.receiver_block(receiver)?;
                 self.method_of(block, method)?.output_type(output)
+            }
+        }
+    }
+
+    /// The function block a method is called on through `receiver`: the type
+    /// of the instance it names, or the enclosing block (`THIS^`) or its base
+    /// (`SUPER^`).
+    fn receiver_block(&self, receiver: &InstancePath) -> Option<TypeId> {
+        match (&receiver.head, receiver.steps.as_slice()) {
+            (PathHead::Named(instance), []) => self.declared_type_id(instance),
+            (PathHead::InList(_), _) | (_, [_, ..]) => {
+                self.symbolic_type_id(&receiver.to_variable())
+            }
+            (PathHead::SelfRef(self_ref), []) => {
+                let block = self
+                    .symbols
+                    .self_type(&self.scope.current(), self_ref.kind)?;
+                self.type_environment.id_of(&block)
             }
         }
     }
