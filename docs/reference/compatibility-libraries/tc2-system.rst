@@ -22,6 +22,32 @@ Constants
    * - ``MAX_STRING_LENGTH``
      - ``UDINT``
      - ``255``, the length of ``T_MaxString``.
+   * - ``ADSLOG_MSGTYPE_HINT``
+     - ``DWORD``
+     - ``16#01``, a hint.
+   * - ``ADSLOG_MSGTYPE_WARN``
+     - ``DWORD``
+     - ``16#02``, a warning.
+   * - ``ADSLOG_MSGTYPE_ERROR``
+     - ``DWORD``
+     - ``16#04``, an error.
+   * - ``ADSLOG_MSGTYPE_LOG``
+     - ``DWORD``
+     - ``16#10``, to the log.
+   * - ``ADSLOG_MSGTYPE_MSGBOX``
+     - ``DWORD``
+     - ``16#20``, in a message box.
+   * - ``ADSLOG_MSGTYPE_RESOURCE``
+     - ``DWORD``
+     - ``16#40``.
+   * - ``ADSLOG_MSGTYPE_STRING``
+     - ``DWORD``
+     - ``16#80``, a string given directly.
+
+The ``ADSLOG_MSGTYPE_*`` constants are message types for ``ADSLOGSTR``'s
+``msgCtrlMask``, and can be combined with ``OR``. Beckhoff's documentation
+gives their values but not their type. IronPLC declares them ``DWORD``,
+the type of ``msgCtrlMask``.
 
 Data Types
 ----------
@@ -47,6 +73,23 @@ project that uses it references ``Tc2_System``. IronPLC reports ``Tc2_Utilities.
 that does not name the library that declares the type
 (:doc:`P2046 </reference/compiler/problems/P2046>`).
 
+Functions
+---------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 75
+
+   * - Name
+     - Description
+   * - ``ADSLOGSTR``
+     - ``ADSLOGSTR(msgCtrlMask : DWORD, msgFmtStr : T_MaxString, strArg : T_MaxString) : DINT``.
+       On TwinCAT, it logs ``msgFmtStr`` with ``strArg`` in place of
+       ``%s``, as the message type ``msgCtrlMask`` says, and can show a
+       message box. IronPLC has no logger and no message box, so the call
+       does nothing visible, whatever ``msgCtrlMask`` holds. It returns
+       ``0``, the result TwinCAT documents for success.
+
 Examples
 --------
 
@@ -68,6 +111,24 @@ Examples
    F_Greet := CONCAT('Hello, ', name);
    END_FUNCTION
 
+.. code-block::
+
+   FUNCTION_BLOCK FB_Reporter
+   VAR_INPUT
+       failed : BOOL;
+   END_VAR
+   VAR
+       failedEdge : R_TRIG;
+       result : DINT;
+   END_VAR
+   failedEdge(CLK := failed);
+   IF failedEdge.Q THEN
+       result := ADSLOGSTR(msgCtrlMask := ADSLOG_MSGTYPE_ERROR,
+                           msgFmtStr := 'Test %s failed',
+                           strArg := 'T1');
+   END_IF;
+   END_FUNCTION_BLOCK
+
 Independence
 ------------
 
@@ -77,6 +138,7 @@ See Also
 --------
 
 * :doc:`index` — how compatibility libraries are activated
-* `Beckhoff TwinCAT 3: Tc2_System constants <https://infosys.beckhoff.com/english.php?content=../content/1033/tcplclib_tc2_system/31084171.html&id=>`_
-  and `T_MaxString <https://infosys.beckhoff.com/content/1033/tcplclib_tc2_system/31062795.html>`_
+* `Beckhoff TwinCAT 3: Tc2_System constants <https://infosys.beckhoff.com/english.php?content=../content/1033/tcplclib_tc2_system/31084171.html&id=>`_,
+  `T_MaxString <https://infosys.beckhoff.com/content/1033/tcplclib_tc2_system/31062795.html>`_
+  and `ADSLOGSTR <https://infosys.beckhoff.com/content/1033/tcplclib_tc2_system/31033611.html>`_
   — the vendor documentation this interface reproduces
