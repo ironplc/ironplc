@@ -46,7 +46,7 @@ conformance test, in the pull request that builds it, as in
 | 1 | How wide a value is in the data region | **Decided 2026-12-29: 8-byte slots stay.** Packing is a separate decision, to make before the VM's translation for pointers is written |
 | 2 | An instance is one run, a body receives a reference to it, and `ADR(inst)` is that reference | Yes |
 | 3 | An instance is checked when a call binds it, and not again at each field | Yes |
-| 4 | Which variable a pointer to a field of an instance names | The run that holds the instance, with the field found from the address |
+| 4 | Which variable a pointer to a field of an instance names | Each field is a variable with a number of its own, as the pointer design says |
 | 5 | Whether a call through a pointer runs the body of the instance's own block | Not in this change: trap unless the instance is of the pointer's block |
 | 6 | Whether two instances may have the same address | Accept it for an instance and the instance its first field holds |
 | 7 | What happens to containers of version 7 | Refused, as every earlier version is |
@@ -195,20 +195,54 @@ for its field `x` from the reference it was given. Two ways:
 - **(i) A reference names the run, and the field is found from the
   address.** `ADR(x)` is the instance's reference with the field's offset
   added. Every run has one entry in the object table. An access is checked
-  against the field the address lies in: it must fit that one field. A
-  pointer that arithmetic moves from one field onto another field of the
-  same run is then followed, where the pointer design would trap. It can
-  never leave the run.
-- **(ii) Each field is an entry.** The entries of an instance are numbered
-  in a fixed order, so `ADR(x)` adds a constant to the variable part too.
-  The rule of the pointer design holds exactly. The table then has an entry
-  for each field of each instance, including each element of an array of
-  instances, and 65,536 entries is a limit a large program reaches.
+  against whichever field its address lies in.
+- **(ii) Each field is a variable with a number of its own.** The variables
+  of an instance are numbered in a fixed order, so `ADR(x)` adds a constant
+  to the variable part as well as to the address. An access is checked
+  against the field the reference was made for.
 
-*Recommendation: (i).* It amends one sentence of an approved design. The
-access it lets through stays inside one variable the program declared, is
-still checked against the type of the field it lands in, and is one a real
-target allows.
+Neither lets an access leave the data region, split across two fields, or
+read or write the bytes of a reference or an instance. They differ in what
+happens to a pointer that is wrong but still inside the run. A run can be
+large: `axes : ARRAY[1..100] OF FB_Axis` is one run.
+
+| A program does this | (i) | (ii) |
+|---|---|---|
+| Walks one byte at a time past the end of a field | Traps, if the layout leaves an unused address after every field. Without that, it writes the next field when the first field fills its slots | Traps |
+| Adds a wrong number to a pointer, which lands at the start of another field of the same instance | Followed, if the access fits that field. The other field is changed and nothing reports it | Traps |
+| The same, landing in a field of another element of an array of instances, or of a nested instance | Followed, if it fits | Traps |
+| A reference the compiler made wrongly, inside the right run | Followed, if it fits | Traps unless the address lies in the field its number names |
+| Moves between the elements or fields of one array or structure | Followed | Followed: the pointer design makes a whole array or structure one variable |
+
+So **(ii) is the safer option**. Under (i) the VM can run a program whose
+pointer arithmetic is wrong and change a variable the pointer was never
+bound to, without a trap. Under (ii) it stops.
+
+What (ii) costs:
+
+- **Numbers.** The variable part of a reference must count every instance
+  and every field of an instance that a reference can name. Which fields
+  those are is known for each block when the program is compiled: the ones
+  some code takes a reference to. With 16 bits, a program is refused
+  (P9997) when the count passes 65,536: for example 10,000 instances of a
+  block with seven such fields. The split of a reference's 64 bits is
+  [ADR-0090](../adrs/0090-a-pointer-names-a-variable-and-a-byte-in-it.md)'s,
+  which is not built, so the variable part can be widened before it is, by
+  narrowing the address: 24 bits each for the variable and the address
+  gives 16 million variables and a data region of 16 MB.
+- **No table rows.** The table still has one entry for each run. A field's
+  number is the run's first number plus a constant of the block's type, so
+  the VM finds the field by arithmetic on the record of the run.
+- **Speed.** About the same. Both walk the record of the run on an access
+  through a reference, (i) by address and (ii) by number.
+- **Every backend numbers an instance's variables the same way.**
+
+*Recommendation: (ii).* An earlier draft of this document recommended (i),
+weighing the limit on numbers above the accesses (i) lets through. Safety
+comes first ([ADR-0005](../adrs/0005-safety-first-design-principle.md)),
+and the limit is one of space that a compile-time message reports. (ii)
+also keeps the pointer design as approved, so decision 4 then amends
+nothing.
 
 ### 5. Which body a call through a pointer runs
 
@@ -524,8 +558,9 @@ is good for as long.
   (`data_region_reference`), and `LOAD_INDIRECT` and `STORE_INDIRECT`
   already follow it to a slot.
 - **The check of ADR-0089** applies to it as to any reference, once it is
-  built: the access must fit the field the address lies in
-  ([decision 4](#4-which-variable-a-pointer-to-a-field-names)).
+  built: the access must fit the field. Which field that is, the one the
+  reference was made for or the one its address lies in, is
+  [decision 4](#4-which-variable-a-pointer-to-a-field-names).
 - **The call-lifetime rule of
   [ADR-0091](../adrs/0091-a-pointer-to-a-calls-variable-is-checked-when-it-is-followed.md).**
   A field of an instance that lasts as long as the program is not a call's
@@ -780,10 +815,12 @@ IDs are not reused.
 
 **New ADRs**, both drafts until their decisions are confirmed: ADR-0095 for
 decision 2 and ADR-0096 for decision 3. Decision 1 supersedes nothing and
-has none. Decision 4 amends [Pointers and the Bytes of a Value](pointer-memory-model.md)
-in place, which is a design document, and removes its sentence that a
-pointer to a field "names a copy that every instance shares". Decisions 5
-and 6 are recorded in this document.
+has none. [Pointers and the Bytes of a Value](pointer-memory-model.md), a
+design document, is edited in place: its sentence that a pointer to a field
+"names a copy that every instance shares" goes, and under option (i) of
+decision 4 so does "a field of a function block is a variable of its own".
+Under option (ii) the object table's section gains the numbering of an
+instance's variables. Decisions 5 and 6 are recorded in this document.
 
 **Other documents.**
 [Bytecode Instruction Set](bytecode-instruction-set.md),
