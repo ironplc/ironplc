@@ -84,8 +84,8 @@
         "icon": "$(debug-step-over)"
       },
       {
-        "command": "ironplc.showVariableHistory",
-        "title": "Show Variable History",
+        "command": "ironplc.showVariablesHistory",
+        "title": "Show Variables History",
         "category": "IronPLC"
       }
     ],
@@ -93,7 +93,7 @@
       "panel": [
         {
           "id": "ironplc-variable-history",
-          "title": "Variable History",
+          "title": "Variables History",
           "icon": "$(graph-line)"
         }
       ]
@@ -103,7 +103,7 @@
         {
           "type": "webview",
           "id": "ironplc.variableHistory",
-          "name": "Variable History",
+          "name": "Variables History",
           "icon": "$(graph-line)",
           "when": "ironplc.programHasRun"
         }
@@ -130,7 +130,7 @@
           "when": "debugType == 'ironplc'"
         },
         {
-          "command": "ironplc.showVariableHistory",
+          "command": "ironplc.showVariablesHistory",
           "when": "ironplc.programHasRun"
         }
       ]

@@ -5,8 +5,8 @@ import { PageMessage, variableHistoryPage } from './variableHistoryPage';
 import { VariableHistorySource } from './variableHistoryRequests';
 
 /**
- * The Variable History view: shows the page while VS Code shows the view, and
- * passes messages between the page and the model.
+ * The view whose tab is named *Variables History*: shows the page while VS Code
+ * shows the view, and passes messages between the page and the model.
  */
 export class VariableHistoryView implements vscode.WebviewViewProvider {
   public static readonly viewType = 'ironplc.variableHistory';
@@ -23,7 +23,7 @@ export class VariableHistoryView implements vscode.WebviewViewProvider {
     const view = new VariableHistoryView(context.extensionUri);
     context.subscriptions.push(
       vscode.window.registerWebviewViewProvider(VariableHistoryView.viewType, view),
-      vscode.commands.registerCommand('ironplc.showVariableHistory', () => view.reveal()),
+      vscode.commands.registerCommand('ironplc.showVariablesHistory', () => view.reveal()),
     );
     return view;
   }

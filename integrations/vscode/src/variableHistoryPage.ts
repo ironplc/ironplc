@@ -28,7 +28,7 @@ export function variableHistoryPage({ scriptUri, styleUri, styleSource, nonce }:
 <head>
   <meta charset="UTF-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${styleSource}; script-src 'nonce-${nonce}';">
-  <title>Variable History</title>
+  <title>Variables History</title>
   <link rel="stylesheet" href="${styleUri}">
 </head>
 <body>

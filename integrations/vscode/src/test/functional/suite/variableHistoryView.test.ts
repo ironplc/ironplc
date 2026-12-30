@@ -34,8 +34,8 @@ suite('ironplc.variableHistory', () => {
     await variableHistory.follow('main.st', program);
     await variableHistory.model.refresh();
 
-    assert.deepStrictEqual(await askedAfter('ironplc.showVariableHistory', program), ['n']);
+    assert.deepStrictEqual(await askedAfter('ironplc.showVariablesHistory', program), ['n']);
     assert.deepStrictEqual(await askedAfter('workbench.action.closePanel', program), []);
-    assert.deepStrictEqual(await askedAfter('ironplc.showVariableHistory', program), ['n']);
+    assert.deepStrictEqual(await askedAfter('ironplc.showVariablesHistory', program), ['n']);
   }).timeout(30_000);
 });
