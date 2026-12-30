@@ -30,7 +30,7 @@ It has four parts:
 Several choices here are [decisions a person
 makes](../steering/development-standards.md#decisions-a-person-makes). They
 are listed first, with a recommendation each. The first is made. The rest
-are open, and the two of ADR weight have a draft:
+are open except the fourth, and the two of ADR weight have a draft:
 [ADR-0095](../adrs/0095-an-instance-is-one-run-and-a-body-receives-a-reference-to-it.md)
 and
 [ADR-0096](../adrs/0096-an-instance-is-checked-when-a-call-binds-it.md).
@@ -46,7 +46,7 @@ conformance test, in the pull request that builds it, as in
 | 1 | How wide a value is in the data region | **Decided 2026-12-29: 8-byte slots stay.** Packing is a separate decision, to make before the VM's translation for pointers is written |
 | 2 | An instance is one run, a body receives a reference to it, and `ADR(inst)` is that reference | Yes |
 | 3 | An instance is checked when a call binds it, and not again at each field | Yes |
-| 4 | Which variable a pointer to a field of an instance names | Each field is a variable with a number of its own, as the pointer design says |
+| 4 | Which variable a pointer to a field of an instance names | **Decided 2026-12-30: each field is a variable with a number of its own, and a reference has 24 bits for the variable** ([ADR-0097](../adrs/0097-each-field-of-an-instance-is-a-variable-of-its-own.md)) |
 | 5 | Whether a call through a pointer runs the body of the instance's own block | Not in this change: trap unless the instance is of the pointer's block |
 | 6 | Whether two instances may have the same address | Accept it for an instance and the instance its first field holds |
 | 7 | What happens to containers of version 7 | Refused, as every earlier version is |
@@ -237,12 +237,13 @@ What (ii) costs:
   through a reference, (i) by address and (ii) by number.
 - **Every backend numbers an instance's variables the same way.**
 
-*Recommendation: (ii).* An earlier draft of this document recommended (i),
-weighing the limit on numbers above the accesses (i) lets through. Safety
-comes first ([ADR-0005](../adrs/0005-safety-first-design-principle.md)),
-and the limit is one of space that a compile-time message reports. (ii)
-also keeps the pointer design as approved, so decision 4 then amends
-nothing.
+**Decided by the maintainer on 2026-12-30: (ii), with the variable part of a
+reference widened to 24 bits and the address narrowed to 24**
+([ADR-0097](../adrs/0097-each-field-of-an-instance-is-a-variable-of-its-own.md)).
+Safety comes first
+([ADR-0005](../adrs/0005-safety-first-design-principle.md)), and (ii) is
+the option under which a wrong pointer stops the program.
+[The object table](#the-object-table) has the numbering.
 
 ### 5. Which body a call through a pointer runs
 
@@ -454,13 +455,16 @@ that adds them.
 | `SELF_REF` | `[] → [ref]` | Push the frame's instance: `THIS`, and the start of any place under `this^` that is not one slot |
 | `LOAD_CELL off`, `STORE_CELL off` | `[at] → [v]`, `[v, at] → []` | Read or write the slot at `off` from an address |
 | `OFFSET n` | `[at] → [at']` | Add `n` to the address |
+| `FIELD_REF vars, n` | `[ref] → [ref']` | Add `vars` to the variable of a reference and `n` to its address: the reference to a field, from the reference to its instance |
 | `INDEX desc` | `[at, i] → [at']` | Trap unless `i` is a position of the array `desc` describes (V4005); add `i` times its stride |
 | `STR_LOAD_AT`, `STR_STORE_AT` | `[at] → [buf]`, `[buf, at] → []` | Read or write the string whose header is at the address |
 | `COPY_BYTES n` | `[from, to] → []` | Copy `n` bytes; the two may overlap |
 | `INSTANCE type` | `[ref] → [at]` | Make the [binding check](#the-binding-check) for block `type` |
 
-`OFFSET` and `INDEX` change the low 32 bits and keep the high 32, so they
-work on an address and on a reference alike. `LOAD_SELF` and `STORE_SELF`
+`OFFSET` and `INDEX` change the address and keep the rest, so they work on
+an address and on a reference alike: a place inside one variable keeps that
+variable's number. For an array of instances, `INDEX` on a reference also
+adds the position times the number of variables an element has. `LOAD_SELF` and `STORE_SELF`
 are `SELF_REF`, `LOAD_CELL` fused, so the common access is one instruction,
 as `LOAD_VAR` is today.
 
@@ -520,22 +524,21 @@ input stores to emit them with the call.
 Given a reference and a block `T`:
 
 1. The null reference traps (V4004).
-2. The reference names a run in the object table, or it traps.
-3. The VM follows the address into the run's record: into the element of an
-   array it lies in, and into the field of a structure or an instance it
-   lies in.
-4. It passes at the first instance that starts at the address and whose
-   block is `T` or extends `T`. If it reaches a value that is not an
-   instance, it traps.
+2. The reference's variable is one the object table has, or it traps.
+3. That variable is an instance whose block is `T` or extends `T`, and the
+   reference's address is where the instance starts, or it traps.
 
-The traps of steps 2 and 4 are those the pointer design gives a reference
+The traps of steps 2 and 3 are those the pointer design gives a reference
 that names no entry and an access that does not fit.
 
 A call through a pointer to a block's body also traps unless the block is
 exactly `T` ([decision 5](#5-which-body-a-call-through-a-pointer-runs)).
 
-The cost is a step for each level of nesting. Until a reference carries its
-entry, step 2 is a binary search of the runs, which are sorted.
+The cost is finding the variable: a binary search of the runs by their
+first number, then a step for each level of nesting. A reference has to
+carry its variable for this, so the pull request that adds the check also
+gives a reference the form of
+[What a pointer is](pointer-memory-model.md#what-a-pointer-is).
 
 When a container is loaded, the VM also checks that each `LOAD_SELF` and
 `STORE_SELF` in the body of a block or a method names an offset inside that
@@ -547,7 +550,7 @@ an access through the frame's instance cannot leave the instance.
 A field has one storage for the life of its instance, so a reference to it
 is good for as long.
 
-- **`REF(x)` and `ADR(x)` in a body** are `SELF_REF`, `OFFSET`. Outside it,
+- **`REF(x)` and `ADR(x)` in a body** are `SELF_REF`, `FIELD_REF`. Outside it,
   `ADR(inst.x)` is the same reference, built from the instance's.
 - **A `VAR_IN_OUT` argument** that is a field, or an element or field
   inside one, is passed the same way. The limits the issue lists go:
@@ -558,9 +561,8 @@ is good for as long.
   (`data_region_reference`), and `LOAD_INDIRECT` and `STORE_INDIRECT`
   already follow it to a slot.
 - **The check of ADR-0089** applies to it as to any reference, once it is
-  built: the access must fit the field. Which field that is, the one the
-  reference was made for or the one its address lies in, is
-  [decision 4](#4-which-variable-a-pointer-to-a-field-names).
+  built: the access must fit the field the reference was made for
+  ([decision 4](#4-which-variable-a-pointer-to-a-field-names)).
 - **The call-lifetime rule of
   [ADR-0091](../adrs/0091-a-pointer-to-a-calls-variable-is-checked-when-it-is-followed.md).**
   A field of an instance that lasts as long as the program is not a call's
@@ -623,6 +625,28 @@ The table gains a held type for an instance:
 - A scalar or a reference field is a slot of 8 bytes, as the table's scalar
   and reference held types already are.
 
+**Numbering.** Every variable a reference can name has a number, which is
+the variable part of a reference (24 bits). A held type says how many
+numbers a value of it takes:
+
+| Held type | Numbers |
+|---|---|
+| Scalar, reference, string, structure, an array of anything but instances | 1 |
+| Instance | 1 for the instance, then those of each field, in order |
+| Array of instances | Those of one element, times the number of elements |
+
+So inside an instance, the instance is number 0, and each field's first
+number is a constant of the block's type. A block that extends another
+numbers that block's fields first, as that block does. The objects of the
+table are numbered in the table's order, each taking the numbers of its
+held type, so the VM finds a variable by a search for its object and then
+arithmetic on the held type. Nothing is stored for each field of each
+instance.
+
+A reference to a field is checked two ways when it is followed: its
+address lies in the field its number names, and the access fits that
+field.
+
 A run that holds an instance, or an array of instances, is a run object. So
 is the static run of each instance a body declares for itself.
 
@@ -650,6 +674,8 @@ Two notes for that work, which this design does not decide:
 
 ## The container and the instruction set
 
+- **A data region of at most 16 MB,** which is what 24 bits of address
+  reach. The backend reports a larger one as P9997.
 - **Version 8.** A reader refuses any other
   ([decision 7](#7-containers-of-version-7)).
 - **New instructions:** those under [Reaching a place](#reaching-a-place).
@@ -815,12 +841,12 @@ IDs are not reused.
 
 **New ADRs**, both drafts until their decisions are confirmed: ADR-0095 for
 decision 2 and ADR-0096 for decision 3. Decision 1 supersedes nothing and
-has none. [Pointers and the Bytes of a Value](pointer-memory-model.md), a
-design document, is edited in place: its sentence that a pointer to a field
-"names a copy that every instance shares" goes, and under option (i) of
-decision 4 so does "a field of a function block is a variable of its own".
-Under option (ii) the object table's section gains the numbering of an
-instance's variables. Decisions 5 and 6 are recorded in this document.
+has none. ADR-0097 records decision 4.
+[Pointers and the Bytes of a Value](pointer-memory-model.md) now shows a
+reference with 24 bits each for the variable and the address. Its sentence
+that a pointer to a field "names a copy that every instance shares" goes
+when the backend switches. Decisions 5 and 6 are recorded in this
+document.
 
 **Other documents.**
 [Bytecode Instruction Set](bytecode-instruction-set.md),
@@ -883,6 +909,13 @@ Pull request 5 is large. The prefactors exist to make most of it deletion.
 - What a call costs with the binding check, and whether a call of a
   variable the compiler names needs it. It is made for every call here, as
   [ADR-0005](../adrs/0005-safety-first-design-principle.md) prefers.
+- Whether adjacent fields of an instance need an unused address between
+  them. The pointer design says two variables always have one, so that the
+  address one past the end of a variable is never the start of another.
+  Two 8-byte fields of an instance have none here. No check depends on it:
+  the two fields have different numbers. It only means a pointer one past
+  the end of a field compares equal to a pointer to the next. Keeping the
+  rule costs a slot after each field that fills its slots.
 - Whether a variable that holds an array, a structure or a string keeps its
   slot once every place is reached by the fold. This design leaves them.
 - Whether a program's variables become fields of a run, as the lowered
