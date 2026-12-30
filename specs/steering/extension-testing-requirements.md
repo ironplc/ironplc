@@ -22,6 +22,12 @@ The `test:unit` npm script must fail if coverage drops below the threshold. It u
 
 The `just ci` target must include `test-unit` and must run it before functional tests so that a coverage failure is caught early.
 
+## Webview Pages
+
+The script of a webview page (`src/webview/`) runs in a browser, so neither the unit tests nor the coverage threshold reach it. Its tests are in `src/test/page/` and run in Chromium, through the `test:page` npm script. They open the page as esbuild built it, under the content security policy that the page sets, with a stand-in for `acquireVsCodeApi`.
+
+Every page has a test that text from a program is shown as text and never becomes markup.
+
 ## Lint
 
 The `lint` npm script must report nothing. A warning fails the build like an error does, because GitHub would otherwise show it as a comment on every pull request.
@@ -30,7 +36,7 @@ Fix the code rather than the rule. When a line has to stay as it is, put an `esl
 
 ## Structural Invariants
 
-These are checks that verify the extension's declared capabilities (languages, commands, custom editors) each have corresponding test coverage. They run as part of CI and fail the build when a new capability is added without a test.
+These are checks that verify the extension's declared capabilities (languages, commands, custom editors, views) each have corresponding test coverage. They run as part of CI and fail the build when a new capability is added without a test.
 
 ### Invariant 1: Every Registered Language Has a Detection Test
 
@@ -66,12 +72,18 @@ Add this as a justfile target (`check-invariants`) that runs during `ci`.
 
 **Enforcement**: Same script-based approach.
 
+### Invariant 4: Every View Has a Test
+
+`package.json` declares views under `contributes.views`. Each view's `id` must appear in at least one test file.
+
+**Enforcement**: Same script-based approach.
+
 ### Invariant Script Design
 
-Rather than three separate scripts, implement a single `check-test-coverage-invariants.ts` (or `.js`) script that:
+Rather than a separate script for each, implement a single `check-test-coverage-invariants.ts` (or `.js`) script that:
 
 1. Reads `package.json`
-2. Extracts all language IDs (from `contributes.languages`), command IDs (from `contributes.commands`), and custom editor viewTypes (from `contributes.customEditors`)
+2. Extracts all language IDs (from `contributes.languages`), command IDs (from `contributes.commands`), custom editor viewTypes (from `contributes.customEditors`), and view IDs (from `contributes.views`)
 3. Searches all `*.test.ts` files for references to each ID
 4. Reports any IDs that have no test reference
 5. Exits with code 1 if any are missing
@@ -92,7 +104,7 @@ The script has no exceptions list, and every capability the invariants apply to 
 The `just ci` target for the extension should run checks in this order:
 
 ```
-compile → lint → check-invariants → test-grammar → test-unit → test
+compile → lint → check-invariants → test-grammar → test-unit → test-page → test
 ```
 
 Rationale:
@@ -101,7 +113,8 @@ Rationale:
 3. **check-invariants** — fast structural check, catches missing tests before running any tests
 4. **test-grammar** — syntax highlighting snapshots
 5. **test-unit** — fast unit tests with coverage threshold
-6. **test** — slow functional tests that require VS Code electron
+6. **test-page** — webview pages in Chromium
+7. **test** — slow functional tests that require VS Code electron
 
 ## Rules for Adding New Extension Capabilities
 
@@ -125,6 +138,13 @@ When adding any of the following, tests are mandatory before the PR can merge:
 3. Add unit tests for the rendering logic
 4. Add a functional test that verifies the editor is registered
 5. The invariant check will fail CI if steps 2-4 are skipped
+
+### New View
+1. Add the view to `contributes.views` in `package.json`
+2. Keep what the view shows in a module that does not import `vscode`, and add unit tests for it
+3. If the view is a webview, add tests of its page in `src/test/page/`
+4. Add a functional test that opens the view
+5. The invariant check will fail CI if step 4 is skipped
 
 ### New Configuration Setting
 1. Add the setting to `contributes.configuration` in `package.json`

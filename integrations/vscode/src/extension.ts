@@ -24,6 +24,7 @@ import { sourceExtensionsFromLanguages } from './debugAdapterLogic';
 import { buildInitializationOptions } from './initializationOptions';
 import { registerFileStatusItem } from './fileStatusItem';
 import { MANIFEST_LANGUAGE_IDS } from './projectManifests';
+import { VariableHistoryView } from './variableHistoryView';
 
 /**
  * Reactive code lens provider for PROGRAM declarations. Shows "Run Program"
@@ -105,8 +106,14 @@ function showProblem(code: ProblemCode, context?: string) {
     });
 }
 
+/** What the extension gives to its own functional tests, which run in a VS Code
+ *  without a compiler and so cannot run a program. */
+export interface ExtensionExports {
+  variableHistory: VariableHistoryView;
+}
+
 // This method is called when this extension is activated.
-export function activate(context: vscode.ExtensionContext) {
+export function activate(context: vscode.ExtensionContext): ExtensionExports {
   console.debug('Extension "ironplc" is activating!');
 
   extensionVersion = context.extension.packageJSON?.version ?? '';
@@ -124,6 +131,8 @@ export function activate(context: vscode.ExtensionContext) {
   // Scan-cycle custom-request commands are always available; they no-op when
   // no IronPLC debug session is active.
   registerCustomRequests(context);
+
+  const extensionExports = { variableHistory: VariableHistoryView.register(context) };
 
   const env: CompilerEnvironment = {
     platform: process.platform,
@@ -146,7 +155,7 @@ export function activate(context: vscode.ExtensionContext) {
     ).then(() => {
       openProblemInBrowser(ProblemCode.NoCompiler);
     });
-    return;
+    return extensionExports;
   }
 
   context.subscriptions.push(
@@ -169,6 +178,7 @@ export function activate(context: vscode.ExtensionContext) {
   });
   context.subscriptions.push(IplcEditorProvider.register(context, client));
   console.debug('Extension "ironplc" is active!');
+  return extensionExports;
 }
 
 function registerRunSupport(context: vscode.ExtensionContext) {

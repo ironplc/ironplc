@@ -20,7 +20,8 @@ step, you will to a custom-build version).
    window opens labeled **[Extension Development Host]** with the running
    extension.
 1. Make changes as desired.
-1. Reload the extension by pressing `Ctrl+R` or `Cmd+R` on Mac.
+1. Reload the extension by pressing `Ctrl+R` or `Cmd+R` on Mac. After a change in
+   `src/webview`, run `just compile` first: `F5` does not build those files.
 
 Before opening a PR that touches this component, run `just ci` (see below)
 and make sure it passes.
@@ -41,10 +42,11 @@ The extension has several recipes; run the right one for what you changed:
 
 * `just test-unit` - unit tests (with coverage enforcement)
 * `just test-grammar` - grammar snapshot tests for syntax highlighting
+* `just test-page` - tests of the webview pages, in Chromium
 * `just test` - functional/integration tests (uses Xvfb on Linux)
 * `just check-invariants` - verifies that declared capabilities have test coverage
 * `just lint` - lint checks
-* `just ci` - full pipeline: compile + check-invariants + lint + test-grammar + test-unit + test. **Run this before opening a PR.**
+* `just ci` - full pipeline: compile + check-invariants + lint + test-grammar + test-unit + test-page + test. **Run this before opening a PR.**
 
 After intentional grammar changes, run `just update-grammar-snapshots` to
 refresh the snapshot files.

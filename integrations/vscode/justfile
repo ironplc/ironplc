@@ -9,6 +9,7 @@ ci:
   just lint
   just test-grammar
   just test-unit
+  just test-page
   just test
 
 # Setup required dependencies. Use this to bootstrap a new host.
@@ -45,6 +46,11 @@ check-invariants:
 # Run unit tests with coverage enforcement.
 test-unit:
   npm run test:unit
+
+# Run the tests of the webview pages, in Chromium.
+test-page:
+  npx playwright install chromium
+  npm run test:page
 
 # Run grammar snapshot tests to verify syntax highlighting.
 test-grammar:

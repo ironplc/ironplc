@@ -1,0 +1,66 @@
+/* Every colour is one of VS Code's own, so that all themes work. */
+
+body {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: 100vh;
+  margin: 0;
+  padding: 0;
+}
+
+#hint,
+header {
+  margin: 0;
+  padding: 6px 12px;
+}
+
+#program {
+  font-weight: bold;
+}
+
+#state,
+.type {
+  color: var(--vscode-descriptionForeground);
+}
+
+#error {
+  margin: 4px 0 0;
+  color: var(--vscode-errorForeground);
+}
+
+#error:empty {
+  display: none;
+}
+
+/* The rows scroll below the header, which keeps a fault in sight. */
+main {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* Fixed, so that the columns do not move when a value gets longer. */
+table {
+  table-layout: fixed;
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: 3px 12px;
+  border-bottom: 1px solid var(--vscode-panel-border);
+  overflow-wrap: anywhere;
+  text-align: left;
+  vertical-align: top;
+}
+
+tbody th {
+  font-weight: normal;
+}
+
+td {
+  font-family: var(--vscode-editor-font-family);
+  white-space: pre-wrap;
+}
