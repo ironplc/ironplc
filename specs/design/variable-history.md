@@ -394,9 +394,10 @@ the capability.
 
 ### 4.1 Place
 
-Variable History is a webview view in a view container of its own, *IronPLC*,
-in the bottom panel. A person can drag it to a side bar, and VS Code remembers
-where.
+Variable History is a webview view in a view container of its own in the bottom
+panel. The container has the name of the view, because that is what the tab
+shows, and IronPLC is more than this view. A person can drag it to a side bar,
+and VS Code remembers where.
 
 - The view appears once a program has been run or debugged in the window. A
   person who only edits never sees an empty tab.

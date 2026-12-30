@@ -92,14 +92,14 @@
     "viewsContainers": {
       "panel": [
         {
-          "id": "ironplc",
-          "title": "IronPLC",
+          "id": "ironplc-variable-history",
+          "title": "Variable History",
           "icon": "$(graph-line)"
         }
       ]
     },
     "views": {
-      "ironplc": [
+      "ironplc-variable-history": [
         {
           "type": "webview",
           "id": "ironplc.variableHistory",
