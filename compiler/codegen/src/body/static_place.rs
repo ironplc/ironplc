@@ -43,7 +43,7 @@ use crate::compile::{CompileContext, FbFieldIndex};
 use crate::emit::Emitter;
 use crate::held_instances::{block_of, held_at, layout_of_type, DataOffset};
 use crate::instance_arrays::FbArrayInfo;
-use crate::layout::slots;
+use crate::layout::{element_offset, field_offset, slots};
 
 /// A store of a starting value at a data offset: the offset, and the value.
 pub(super) struct StaticStore<'s> {
@@ -250,7 +250,7 @@ fn walk(
                 let position = position(&constant_subscripts(index)?, index.dimensions())?;
                 let first = &array.first;
                 holder = Holder::Instance {
-                    offset: offset.checked_add(position.checked_mul(first.bytes)?)?,
+                    offset: element_offset(offset, first.bytes, position)?,
                     type_id: first.type_id,
                     indices: &first.field_indices,
                 };
@@ -294,7 +294,7 @@ fn walk(
                     let at = within(types, held_at(held, offset, index)?, field_ty, rest)?;
                     return Some((at, through_element));
                 }
-                let slot = offset.checked_add(u32::from(index).checked_mul(8)?)?;
+                let slot = field_offset(offset, index)?;
                 return (rest.is_empty() && is_scalar(types, field_ty))
                     .then_some((slot, through_element));
             }

@@ -1,7 +1,9 @@
-//! Where the layout puts the fields of a user function block that have a
+//! How the body of a user function block reaches the fields that have a
 //! run of the data region of their own in each instance
 //! (`held_instances.rs`), and the scratch slot each scope takes for a copy
-//! into one (`declarations.rs`).
+//! into one (`declarations.rs`). Where each run is in an instance is
+//! `instance_run.rs`'s to say; a body reaches it at the offset the field's
+//! copy slot holds.
 
 use ironplc_container::VarIndex;
 use ironplc_ir::lowered::{TypeId, TypeKind};
