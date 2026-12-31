@@ -1,7 +1,7 @@
 # An Instance Is Checked When a Call Binds It
 
 status: proposed
-date: 2026-12-29
+date: 2026-12-31
 
 ## Context and Problem Statement
 
@@ -41,7 +41,7 @@ Where is the instance a body runs on checked?
 
 ## Decision Outcome
 
-Recommended option: **B**. The maintainer has not confirmed it yet.
+Chosen option: **B**, decided by the maintainer on 2026-12-31.
 
 1. **`FB_CALL` and `METHOD_CALL` check the reference they are given before
    the body runs**: it is not null, it names a run in the object table, and
@@ -93,7 +93,7 @@ holds the design.
 * Bad, because every field access of every body pays a table lookup, for a
   reference that cannot have changed since the call.
 
-### B — check once, when the call binds the instance (recommended)
+### B — check once, when the call binds the instance (chosen)
 
 * Good, because the cost is one check for each call.
 * Bad, because it rests on the frame's instance not changing and on the

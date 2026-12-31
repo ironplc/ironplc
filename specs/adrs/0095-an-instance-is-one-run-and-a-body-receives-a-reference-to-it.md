@@ -1,7 +1,7 @@
 # An Instance Is One Run and a Body Receives a Reference to It
 
 status: proposed
-date: 2026-12-29
+date: 2026-12-31
 
 ## Context and Problem Statement
 
@@ -53,8 +53,7 @@ How is an instance stored, and what does a body receive?
 
 ## Decision Outcome
 
-Recommended option: **A**. The maintainer has not confirmed it yet; the
-status becomes `accepted` with the pull request that switches the backend.
+Chosen option: **A**, decided by the maintainer on 2026-12-31.
 
 1. **An instance is one run of the data region.** Each field holds its
    value in the run, at an offset its block's type fixes: a slot for an
@@ -105,7 +104,7 @@ holds the design.
 
 ## Pros and Cons of the Options
 
-### A — one run, and a reference to it (recommended)
+### A — one run, and a reference to it (chosen)
 
 * Good, because `THIS` is the value the body was given, with no lookup.
 * Good, because the reference carries its variable and its call, when

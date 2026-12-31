@@ -1,7 +1,7 @@
 # Design: Function Block Fields in Place
 
-status: proposed
-date: 2026-12-29
+status: approved
+date: 2026-12-31
 
 ## Overview
 
@@ -29,23 +29,23 @@ It has four parts:
 
 Several choices here are [decisions a person
 makes](../steering/development-standards.md#decisions-a-person-makes). They
-are listed first, with a recommendation each. The first is made. The rest
-are open except the fourth, and the two of ADR weight have a draft:
-[ADR-0095](../adrs/0095-an-instance-is-one-run-and-a-body-receives-a-reference-to-it.md)
-and
-[ADR-0096](../adrs/0096-an-instance-is-checked-when-a-call-binds-it.md).
+are listed first, with what the maintainer decided for each, between
+2026-12-29 and 2026-12-31. Three have an ADR:
+[ADR-0095](../adrs/0095-an-instance-is-one-run-and-a-body-receives-a-reference-to-it.md),
+[ADR-0096](../adrs/0096-an-instance-is-checked-when-a-call-binds-it.md) and
+[ADR-0097](../adrs/0097-each-field-of-an-instance-is-a-variable-of-its-own.md).
 
 This document has no requirement IDs. Each rule gets one together with its
 conformance test, in the pull request that builds it, as in
 [Pointers and the Bytes of a Value](pointer-memory-model.md#open-questions).
 
-## Decisions for the maintainer
+## Decisions
 
-| | Decision | Recommendation |
+| | Decision | Outcome |
 |---|---|---|
 | 1 | How wide a value is in the data region | **Decided 2026-12-29: 8-byte slots stay.** Packing is a separate decision, to make before the VM's translation for pointers is written |
-| 2 | An instance is one run, a body receives a reference to it, and `ADR(inst)` is that reference | Yes |
-| 3 | An instance is checked when a call binds it, and not again at each field | Yes |
+| 2 | An instance is one run, a body receives a reference to it, and `ADR(inst)` is that reference | Yes ([ADR-0095](../adrs/0095-an-instance-is-one-run-and-a-body-receives-a-reference-to-it.md)) |
+| 3 | An instance is checked when a call binds it, and not again at each field | Yes ([ADR-0096](../adrs/0096-an-instance-is-checked-when-a-call-binds-it.md)) |
 | 4 | Which variable a pointer to a field of an instance names | **Decided 2026-12-30: each field is a variable with a number of its own, and a reference has 24 bits for the variable** ([ADR-0097](../adrs/0097-each-field-of-an-instance-is-a-variable-of-its-own.md)) |
 | 5 | Whether a call through a pointer runs the body of the instance's own block | Not in this change: trap unless the instance is of the pointer's block |
 | 6 | Whether two instances may have the same address | Accept it for an instance and the instance its first field holds |
@@ -156,7 +156,7 @@ arithmetic on the pointer or by viewing it as a number, both of which
 ADR-0090 gives a new meaning anyway. This is of ADR weight because it fixes
 the layout of an instance and the meaning of `ADR(inst)` for the VM.
 
-*Recommendation: yes.* It is the constraint the issue's comments of
+*Decided 2026-12-31: yes.* It is the constraint the issue's comments of
 2026-12-16 and 2026-12-25 state, and the only form in which a body can
 produce a value that equals `ADR(inst)`.
 
@@ -177,7 +177,7 @@ Options:
   where no program value can change it. A field access is an offset from
   what the frame holds, checked against the data region and no more.
 
-*Recommendation: check once.* The instance cannot change during the call,
+*Decided 2026-12-31: check once.* The instance cannot change during the call,
 and the offset is an operand the compiler wrote, which the pointer design
 already leaves to verification ("an access that uses no reference is not
 judged"). This reads ADR-0089 for one kind of reference; it needs recording
@@ -263,7 +263,7 @@ binds the call, so both are possible:
 Running `Base`'s body on an instance of an extending block is not an option:
 no real target does it ([ADR-0036](../adrs/0036-no-ironplc-dialect.md)).
 
-*Recommendation: trap, in this change.* The second option is ADR-0041's
+*Decided 2026-12-31: trap, in this change.* The second option is ADR-0041's
 phase 2 and wants its own design. A method call through a pointer is not
 affected: it is a call of one method, and the analyzer already refuses it
 (P9999) when a block that extends the pointer's block overrides that method
@@ -280,7 +280,7 @@ they differ, because a function block instance starts with hidden data.
   an instance. It could hold the block's type, which ADR-0041 phase 2 might
   use.
 
-*Recommendation: accept it.* A program is affected only if it compares a
+*Decided 2026-12-31: accept it.* A program is affected only if it compares a
 pointer to an instance with a pointer to the instance in that instance's
 first field. The layout is one function, so a hidden slot can be added with
 phase 2 if that design wants it.
@@ -293,7 +293,7 @@ the ground that the compiler and the VM ship together and no container is
 deployed
 ([Variable Inspection Model](variable-inspection-model.md#the-link-lives-on-varnameentry-not-in-a-separate-table)).
 
-*Recommendation: the same.* A version 7 container is refused with
+*Decided 2026-12-31: the same.* A version 7 container is refused with
 `UnsupportedVersion` and is compiled again from its source.
 
 ### What changes for existing programs
@@ -839,7 +839,7 @@ IDs are not reused.
 | [ADR-0076](../adrs/0076-a-restarting-instance-is-copied-from-a-template.md) | The decision stands. A postscript says the offsets are no longer stored again and the limit on a run's size is gone |
 | [ADR-0089](../adrs/0089-every-access-through-a-reference-is-checked-when-it-runs.md) | Read for an instance parameter by ADR-0096 |
 
-**New ADRs**, both drafts until their decisions are confirmed: ADR-0095 for
+**New ADRs**: ADR-0095 for
 decision 2 and ADR-0096 for decision 3. Decision 1 supersedes nothing and
 has none. ADR-0097 records decision 4.
 [Pointers and the Bytes of a Value](pointer-memory-model.md) now shows a
