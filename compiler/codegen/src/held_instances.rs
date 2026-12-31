@@ -8,7 +8,10 @@
 //! and the setup block stores their offset in the field's slot, so the
 //! field's slot holds what an instance's slot holds. An instance that a field
 //! of a held instance holds is laid out the same way, to any depth: the
-//! analyzer rejects a block that holds itself (P4005).
+//! analyzer rejects a block that holds itself (P4005). How large an
+//! instance's run is, and where in it each field and what it holds is, is
+//! the layout's to say (`layout/instance_run.rs`): this module records the
+//! offsets it gives and emits the stores of them.
 //!
 //! A structure or array field, `p` in `VAR p : ARRAY[0..2] OF DINT;
 //! END_VAR`, has a run of the data region of its own the same way
@@ -275,6 +278,24 @@ impl HeldInstance {
             header: Some(string),
             ..self
         }
+    }
+
+    /// The same run and the instance whose field holds it, both `shift`
+    /// bytes later in the data region; `None` when an offset overflows.
+    pub(crate) fn shifted(&self, shift: u32) -> Option<Self> {
+        let header = match &self.header {
+            Some(header) => Some(StringVarInfo {
+                data_offset: header.data_offset.checked_add(shift)?,
+                ..header.clone()
+            }),
+            None => None,
+        };
+        Some(Self {
+            holder: self.holder.checked_add(shift)?,
+            index: self.index,
+            data_offset: self.data_offset.checked_add(shift)?,
+            header,
+        })
     }
 }
 

@@ -10,6 +10,7 @@ use ironplc_ir::lowered::StandardFunctionBlock;
 use ironplc_ir::lowered::{FieldIdx, PouId, Section, TypeId, TypeKind, VarId};
 
 use super::declarations::Storage;
+use super::instance_run::run_slots;
 use super::pous::{copy_slots, instance_type};
 use super::region::Run;
 use super::shape::ArrayShape;
@@ -40,7 +41,13 @@ pub(super) fn field_array(
     let Some(shape) = super::region::instance_array_shape(types, ty) else {
         return Some(None);
     };
-    let Some(stride) = storage.region.instance_stride(shape.element) else {
+    // A block whose element the data region has no room left for has no
+    // layout either.
+    let stride = storage
+        .region
+        .instance_stride(shape.element)
+        .filter(|stride| storage.region.end().checked_add(*stride).is_some());
+    let Some(stride) = stride else {
         return Some(None);
     };
     let first = Run {
@@ -76,11 +83,13 @@ pub(super) fn instance_array(
         return Some(None);
     }
     let elements = shape.elements()?;
+    // An array of no elements has no first element.
+    let stride = (elements > 0).then(|| storage.region.instance_stride(shape.element))??;
     // The first element's run, whose bytes are the stride; what it holds is
     // what every element holds, which the setup stores.
     let first = Run {
         start: run.start,
-        bytes: run.bytes.checked_div(elements)?,
+        bytes: stride,
         held: run.held,
     };
     let Some(first) = storage.blocks.instance(shape.element, var_index, first)? else {
@@ -147,7 +156,7 @@ impl<'a> Blocks<'a> {
             var_index,
             type_id: fields.type_id,
             data_offset: run.start,
-            slots: run.bytes / 8,
+            slots: run_slots(run.bytes),
             bytes: run.bytes,
             field_indices: fields.indices,
             field_types: fields.types,
