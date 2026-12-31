@@ -15,6 +15,7 @@
 //! referenced, [`register_reference_of_type`].
 
 use crate::access::Named;
+use crate::field_access::BodyField;
 use ironplc_container::reference::data_region_reference;
 use ironplc_container::CharWidth;
 use ironplc_ir::Diagnostic;
@@ -41,6 +42,9 @@ pub(crate) struct StringRefInfo {
 pub(crate) fn reference_to(ctx: &CompileContext, name: &Named) -> Result<u64, Diagnostic> {
     match ctx.string_var(name) {
         Some(string) => Ok(data_region_reference(string.data_offset)),
-        None => Ok(u64::from(ctx.var_index(name)?.raw())),
+        None => match BodyField::of(ctx, name) {
+            Some(field) => Ok(field.reference()),
+            None => Ok(u64::from(ctx.var_index(name)?.raw())),
+        },
     }
 }

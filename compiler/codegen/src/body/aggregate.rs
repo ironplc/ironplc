@@ -75,8 +75,8 @@ use crate::access::Named;
 use crate::compile::{CompileContext, DEFAULT_OP_TYPE};
 use crate::compile_element_region::ElementRegion;
 use crate::compile_expr::emit_load_var;
-use crate::compile_place::Place;
 use crate::emit::Emitter;
+use crate::field_access::FieldOf;
 use crate::layout::instance_array_shape;
 
 /// Where an aggregate's data region is found, and the descriptor that sizes
@@ -107,7 +107,7 @@ enum Start<'l> {
     /// `f.p`. A copy into it stores that offset in `scratch`, the scope's
     /// region scratch slot.
     InstanceField {
-        field: Place<LoweredSubscript<'l>>,
+        field: FieldOf<LoweredSubscript<'l>>,
         scratch: VarIndex,
     },
 }
@@ -135,7 +135,7 @@ impl Region<'_> {
                 emitter.emit_add_i32();
             }
             Start::Element(element) => element.emit_offset(emitter, ctx)?,
-            Start::InstanceField { field, .. } => field.emit_load(emitter, ctx)?,
+            Start::InstanceField { field, .. } => field.emit_held(emitter, ctx)?,
         }
         Ok(())
     }

@@ -20,7 +20,7 @@
 //! `Copy` (`string.rs`).
 
 use ironplc_ir::lowered::Program;
-use ironplc_ir::lowered::{Owner, Place as LoweredPlace, Projection, TypeId, TypeKind, TypeTable};
+use ironplc_ir::lowered::{Owner, Place as LoweredPlace, Projection, TypeKind};
 use ironplc_ir::Diagnostic;
 use ironplc_ir::SourceSpan;
 
@@ -29,6 +29,7 @@ use super::place::{resolve, LoweredSubscript};
 use crate::compile::CompileContext;
 use crate::compile_place::Place;
 use crate::emit::Emitter;
+use crate::field_access::is_block_reference;
 
 /// The copy of one slot to another.
 pub(super) struct SlotCopy<'l> {
@@ -69,7 +70,7 @@ pub(super) fn slot_copy<'l>(
     }
     let slot = |place| {
         let slot = resolve(lowering, ctx, place, &SourceSpan::default()).ok()?;
-        slot.variable().map(|_| slot)
+        slot.is_whole_variable().then_some(slot)
     };
     Some(SlotCopy {
         dst: slot(dst)?,
@@ -107,12 +108,4 @@ fn body_variable(lowering: &Program, place: &LoweredPlace) -> bool {
         [Projection::Deref, Projection::Field(_)] => is_block_reference(types, root.ty()),
         _ => false,
     }
-}
-
-/// Whether `ty` is a reference to a function block, the type of the
-/// instance parameter of a function block's body or method.
-pub(super) fn is_block_reference(types: &TypeTable, ty: TypeId) -> bool {
-    types.reference(ty).is_some_and(|(target, _)| {
-        matches!(types.kind(target), Some(TypeKind::FunctionBlock { .. }))
-    })
 }
