@@ -7,6 +7,7 @@
 import type { ViewUpdate } from '../variableHistoryModel';
 import type { PageMessage } from '../variableHistoryPage';
 import type { ListedVariable } from '../variableHistoryRequests';
+import { setText, VariableRow } from './variableRow';
 
 declare function acquireVsCodeApi(): { postMessage(message: PageMessage): void };
 
@@ -19,20 +20,22 @@ const programState = document.getElementById('state')!;
 const programError = document.getElementById('error')!;
 const table = document.querySelector('table')!;
 const tableBody = document.querySelector('tbody')!;
+const historyColumn = document.getElementById('historyColumn')!;
 
+/** The rows, by the `evaluateName` of the variable. */
+const rows = new Map<string, VariableRow>();
 /** The variable each row shows, as an `evaluateName`. */
-const rows = new Map<Element, string>();
-/** The cell that holds the value of each variable, by `evaluateName`. */
-const valueCells = new Map<string, HTMLElement>();
+const evaluateNames = new Map<Element, string>();
 /** The variables whose rows are on screen, by `evaluateName`. */
 const onScreen = new Set<string>();
 
 const rowObserver = new IntersectionObserver((changes) => {
   for (const { target, isIntersecting } of changes) {
-    const evaluateName = rows.get(target);
+    const evaluateName = evaluateNames.get(target);
     if (evaluateName === undefined) {
       continue;
     }
+    rows.get(evaluateName)!.setOnScreen(isIntersecting);
     if (isIntersecting) {
       onScreen.add(evaluateName);
     }
@@ -43,7 +46,19 @@ const rowObserver = new IntersectionObserver((changes) => {
   extension.postMessage({ type: 'onScreen', evaluateNames: [...onScreen] });
 });
 
-function show({ program, state, error, variables, values }: ViewUpdate): void {
+/** The width of the sparklines, which is that of their column. */
+let historyWidth = 0;
+new ResizeObserver(([{ contentRect }]) => {
+  historyWidth = contentRect.width;
+  rows.forEach(row => row.setWidth(historyWidth));
+}).observe(historyColumn);
+
+// A canvas keeps its colours when VS Code changes the theme, which it does by
+// changing the attributes of the body.
+new MutationObserver(() => rows.forEach(row => row.redraw()))
+  .observe(document.body, { attributes: true });
+
+function show({ program, state, error, variables, values, scans, capacity }: ViewUpdate): void {
   hint.hidden = true;
   header.hidden = false;
   setText(programName, program);
@@ -52,50 +67,27 @@ function show({ program, state, error, variables, values }: ViewUpdate): void {
   if (variables) {
     replaceRows(variables);
   }
-  for (const { evaluateName, value } of values) {
-    const cell = valueCells.get(evaluateName);
-    if (cell) {
-      setText(cell, value);
-    }
+  for (const recent of values) {
+    rows.get(recent.evaluateName)?.show(recent, scans, capacity);
   }
 }
 
 function replaceRows(variables: ListedVariable[]): void {
   rowObserver.disconnect();
   onScreen.clear();
+  evaluateNames.clear();
+  rows.forEach(row => row.remove());
   rows.clear();
-  valueCells.clear();
 
-  tableBody.replaceChildren(...variables.map(createRow));
-  table.hidden = variables.length === 0;
-  for (const row of rows.keys()) {
-    rowObserver.observe(row);
+  for (const variable of variables) {
+    const row = new VariableRow(variable, historyWidth);
+    rows.set(variable.evaluateName, row);
+    evaluateNames.set(row.element, variable.evaluateName);
   }
-}
-
-function createRow({ evaluateName, name, typeName }: ListedVariable): HTMLElement {
-  const type = document.createElement('span');
-  type.className = 'type';
-  type.textContent = typeName;
-
-  const variable = document.createElement('th');
-  variable.scope = 'row';
-  variable.append(name, ' ', type);
-
-  const value = document.createElement('td');
-
-  const row = document.createElement('tr');
-  row.append(variable, value);
-  rows.set(row, evaluateName);
-  valueCells.set(evaluateName, value);
-  return row;
-}
-
-/** Leaves an element alone that already has the text, so that a person can
- *  select a value while the program runs. */
-function setText(element: HTMLElement, text: string): void {
-  if (element.textContent !== text) {
-    element.textContent = text;
+  tableBody.replaceChildren(...evaluateNames.keys());
+  table.hidden = variables.length === 0;
+  for (const element of evaluateNames.keys()) {
+    rowObserver.observe(element);
   }
 }
 

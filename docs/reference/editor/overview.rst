@@ -134,9 +134,17 @@ While the program is running, the code lens changes to :guilabel:`Stop` and
    Stop and Pause controls replace Run Program while the program executes.
 
 The :guilabel:`Variables History` view opens in the panel and lists the
-program's variables and global variables with their types. Their values update
-while the program runs, and stay when it ends. If the program does not compile
-or stops at a fault, the view shows why at the top.
+program's variables and global variables with their types. Beside each value is
+a graph of what the variable held in the last 200 scans, with the newest scan at
+the right. The values and graphs update while the program runs, and stay when it
+ends. If the program does not compile or stops at a fault, the view shows why at
+the top.
+
+Each graph has its own scale, from the lowest to the highest value it shows. A
+value that does not change is a line at mid-height, except that a :code:`BOOL`
+is always at the bottom for ``FALSE`` and at the top for ``TRUE``. A graph of a
+:code:`STRING` steps whenever the text changes. Structures, arrays, and function
+block instances have no graph.
 
 The view appears once a program has run. If you close the panel, run
 :guilabel:`IronPLC: Show Variables History` from the Command Palette to bring

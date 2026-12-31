@@ -92,13 +92,11 @@ suite('RunSession', () => {
 
     assert.strictEqual(session.getState(), 'notStarted');
     assert.deepStrictEqual(errors, ['Syntax error']);
-    assert.deepStrictEqual(model.everything(), {
-      program: 'main.st',
-      state: 'Did not start',
-      error: 'Syntax error',
-      variables: [],
-      values: [],
-    });
+    const shown = model.everything()!;
+    assert.strictEqual(shown.program, 'main.st');
+    assert.strictEqual(shown.state, 'Did not start');
+    assert.strictEqual(shown.error, 'Syntax error');
+    assert.deepStrictEqual(shown.values, []);
     assert.strictEqual(reveals.length, 1);
     assert.strictEqual(server.requests.length, 1);
   });
@@ -226,11 +224,11 @@ suite('RunSession', () => {
       'ironplc/stop',
     ]);
     assert.strictEqual(server.count('ironplc/step'), 3);
-    assert.deepStrictEqual(model.everything()!.values, [
-      { evaluateName: 'n', value: '3' },
-      { evaluateName: 'on', value: 'TRUE' },
-    ]);
-    assert.strictEqual(model.everything()!.state, 'Ended');
+    const shown = model.everything()!;
+    assert.strictEqual(shown.state, 'Ended');
+    assert.strictEqual(value(shown, 'n'), '3');
+    assert.strictEqual(value(shown, 'on'), 'TRUE');
+    assert.deepStrictEqual(shown.values[0].points.map(point => point.scan), [0, 1, 2, 3]);
   });
 
   test('stop_when_paused_then_ends_program', async () => {

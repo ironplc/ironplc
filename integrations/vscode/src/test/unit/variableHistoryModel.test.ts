@@ -35,6 +35,20 @@ function last<T>(items: T[]): T {
   return items[items.length - 1];
 }
 
+/** What an update puts into the rows, as `name=value`. */
+function valuesIn({ values }: ViewUpdate): string[] {
+  return values.map(({ evaluateName, value }) => `${evaluateName}=${value}`);
+}
+
+/** The scans in which a variable changed, as an update gives them. */
+function changesOf(name: string, { values }: ViewUpdate): number[] {
+  return values.find(({ evaluateName }) => evaluateName === name)!.points.map(({ scan }) => scan);
+}
+
+function scansIn({ scans }: ViewUpdate): number[] {
+  return scans.map(([scan]) => scan);
+}
+
 suite('VariableHistoryModel', () => {
   test('refresh_when_example_answers_then_shows_each_variable_and_value', async () => {
     const model = new VariableHistoryModel(() => {});
@@ -53,14 +67,16 @@ suite('VariableHistoryModel', () => {
       'Started : DATE_AND_TIME',
       'Pulse : TON',
     ]);
-    assert.deepStrictEqual(shown.values, [
-      { evaluateName: 'Buzzer', value: 'FALSE' },
-      { evaluateName: 'Level', value: '16' },
-      { evaluateName: 'Label', value: '\'ok\'' },
-      { evaluateName: 'Lamp', value: 'GREEN (1)' },
-      { evaluateName: 'Started', value: 'DT#2026-01-02-03:04:05' },
-      { evaluateName: 'Pulse', value: '<TON>' },
+    assert.deepStrictEqual(valuesIn(shown), [
+      'Buzzer=FALSE',
+      'Level=16',
+      'Label=\'ok\'',
+      'Lamp=GREEN (1)',
+      'Started=DT#2026-01-02-03:04:05',
+      'Pulse=<TON>',
     ]);
+    assert.deepStrictEqual(shown.scans, [[3, 200], [4, 300], [5, 400]]);
+    assert.strictEqual(shown.capacity, 200);
   });
 
   test('everything_when_no_program_followed_then_undefined', async () => {
@@ -85,7 +101,9 @@ suite('VariableHistoryModel', () => {
       program: 'main.st',
       state: 'Running',
       error: undefined,
-      values: [{ evaluateName: 'on', value: 'TRUE' }],
+      values: [{ evaluateName: 'on', value: 'TRUE', points: [{ scan: 0, number: 1, text: 'TRUE' }] }],
+      scans: [[0, 0]],
+      capacity: 200,
     });
   });
 
@@ -97,14 +115,117 @@ suite('VariableHistoryModel', () => {
 
     // No scan has run since, so the newest one stays the same.
     await model.refresh();
-    await model.refresh('all');
 
     assert.deepStrictEqual(server.asked, [
       { evaluateNames: ['n'], after: undefined },
       { evaluateNames: ['n'], after: 0 },
       { evaluateNames: ['n'], after: 5 },
-      { evaluateNames: ['n', 'on'], after: 5 },
     ]);
+  });
+
+  test('refresh_when_new_scans_then_adds_them_to_the_history', async () => {
+    const { model, server, updates } = followServer();
+    server.scan = 1;
+    await model.refresh('all');
+
+    server.scan = 3;
+    await model.refresh('all');
+
+    assert.deepStrictEqual(last(updates).scans, [[0, 0], [1, 100], [2, 200], [3, 300]]);
+    assert.deepStrictEqual(changesOf('n', last(updates)), [0, 1, 2, 3]);
+    assert.deepStrictEqual(changesOf('on', last(updates)), [0]);
+  });
+
+  test('refresh_when_history_is_full_then_drops_what_the_server_dropped', async () => {
+    const { model, server, updates } = followServer();
+    server.capacity = 4;
+    server.scan = 3;
+    await model.refresh('all');
+
+    server.scan = 5;
+    await model.refresh('all');
+
+    assert.deepStrictEqual(scansIn(last(updates)), [2, 3, 4, 5]);
+    assert.deepStrictEqual(changesOf('n', last(updates)), [2, 3, 4, 5]);
+    // It has the value of scan 0 in scan 2, too.
+    assert.deepStrictEqual(changesOf('on', last(updates)), [0]);
+  });
+
+  test('refresh_when_server_dropped_all_it_held_then_holds_the_answer', async () => {
+    const { model, server, updates } = followServer();
+    server.capacity = 4;
+    await model.refresh('all');
+
+    server.scan = 9;
+    await model.refresh('all');
+
+    assert.deepStrictEqual(scansIn(last(updates)), [6, 7, 8, 9]);
+    assert.deepStrictEqual(changesOf('n', last(updates)), [6, 7, 8, 9]);
+    assert.deepStrictEqual(changesOf('on', last(updates)), [6]);
+  });
+
+  test('refresh_when_row_comes_on_screen_then_asks_for_every_scan', async () => {
+    const { model, server, updates } = followServer();
+    server.scan = 2;
+    await model.setOnScreen(['n']);
+
+    server.scan = 3;
+    await model.setOnScreen(['n', 'on']);
+
+    assert.deepStrictEqual(last(server.asked), { evaluateNames: ['n', 'on'], after: undefined });
+    assert.deepStrictEqual(scansIn(last(updates)), [0, 1, 2, 3]);
+    assert.deepStrictEqual(changesOf('n', last(updates)), [0, 1, 2, 3]);
+  });
+
+  test('everything_when_row_missed_scans_then_leaves_it_out', async () => {
+    const { model, server } = followServer();
+    await model.setOnScreen(['n', 'on']);
+
+    server.scan = 1;
+    await model.setOnScreen(['on']);
+
+    assert.deepStrictEqual(valuesIn(model.everything()!), ['on=TRUE']);
+  });
+
+  test('everything_when_history_starts_over_then_has_nothing_of_the_old_one', async () => {
+    const { model, server } = followServer();
+    await model.refresh('all');
+    await model.setOnScreen(['on']);
+
+    server.historyId = 2;
+    await model.refresh();
+
+    assert.deepStrictEqual(valuesIn(model.everything()!), ['on=TRUE']);
+  });
+
+  test('everything_when_no_scan_since_then_has_rows_off_screen', async () => {
+    const { model } = followServer();
+    await model.refresh('all');
+
+    await model.setOnScreen(['on']);
+
+    assert.deepStrictEqual(valuesIn(model.everything()!), ['n=0', 'on=TRUE']);
+  });
+
+  test('refresh_when_last_one_not_answered_then_continues_after_its_answer', async () => {
+    const { model, server, updates } = followServer();
+    server.scan = 2;
+
+    await Promise.all([model.refresh('all'), model.refresh('all')]);
+
+    assert.deepStrictEqual(server.asked.map(({ after }) => after), [undefined, 2]);
+    assert.deepStrictEqual(changesOf('n', last(updates)), [0, 1, 2]);
+  });
+
+  test('refresh_when_last_program_never_answers_then_asks_next_one', async () => {
+    const model = new VariableHistoryModel(() => {});
+    model.follow('main.st', createVariableHistorySource(() => new Promise(() => {})));
+    void model.refresh('all');
+
+    model.follow('next.st', sourceOf(new FakeServer()));
+    await model.refresh('all');
+
+    assert.deepStrictEqual(valuesIn(model.everything()!), ['n=0', 'on=TRUE']);
   });
 
   test('refresh_when_program_started_over_then_discards_what_it_held', async () => {
@@ -117,9 +238,11 @@ suite('VariableHistoryModel', () => {
     server.scan = 1;
     await model.refresh();
 
-    assert.deepStrictEqual(last(server.asked), { evaluateNames: ['n'] });
+    assert.deepStrictEqual(last(server.asked), { evaluateNames: ['n'], after: undefined });
     assert.deepStrictEqual(last(updates).variables!.map(v => v.name), ['n', 'on']);
-    assert.deepStrictEqual(model.everything()!.values, [{ evaluateName: 'n', value: '1' }]);
+    assert.deepStrictEqual(valuesIn(model.everything()!), ['n=1']);
+    assert.deepStrictEqual(scansIn(last(updates)), [0, 1]);
+    assert.deepStrictEqual(changesOf('n', last(updates)), [0, 1]);
     await model.refresh();
     assert.strictEqual(last(server.asked).after, 1);
   });
@@ -139,6 +262,8 @@ suite('VariableHistoryModel', () => {
       error: undefined,
       variables: [],
       values: [],
+      scans: [],
+      capacity: 0,
     });
   });
 
@@ -161,16 +286,13 @@ suite('VariableHistoryModel', () => {
     await model.refresh('all');
 
     model.setState('fault', 'VM trap: divide by zero');
-    assert.deepStrictEqual(last(updates), {
-      program: 'main.st',
-      state: 'Stopped at a fault',
-      error: 'VM trap: divide by zero',
-      values: [],
-    });
+    assert.strictEqual(last(updates).state, 'Stopped at a fault');
+    assert.strictEqual(last(updates).error, 'VM trap: divide by zero');
+    assert.deepStrictEqual(last(updates).values, []);
     server.scan = 3;
     await model.refresh('all');
 
-    assert.deepStrictEqual(last(updates).values[0], { evaluateName: 'n', value: '3' });
+    assert.deepStrictEqual(valuesIn(last(updates)), ['n=3', 'on=TRUE']);
   });
 
   test('refresh_when_server_does_not_answer_then_keeps_what_it_shows', async () => {

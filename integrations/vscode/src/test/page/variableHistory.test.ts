@@ -3,7 +3,7 @@ import * as path from 'path';
 import { Browser, chromium, Page } from 'playwright';
 import { ViewUpdate } from '../../variableHistoryModel';
 import { PageMessage, variableHistoryPage } from '../../variableHistoryPage';
-import { ListedVariable } from '../../variableHistoryRequests';
+import { ListedVariable, RecentValues, RecordedScan } from '../../variableHistoryRequests';
 
 const ORIGIN = 'https://page.test';
 const BUILT_FILES = path.join(__dirname, '../../webview');
@@ -33,12 +33,25 @@ async function openPage(browser: Browser): Promise<{ page: Page; problems: strin
     window.acquireVsCodeApi = () => ({ postMessage: message => window.messages.push(message) });
   `);
   await page.goto(`${ORIGIN}/`);
+  await setLineColor(page, 'rgb(0, 0, 255)');
   return { page, problems };
+}
+
+/** Sets the colour that the theme gives to the line of a chart. */
+async function setLineColor(page: Page, color: string): Promise<void> {
+  await page.evaluate(`document.documentElement.style.setProperty('--vscode-charts-blue', '${color}')`);
 }
 
 /** Sends an update to the page, and waits until the page has shown it. */
 async function send(page: Page, update: Partial<ViewUpdate>): Promise<void> {
-  const all: ViewUpdate = { program: 'main.st', state: 'Running', values: [], ...update };
+  const all: ViewUpdate = {
+    program: 'main.st',
+    state: 'Running',
+    values: [],
+    scans: scans(1),
+    capacity: 200,
+    ...update,
+  };
   // The page listens already, so this listener hears the message after it.
   await page.evaluate(`new Promise((done) => {
     window.addEventListener('message', () => done(), { once: true });
@@ -63,6 +76,74 @@ async function waitForOnScreen(page: Page, expected: (evaluateNames: string[]) =
 
 function variable(name: string, typeName = 'DINT'): ListedVariable {
   return { evaluateName: name, name, typeName, chart: 'line' };
+}
+
+function recent(evaluateName: string, value: string): RecentValues {
+  return { evaluateName, value, points: [{ scan: 0, text: value }] };
+}
+
+/** `count` scans, one every 100 ms. */
+function scans(count: number): RecordedScan[] {
+  return Array.from({ length: count }, (_, i) => [i, i * 100]);
+}
+
+/** What shows a variable `x` that has `numbers` in its scans. */
+function history(numbers: (number | undefined)[], chart: ListedVariable['chart'] = 'line'): Partial<ViewUpdate> {
+  const points = numbers.map((number, scan) => ({ scan, number, text: String(number) }));
+  return {
+    variables: [{ ...variable('x'), chart }],
+    values: [{ evaluateName: 'x', value: '', points }],
+    scans: scans(numbers.length),
+    capacity: numbers.length,
+  };
+}
+
+/** What is painted in a column of a sparkline: the highest and the lowest
+ *  pixel, or nothing. */
+type Column = { top: number; bottom: number } | null;
+
+/** The columns of the first sparkline, and the colour of its line. */
+async function painted(page: Page): Promise<{ columns: Column[]; color: string }> {
+  await page.locator('canvas').first().waitFor();
+  // The page hears of a new size in the first frame, and has painted by the next.
+  return page.evaluate(`new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => {
+    const canvas = document.querySelector('canvas');
+    const copy = new OffscreenCanvas(canvas.width, canvas.height).getContext('2d', { willReadFrequently: true });
+    copy.drawImage(canvas, 0, 0);
+    const { data, width, height } = copy.getImageData(0, 0, canvas.width, canvas.height);
+    const isPainted = (x, y) => data[(y * width + x) * 4 + 3] > 40;
+    const columns = Array.from({ length: width }, (_, x) => {
+      const pixels = Array.from({ length: height }, (_, y) => y).filter(y => isPainted(x, y));
+      return pixels.length ? { top: pixels[0], bottom: pixels[pixels.length - 1] } : null;
+    });
+    let opaque = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      opaque = data[i + 3] > data[opaque + 3] ? i : opaque;
+    }
+    done({ columns, color: 'rgb(' + Array.from(data.slice(opaque, opaque + 3)).join(', ') + ')' });
+  })))`);
+}
+
+/** The number of listeners on the window, where every chart has some. */
+async function windowListeners(page: Page): Promise<number> {
+  const devTools = await page.context().newCDPSession(page);
+  const { result } = await devTools.send('Runtime.evaluate', { expression: 'window' });
+  const { listeners } = await devTools.send('DOMDebugger.getEventListeners', { objectId: result.objectId! });
+  return listeners.length;
+}
+
+/** The parts of a sparkline, from 0 to 1, that have something painted in them. */
+function paintedParts(columns: Column[]): [number, number][] {
+  const parts: [number, number][] = [];
+  columns.forEach((column, x) => {
+    if (column && !columns[x - 1]) {
+      parts.push([x / columns.length, x / columns.length]);
+    }
+    if (column) {
+      parts[parts.length - 1][1] = (x + 1) / columns.length;
+    }
+  });
+  return parts.map(([from, to]) => [Number(from.toFixed(1)), Number(to.toFixed(1))]);
 }
 
 function rowTexts(page: Page): Promise<string[][]> {
@@ -97,31 +178,31 @@ suite('Variable History page', () => {
   test('page_when_program_then_shows_header_and_rows', async () => {
     await send(page, {
       variables: [variable('n'), variable('on', 'BOOL')],
-      values: [{ evaluateName: 'on', value: 'TRUE' }, { evaluateName: 'n', value: '7' }],
+      values: [recent('on', 'TRUE'), recent('n', '7')],
     });
 
     assert.strictEqual(await page.locator('header').innerText(), 'main.st Running');
-    assert.deepStrictEqual(await rowTexts(page), [['n DINT', '7'], ['on BOOL', 'TRUE']]);
+    assert.deepStrictEqual(await rowTexts(page), [['n DINT', '7', ''], ['on BOOL', 'TRUE', '']]);
     assert.strictEqual(await page.locator('#hint').isVisible(), false);
   });
 
   test('page_when_value_changes_then_keeps_row_and_other_values', async () => {
     await send(page, {
       variables: [variable('n'), variable('m')],
-      values: [{ evaluateName: 'n', value: '1' }, { evaluateName: 'm', value: '5' }],
+      values: [recent('n', '1'), recent('m', '5')],
     });
     const row = await page.locator('tbody tr').first().elementHandle();
 
-    await send(page, { values: [{ evaluateName: 'n', value: '2' }] });
+    await send(page, { values: [recent('n', '2')] });
 
     assert.strictEqual(await row!.textContent(), 'n DINT2');
-    assert.deepStrictEqual(await rowTexts(page), [['n DINT', '2'], ['m DINT', '5']]);
+    assert.deepStrictEqual(await rowTexts(page), [['n DINT', '2', ''], ['m DINT', '5', '']]);
   });
 
   test('page_when_value_stays_then_keeps_selection', async () => {
-    const values = [{ evaluateName: 'n', value: '12345' }];
+    const values = [recent('n', '12345')];
     await send(page, { variables: [variable('n')], values });
-    await page.locator('td').selectText();
+    await page.locator('td').first().selectText();
 
     await send(page, { values });
 
@@ -129,12 +210,12 @@ suite('Variable History page', () => {
   });
 
   test('page_when_value_gets_longer_then_columns_stay', async () => {
-    await send(page, { variables: [variable('n')], values: [{ evaluateName: 'n', value: '1' }] });
-    const before = await page.locator('td').boundingBox();
+    await send(page, { variables: [variable('n')], values: [recent('n', '1')] });
+    const before = await page.locator('td').first().boundingBox();
 
-    await send(page, { values: [{ evaluateName: 'n', value: 'x'.repeat(200) }] });
+    await send(page, { values: [recent('n', 'x'.repeat(200))] });
 
-    const after = await page.locator('td').boundingBox();
+    const after = await page.locator('td').first().boundingBox();
     assert.deepStrictEqual([after!.x, after!.width], [before!.x, before!.width]);
   });
 
@@ -145,7 +226,7 @@ suite('Variable History page', () => {
     await send(page, { program: 'next.st', variables: [variable('new')] });
 
     assert.strictEqual(await page.locator('header').innerText(), 'next.st Running');
-    assert.deepStrictEqual(await rowTexts(page), [['new DINT', '']]);
+    assert.deepStrictEqual(await rowTexts(page), [['new DINT', '', '']]);
   });
 
   test('page_when_text_looks_like_markup_then_shows_it_as_text', async () => {
@@ -155,10 +236,10 @@ suite('Variable History page', () => {
       state: markup,
       error: markup,
       variables: [{ evaluateName: 'x', name: markup, typeName: markup }],
-      values: [{ evaluateName: 'x', value: markup }],
+      values: [recent('x', markup)],
     });
 
-    assert.deepStrictEqual(await rowTexts(page), [[`${markup} ${markup}`, markup]]);
+    assert.deepStrictEqual(await rowTexts(page), [[`${markup} ${markup}`, markup, '']]);
     assert.strictEqual(await page.locator('img').count(), 0);
     assert.strictEqual(await page.locator('script').count(), 1);
   });
@@ -190,5 +271,135 @@ suite('Variable History page', () => {
     await send(page, { variables: [variable('b'), variable('c')] });
 
     await waitForOnScreen(page, shown => shown.join() === 'b,c');
+  });
+
+  test('page_when_type_has_no_number_then_draws_nothing', async () => {
+    await send(page, {
+      variables: [variable('n'), { evaluateName: 't', name: 't', typeName: 'TON' }],
+      values: [recent('n', '7'), recent('t', '<TON>')],
+    });
+    await page.locator('canvas').waitFor();
+
+    assert.strictEqual(await page.locator('tbody tr').first().locator('canvas').count(), 1);
+    assert.strictEqual(await page.locator('canvas').count(), 1);
+  });
+
+  test('page_when_values_change_then_redraws_same_canvas', async () => {
+    await send(page, history([0, 0, 1]));
+    const before = await painted(page);
+    const canvas = await page.locator('canvas').elementHandle();
+
+    await send(page, { ...history([0, 1, 1]), variables: undefined });
+
+    assert.notDeepStrictEqual((await painted(page)).columns, before.columns);
+    assert.ok(await canvas!.isVisible());
+  });
+
+  test('page_when_history_is_full_then_draws_from_edge_to_edge', async () => {
+    await send(page, history([0, 1, 0, 1]));
+
+    assert.deepStrictEqual(paintedParts((await painted(page)).columns), [[0, 1]]);
+  });
+
+  test('page_when_history_is_not_full_then_line_grows_from_left', async () => {
+    await send(page, { ...history([0, 1, 0]), capacity: 5 });
+
+    assert.deepStrictEqual(paintedParts((await painted(page)).columns), [[0, 0.5]]);
+  });
+
+  test('page_when_oldest_scans_are_dropped_then_draws_from_edge_to_edge', async () => {
+    await send(page, history([0, 1, 0, 1]));
+    await painted(page);
+
+    await send(page, { ...history([0, 1, 0, 1]), variables: undefined, scans: scans(6).slice(2) });
+
+    assert.deepStrictEqual(paintedParts((await painted(page)).columns), [[0, 1]]);
+  });
+
+  test('page_when_scans_have_no_number_then_leaves_gap', async () => {
+    await send(page, history([0, 1, 2, undefined, undefined, undefined, undefined, undefined, 1, 0, 1]));
+
+    assert.deepStrictEqual(paintedParts((await painted(page)).columns), [[0, 0.2], [0.8, 1]]);
+  });
+
+  test('page_when_scan_between_gaps_then_draws_point', async () => {
+    await send(page, history(Array.from({ length: 200 }, (_, i) => i === 100 ? 5 : undefined)));
+
+    assert.deepStrictEqual(paintedParts((await painted(page)).columns), [[0.5, 0.5]]);
+  });
+
+  test('page_when_value_stays_then_steps_only_for_stepped', async () => {
+    await send(page, history([0, 1], 'stepped'));
+    const stepped = (await painted(page)).columns;
+    await send(page, history([0, 1], 'line'));
+    const line = (await painted(page)).columns;
+
+    const middle = Math.floor(stepped.length / 2);
+    assert.strictEqual(stepped[middle]!.bottom, stepped[10]!.bottom);
+    assert.ok(line[middle]!.bottom < line[10]!.bottom);
+  });
+
+  for (const chart of ['stepped', 'line'] as const) {
+    test(`page_when_${chart}_pulse_lasts_one_scan_then_shows_at_60_pixels`, async () => {
+      await page.setViewportSize({ width: 133, height: 200 });
+      const pulseAt = (at: number) => Array.from({ length: 200 }, (_, i) => i === at ? 1 : 0);
+
+      for (const at of [0, 1, 50, 77, 100, 123, 198, 199]) {
+        await send(page, history(pulseAt(at), chart));
+        const { columns } = await painted(page);
+        assert.strictEqual(columns.length, 60);
+        assert.ok(columns.some(column => column && column.top <= 3), `The pulse in scan ${at} does not show`);
+      }
+    });
+  }
+
+  test('page_when_theme_changes_then_takes_its_colour', async () => {
+    await send(page, history([0, 0]));
+    assert.strictEqual((await painted(page)).color, 'rgb(0, 0, 255)');
+
+    await setLineColor(page, 'rgb(255, 0, 0)');
+    await page.evaluate('document.body.className = "vscode-light"');
+
+    assert.strictEqual((await painted(page)).color, 'rgb(255, 0, 0)');
+  });
+
+  test('page_when_panel_gets_wider_then_sparkline_does_too', async () => {
+    await send(page, history([0, 1]));
+    const before = (await painted(page)).columns.length;
+
+    await page.setViewportSize({ width: 1200, height: 200 });
+
+    const { columns } = await painted(page);
+    assert.ok(columns.length > before * 1.9);
+    assert.deepStrictEqual(paintedParts(columns), [[0, 1]]);
+  });
+
+  test('page_when_program_starts_over_then_lets_go_of_old_charts', async () => {
+    await send(page, history([0, 1]));
+    await painted(page);
+    const before = await windowListeners(page);
+
+    await send(page, history([0, 1]));
+    await painted(page);
+
+    assert.strictEqual(await windowListeners(page), before);
+  });
+
+  test('page_when_row_is_off_screen_then_has_no_canvas', async () => {
+    const names = Array.from({ length: 100 }, (_, i) => `v${i}`);
+    await send(page, { variables: names.map(name => variable(name)), values: names.map(name => recent(name, '1')) });
+    await waitForOnScreen(page, shown => shown.includes('v0'));
+    assert.strictEqual(await page.locator('tbody tr').last().locator('canvas').count(), 0);
+
+    await page.locator('tbody tr').last().scrollIntoViewIfNeeded();
+    await waitForOnScreen(page, shown => shown.includes('v99') && !shown.includes('v0'));
+
+    assert.strictEqual(await page.locator('tbody tr').first().locator('canvas').count(), 0);
+    assert.strictEqual(await page.locator('tbody tr').last().locator('canvas').count(), 1);
+
+    await page.locator('tbody tr').first().scrollIntoViewIfNeeded();
+    await waitForOnScreen(page, shown => shown.includes('v0'));
+
+    assert.strictEqual(await page.locator('tbody tr').first().locator('canvas').count(), 1);
   });
 });

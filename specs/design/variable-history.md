@@ -523,7 +523,8 @@ and adds about 51 KB minified and a 2 KB stylesheet. The extension and the
 playground use the same version of it.
 
 - One chart is made per row on screen, and `setData` updates it. It is
-  destroyed when its row leaves the table.
+  destroyed when its row leaves the screen, so that the number of charts does
+  not grow with the program.
 - The model's points hold only changes. The webview script expands them to one
   number per recorded scan, at the program time the scan ran at, before it
   hands them to uPlot, with `null` where a scan has no number, which uPlot

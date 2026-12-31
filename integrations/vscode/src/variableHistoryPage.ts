@@ -41,7 +41,11 @@ export function variableHistoryPage({ scriptUri, styleUri, styleSource, nonce }:
   <main>
     <table hidden>
       <thead>
-        <tr><th scope="col">Variable</th><th scope="col">Value</th></tr>
+        <tr>
+          <th scope="col">Variable</th>
+          <th scope="col">Value</th>
+          <th scope="col" id="historyColumn">History</th>
+        </tr>
       </thead>
       <tbody></tbody>
     </table>

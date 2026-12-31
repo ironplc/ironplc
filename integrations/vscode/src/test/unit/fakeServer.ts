@@ -1,6 +1,8 @@
 import { LanguageClientLike } from '../../iplcEditorLogic';
 import { RunResult } from '../../runSession';
 import {
+  Point,
+  RecordedScan,
   VariableHistory,
   VariableHistoryArguments,
   VariableList,
@@ -13,6 +15,8 @@ import {
 export class FakeServer implements LanguageClientLike {
   historyId = 1;
   scan = 0;
+  /** The most scans that it keeps. */
+  capacity = 200;
   /** What it answers when asked to run a program. */
   runResult: RunResult = { ok: true };
   /** Whether a step waits until `answerStep` answers it. */
@@ -65,7 +69,7 @@ export class FakeServer implements LanguageClientLike {
   private list(): VariableList {
     return {
       historyId: this.historyId,
-      capacity: 200,
+      capacity: this.capacity,
       variables: [
         { evaluateName: 'n', name: 'n', typeName: 'DINT', chart: 'line' },
         { evaluateName: 'on', name: 'on', typeName: 'BOOL', chart: 'stepped' },
@@ -73,17 +77,24 @@ export class FakeServer implements LanguageClientLike {
     };
   }
 
-  private history(args: VariableHistoryArguments): VariableHistory {
-    const scans = Array.from({ length: this.scan + 1 }, (_, i): [number, number] => [i, i * 100]);
+  private history({ evaluateNames, after }: VariableHistoryArguments): VariableHistory {
+    const firstScan = Math.max(0, this.scan + 1 - this.capacity);
+    const isWhole = after === undefined || after < firstScan;
+    const scans = Array.from({ length: this.scan + 1 }, (_, i): RecordedScan => [i, i * 100])
+      .slice(isWhole ? firstScan : after + 1);
+    const points = new Map<string, Point[]>([
+      ['n', scans.map(([scan]) => ({ scan, number: scan, text: String(scan) }))],
+      ['on', isWhole ? [{ scan: firstScan, number: 1, text: 'TRUE' }] : []],
+    ]);
     const values = new Map([['n', String(this.scan)], ['on', 'TRUE']]);
     return {
       historyId: this.historyId,
-      firstScan: 0,
-      scans: scans.slice((args.after ?? -1) + 1),
-      variables: args.evaluateNames.map(evaluateName => ({
+      firstScan,
+      scans,
+      variables: evaluateNames.map(evaluateName => ({
         evaluateName,
         value: values.get(evaluateName)!,
-        points: [],
+        points: points.get(evaluateName)!,
       })),
     };
   }

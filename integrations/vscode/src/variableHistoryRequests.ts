@@ -14,6 +14,9 @@ export type ScanNumber = number;
 /** Program time in milliseconds. */
 export type ProgramTimeMs = number;
 
+/** A scan that is in the history, with the program time it ran at. */
+export type RecordedScan = [ScanNumber, ProgramTimeMs];
+
 /** The answer to `ironplc/variableList`. */
 export interface VariableList {
   historyId: HistoryId;
@@ -44,7 +47,7 @@ export interface VariableHistory {
   /** The oldest scan the server still has. */
   firstScan: ScanNumber;
   /** The scans the answer covers, oldest first. */
-  scans: [ScanNumber, ProgramTimeMs][];
+  scans: RecordedScan[];
   variables: RecentValues[];
 }
 
@@ -53,9 +56,17 @@ export interface RecentValues {
   /** The text of the current value. */
   value: string;
   /** The scans in which the value changed. */
-  points: { scan: ScanNumber; number?: number; text: string }[];
+  points: Point[];
   /** The number of the current value. Absent for a value without one. */
   current?: number;
+}
+
+/** What a variable holds from a scan on, until its next point. */
+export interface Point {
+  scan: ScanNumber;
+  /** What a chart draws. Absent for a value without a number. */
+  number?: number;
+  text: string;
 }
 
 /** A program whose server answers the two requests. */
