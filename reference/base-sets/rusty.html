@@ -61,7 +61,7 @@
   }
 </style>
 
-<meta name="ironplc-version" content="0.266.0">
+<meta name="ironplc-version" content="0.267.0">
 </head>
   <body>
     
@@ -481,6 +481,7 @@
 <li class="toctree-l3 current current-page"><a class="current reference internal" href="#">rusty</a></li>
 <li class="toctree-l3"><a class="reference internal" href="codesys.html">codesys</a></li>
 <li class="toctree-l3"><a class="reference internal" href="twincat.html">twincat</a></li>
+<li class="toctree-l3"><a class="reference internal" href="oip.html">oip</a></li>
 </ul>
 </li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="../compatibility-libraries/index.html">Compatibility Libraries</a><input aria-label="Toggle navigation of Compatibility Libraries" class="toctree-checkbox" id="toctree-checkbox-24" name="toctree-checkbox-24" role="switch" type="checkbox"/><label for="toctree-checkbox-24"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -493,6 +494,7 @@
 <li class="toctree-l2 has-children"><a class="reference internal" href="../compiler/index.html">Compiler</a><input aria-label="Toggle navigation of Compiler" class="toctree-checkbox" id="toctree-checkbox-25" name="toctree-checkbox-25" role="switch" type="checkbox"/><label for="toctree-checkbox-25"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l3"><a class="reference internal" href="../compiler/overview.html">Overview</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../compiler/ironplcc.html">Command Reference</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../compiler/oip-profile.html">The oip Profile</a></li>
 <li class="toctree-l3 has-children"><a class="reference internal" href="../compiler/source-formats/index.html">Source Formats</a><input aria-label="Toggle navigation of Source Formats" class="toctree-checkbox" id="toctree-checkbox-26" name="toctree-checkbox-26" role="switch" type="checkbox"/><label for="toctree-checkbox-26"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/source-formats/text.html">Text</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/source-formats/plcopen-xml.html">PLCopen XML</a></li>
@@ -504,7 +506,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P0002.html">P0002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P0003.html">P0003</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P0004.html">P0004</a></li>
-<li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P0005.html">P0004</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P0005.html">P0005</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P0006.html">P0006</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P0007.html">P0007</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P0008.html">P0008</a></li>
@@ -566,6 +568,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P2051.html">P2051</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P2052.html">P2052</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P2053.html">P2053</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P2054.html">P2054</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4001.html">P4001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4002.html">P4002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4003.html">P4003</a></li>
@@ -695,8 +698,16 @@
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4133.html">P4133</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4134.html">P4134</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4135.html">P4135</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4136.html">P4136</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4137.html">P4137</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4138.html">P4138</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4139.html">P4139</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4140.html">P4140</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4141.html">P4141</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4142.html">P4142</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4143.html">P4143</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4144.html">P4144</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4145.html">P4145</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P6001.html">P6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P6002.html">P6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P6003.html">P6003</a></li>
@@ -717,7 +728,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P9004.html">P9004</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P9005.html">P9005</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P9997.html">P9997</a></li>
-<li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P9998.html">P9999</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P9998.html">P9998</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P9999.html">P9999</a></li>
 </ul>
 </li>
@@ -856,8 +867,9 @@ library, <code class="docutils literal notranslate"><span class="pre">iec61131st
 Edition 3, <code class="docutils literal notranslate"><span class="pre">ATAN2</span></code> and the <code class="docutils literal notranslate"><span class="pre">CTU_INT</span></code>, <code class="docutils literal notranslate"><span class="pre">CTD_INT</span></code> and <code class="docutils literal notranslate"><span class="pre">CTUD_INT</span></code>
 counters among them, and leaves out:</p>
 <ul class="simple">
-<li><p>the conversions from a date or time type to a number or a bit string, such
-as <code class="docutils literal notranslate"><span class="pre">TIME_TO_DINT</span></code> and <code class="docutils literal notranslate"><span class="pre">DT_TO_DWORD</span></code>;</p></li>
+<li><p>the conversions from a date or time type to a number, a bit string or a
+<code class="docutils literal notranslate"><span class="pre">STRING</span></code>, such as <code class="docutils literal notranslate"><span class="pre">TIME_TO_DINT</span></code>, <code class="docutils literal notranslate"><span class="pre">DT_TO_DWORD</span></code> and
+<code class="docutils literal notranslate"><span class="pre">TIME_TO_STRING</span></code>;</p></li>
 <li><p>the conversions from a number or a bit string to a date or time type, such
 as <code class="docutils literal notranslate"><span class="pre">DWORD_TO_DT</span></code>. The conversions to <code class="docutils literal notranslate"><span class="pre">TIME</span></code> and <code class="docutils literal notranslate"><span class="pre">LTIME</span></code>, such as
 <code class="docutils literal notranslate"><span class="pre">DINT_TO_TIME</span></code>, stay;</p></li>
@@ -934,6 +946,13 @@ UTC, which the manual uses for dates.</p>
 <p><code class="docutils literal notranslate"><span class="pre">TIME</span></code> reads
 <a class="reference internal" href="../extension-library/variables/system-time-of-day.html"><span class="doc">__SYSTEM_TIME_OF_DAY</span></a>,
 so a program that selects this base set has that variable.</p>
+</section>
+<section id="conversions-from-string">
+<h2>Conversions from STRING<a class="headerlink" href="#conversions-from-string" title="Link to this heading">¶</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">STRING_TO_&lt;number&gt;</span></code> converts only a string that is one literal, as the
+default does, and a string that is not converts to 0. The profile selects
+<code class="docutils literal notranslate"><span class="pre">reject</span></code> and <code class="docutils literal notranslate"><span class="pre">zero</span></code> (see
+<a class="reference internal" href="../standard-library/functions/type-conversions.html#string-to-numeric-policies"><span class="std std-ref">String to Numeric Policies</span></a>).</p>
 </section>
 <section id="independence">
 <h2>Independence<a class="headerlink" href="#independence" title="Link to this heading">¶</a></h2>
@@ -1017,6 +1036,7 @@ project.</p>
 <li><a class="reference internal" href="#what-it-leaves-out">What It Leaves Out</a></li>
 <li><a class="reference internal" href="#declared-as-rusty-declares-it">Declared as RuSTy Declares It</a></li>
 <li><a class="reference internal" href="#functions">Functions</a></li>
+<li><a class="reference internal" href="#conversions-from-string">Conversions from STRING</a></li>
 <li><a class="reference internal" href="#independence">Independence</a></li>
 <li><a class="reference internal" href="#see-also">See Also</a></li>
 </ul>

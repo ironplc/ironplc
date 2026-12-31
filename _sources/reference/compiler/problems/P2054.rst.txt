@@ -1,0 +1,58 @@
+=====
+P2054
+=====
+
+.. problem-summary:: P2054
+
+This error occurs when a type name has a library prefix of more than one
+level, such as ``SysFile.SysTypes.RTS_IEC_HANDLE``, and a level does not name a
+library.
+
+Each level of a prefix names a library. The first level names a library or
+project of the build. Each later level names one of the libraries that the
+library before it references, by the namespace that reference gives it:
+``SysFile`` references the library ``SysTypes2 Interfaces`` under the namespace
+``SysTypes``. The last level must name the library that declares the type, which
+is what :doc:`P2046 </reference/compiler/problems/P2046>` checks.
+
+.. include:: /includes/library-prefix-libraries.rst
+
+A library records the libraries it references in its manifest. A project
+records them in its ``.plcproj``, each with its ``<Namespace>``.
+
+The level is reported when:
+
+- it is the first level and names no library or project the build knows
+  (``Nonsense.SysTypes.RTS_IEC_HANDLE``)
+- it is a later level and the library before it references nothing by that
+  namespace (``SysFile.CmpErrors.RTS_IEC_HANDLE``, since ``SysFile`` does not
+  reference ``CmpErrors``)
+
+A prefix needs the ``--allow-qualified-names`` flag, which the
+``codesys`` and ``twincat`` dialects enable
+(:doc:`P4105 </reference/compiler/problems/P4105>`).
+
+Example
+-------
+
+The project ``App`` references the project ``Lib``, which references the
+project ``Dep``. ``Dep`` declares ``E_Mode``. The following code in ``App``
+generates error P2054:
+
+.. code-block::
+
+   PROGRAM main
+   VAR
+       mode : Lib.Other.E_Mode;  (* Error: Lib references no Other *)
+   END_VAR
+   END_PROGRAM
+
+To fix this error, write the namespace of each library in turn:
+
+.. code-block::
+
+   PROGRAM main
+   VAR
+       mode : Lib.Dep.E_Mode;
+   END_VAR
+   END_PROGRAM

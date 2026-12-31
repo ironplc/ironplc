@@ -61,7 +61,7 @@
   }
 </style>
 
-<meta name="ironplc-version" content="0.266.0">
+<meta name="ironplc-version" content="0.267.0">
 </head>
   <body>
     
@@ -481,6 +481,7 @@
 <li class="toctree-l3"><a class="reference internal" href="../reference/base-sets/rusty.html">rusty</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../reference/base-sets/codesys.html">codesys</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../reference/base-sets/twincat.html">twincat</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../reference/base-sets/oip.html">oip</a></li>
 </ul>
 </li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="../reference/compatibility-libraries/index.html">Compatibility Libraries</a><input aria-label="Toggle navigation of Compatibility Libraries" class="toctree-checkbox" id="toctree-checkbox-24" name="toctree-checkbox-24" role="switch" type="checkbox"/><label for="toctree-checkbox-24"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -493,6 +494,7 @@
 <li class="toctree-l2 has-children"><a class="reference internal" href="../reference/compiler/index.html">Compiler</a><input aria-label="Toggle navigation of Compiler" class="toctree-checkbox" id="toctree-checkbox-25" name="toctree-checkbox-25" role="switch" type="checkbox"/><label for="toctree-checkbox-25"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l3"><a class="reference internal" href="../reference/compiler/overview.html">Overview</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../reference/compiler/ironplcc.html">Command Reference</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../reference/compiler/oip-profile.html">The oip Profile</a></li>
 <li class="toctree-l3 has-children"><a class="reference internal" href="../reference/compiler/source-formats/index.html">Source Formats</a><input aria-label="Toggle navigation of Source Formats" class="toctree-checkbox" id="toctree-checkbox-26" name="toctree-checkbox-26" role="switch" type="checkbox"/><label for="toctree-checkbox-26"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/source-formats/text.html">Text</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/source-formats/plcopen-xml.html">PLCopen XML</a></li>
@@ -504,7 +506,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P0002.html">P0002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P0003.html">P0003</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P0004.html">P0004</a></li>
-<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P0005.html">P0004</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P0005.html">P0005</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P0006.html">P0006</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P0007.html">P0007</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P0008.html">P0008</a></li>
@@ -566,6 +568,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P2051.html">P2051</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P2052.html">P2052</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P2053.html">P2053</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P2054.html">P2054</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4001.html">P4001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4002.html">P4002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4003.html">P4003</a></li>
@@ -695,8 +698,16 @@
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4133.html">P4133</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4134.html">P4134</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4135.html">P4135</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4136.html">P4136</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4137.html">P4137</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4138.html">P4138</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4139.html">P4139</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4140.html">P4140</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4141.html">P4141</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4142.html">P4142</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4143.html">P4143</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4144.html">P4144</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4145.html">P4145</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P6001.html">P6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P6002.html">P6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P6003.html">P6003</a></li>
@@ -717,7 +728,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P9004.html">P9004</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P9005.html">P9005</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P9997.html">P9997</a></li>
-<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P9998.html">P9999</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P9998.html">P9998</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P9999.html">P9999</a></li>
 </ul>
 </li>
@@ -938,7 +949,8 @@ including <a class="reference internal" href="../reference/language/data-types/e
 <code class="docutils literal notranslate"><span class="pre">PROPERTY</span></code>, <code class="docutils literal notranslate"><span class="pre">THIS</span></code>, and <code class="docutils literal notranslate"><span class="pre">SUPER</span></code>). No extensions.</p>
 <p><strong>Enables:</strong> <code class="docutils literal notranslate"><span class="pre">--allow-long-time-types</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-ref-to</span></code> (the
 Edition 3 keywords), <code class="docutils literal notranslate"><span class="pre">--allow-partial-access-syntax</span></code>,
-<code class="docutils literal notranslate"><span class="pre">--allow-fb-inheritance</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-enum-explicit-values</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--allow-fb-inheritance</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-property</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--allow-this-pointer</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-enum-explicit-values</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-continue</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-variable-length-arrays</span></code>, and
 <code class="docutils literal notranslate"><span class="pre">--allow-sub-millisecond-units</span></code>.</p>
 </dd>
@@ -960,8 +972,11 @@ names like <a class="reference internal" href="../reference/language/data-types/
 <code class="docutils literal notranslate"><span class="pre">--allow-structure-member-address</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-constant-initializer-expressions</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-radix-case-labels</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-paren-string-length</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--allow-typed-case-labels</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--allow-string-length-expression</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-struct-initializer-expressions</span></code>,
-<code class="docutils literal notranslate"><span class="pre">--allow-fb-inheritance</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-enum-explicit-values</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--allow-fb-inheritance</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-property</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--allow-this-pointer</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-enum-explicit-values</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-enum-base-type</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-continue</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-keywords-as-names</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-radix-subrange-bounds</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-typed-subrange-default</span></code>,
@@ -993,9 +1008,11 @@ because its function <code class="docutils literal notranslate"><span class="pre
 <code class="docutils literal notranslate"><span class="pre">--allow-mixed-located-var-declarations</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-constant-initializer-expressions</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-radix-case-labels</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-bit-string-case-selector</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--allow-typed-case-labels</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-paren-string-length</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-struct-initializer-expressions</span></code>,
-<code class="docutils literal notranslate"><span class="pre">--allow-fb-inheritance</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-enum-explicit-values</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--allow-fb-inheritance</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-property</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--allow-this-pointer</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-enum-explicit-values</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-enum-base-type</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-continue</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-keywords-as-names</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-radix-subrange-bounds</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-typed-subrange-default</span></code>,
@@ -1045,15 +1062,18 @@ enable, and the <code class="docutils literal notranslate"><span class="pre">twi
 <code class="docutils literal notranslate"><span class="pre">--allow-structure-member-address</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-constant-initializer-expressions</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-radix-case-labels</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-bit-string-case-selector</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--allow-typed-case-labels</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-paren-string-length</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-struct-initializer-expressions</span></code>,
-<code class="docutils literal notranslate"><span class="pre">--allow-fb-inheritance</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-enum-explicit-values</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--allow-fb-inheritance</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-property</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--allow-this-pointer</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-enum-explicit-values</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-enum-base-type</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-continue</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-keywords-as-names</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-radix-subrange-bounds</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-typed-subrange-default</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-conditional-return</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-pou-header-semicolon</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-omitted-call-argument</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-trailing-call-comma</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-positional-prefix-call</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--allow-positional-after-named-call</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-dotted-enum-value</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-qualified-names</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-var-temp-fb-instances</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-program-methods</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-unary-plus</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-function-call-statement</span></code>,
@@ -1065,6 +1085,30 @@ enable, and the <code class="docutils literal notranslate"><span class="pre">twi
 <code class="docutils literal notranslate"><span class="pre">--allow-function-fb-instances</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-variable-length-arrays</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-time-of-day-without-seconds</span></code>, and
 <code class="docutils literal notranslate"><span class="pre">--allow-sub-millisecond-units</span></code>.</p>
+</dd>
+<dt><strong>oip</strong></dt><dd><p>Open Industry Project-compatible dialect, for programs written in the
+simulator’s own editor. Experimental. Uses Edition 3 as a base, without
+its <code class="docutils literal notranslate"><span class="pre">PROPERTY</span></code> and <code class="docutils literal notranslate"><span class="pre">THIS^</span></code>, and enables the other forms that OIP
+documents that it reads. It is about the language of your program, not
+about <code class="docutils literal notranslate"><span class="pre">--output-format</span> <span class="pre">oip</span></code>, which works with any dialect. See
+<a class="reference internal" href="../reference/compiler/oip-profile.html"><span class="doc">The oip Profile</span></a>.</p>
+<p><strong>Enables:</strong> <code class="docutils literal notranslate"><span class="pre">--allow-missing-semicolon</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--allow-top-level-var-global</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-constant-type-params</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--allow-long-time-types</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-ref-to</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--allow-persistent-var</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-ref-stack-variables</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--allow-partial-access-syntax</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-pragmas</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--allow-mixed-located-var-declarations</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--allow-structure-member-address</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--allow-constant-initializer-expressions</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--allow-typed-case-labels</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-paren-string-length</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--allow-string-length-expression</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-fb-inheritance</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--allow-enum-explicit-values</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-continue</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--allow-enum-base-type</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-keywords-as-names</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--allow-at-as-name</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-typed-subrange-default</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--allow-omitted-call-argument</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-dotted-enum-value</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--allow-qualified-names</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-in-out-constant</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--allow-input-constant</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-array-element-fb-call</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--allow-variable-length-arrays</span></code>, and <code class="docutils literal notranslate"><span class="pre">--allow-sub-millisecond-units</span></code>.</p>
 </dd>
 </dl>
 <p>Editions are additive — enabling a later edition includes all features from
@@ -1326,6 +1370,13 @@ of a subrange label (<code class="docutils literal notranslate"><span class="pre
 produces <a class="reference internal" href="../reference/compiler/problems/P4041.html"><span class="doc">P4041</span></a>. A plain
 decimal label (<code class="docutils literal notranslate"><span class="pre">5:</span></code>) is standard syntax and is always allowed.</p>
 </dd>
+<dt><code class="docutils literal notranslate"><span class="pre">--allow-typed-case-labels</span></code></dt><dd><p>Allow an integer written with its type, such as <code class="docutils literal notranslate"><span class="pre">INT#5</span></code> or
+<code class="docutils literal notranslate"><span class="pre">WORD#16#5</span></code>, as a <code class="docutils literal notranslate"><span class="pre">CASE</span></code> label or a bound of a subrange label
+(<code class="docutils literal notranslate"><span class="pre">INT#5..INT#7:</span></code>). IEC 61131-3:2003 takes a plain integer. Without this
+flag, such a label produces
+<a class="reference internal" href="../reference/compiler/problems/P4136.html"><span class="doc">P4136</span></a>. Enabled by
+<code class="docutils literal notranslate"><span class="pre">--dialect=rusty</span></code>, <code class="docutils literal notranslate"><span class="pre">--dialect=codesys</span></code>, and <code class="docutils literal notranslate"><span class="pre">--dialect=twincat</span></code>.</p>
+</dd>
 <dt><code class="docutils literal notranslate"><span class="pre">--allow-bit-string-case-selector</span></code></dt><dd><p>Allow a <code class="docutils literal notranslate"><span class="pre">BYTE</span></code>, <code class="docutils literal notranslate"><span class="pre">WORD</span></code>, <code class="docutils literal notranslate"><span class="pre">DWORD</span></code> or <code class="docutils literal notranslate"><span class="pre">LWORD</span></code> as the selector of a
 <code class="docutils literal notranslate"><span class="pre">CASE</span></code> statement, compared as the unsigned integer of its width. IEC
 61131-3 selects on an integer or an enumeration only. Without this flag, a
@@ -1345,6 +1396,12 @@ parenthesis form to brackets. The flag applies in every position a string
 type can appear, including as an array element type
 (<code class="docutils literal notranslate"><span class="pre">ARRAY[1..10]</span> <span class="pre">OF</span> <span class="pre">STRING(255)</span></code>), a function return type, and a
 <code class="docutils literal notranslate"><span class="pre">TYPE</span></code> alias.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">--allow-string-length-expression</span></code></dt><dd><p>Allow a constant expression as the length of a <a class="reference internal" href="../reference/language/data-types/elementary/string.html"><span class="doc">string</span></a>, such as
+<code class="docutils literal notranslate"><span class="pre">STRING[MAX_LEN</span> <span class="pre">*</span> <span class="pre">2]</span></code>. IEC 61131-3 takes an integer literal. Without
+this flag, such a length produces
+<a class="reference internal" href="../reference/compiler/problems/P4139.html"><span class="doc">P4139</span></a>. Enabled by
+<code class="docutils literal notranslate"><span class="pre">--dialect=rusty</span></code>.</p>
 </dd>
 <dt><code class="docutils literal notranslate"><span class="pre">--allow-radix-subrange-bounds</span></code></dt><dd><p>Allow a hex, binary, or octal literal (e.g. <code class="docutils literal notranslate"><span class="pre">16#FF</span></code>, <code class="docutils literal notranslate"><span class="pre">2#1010</span></code>,
 <code class="docutils literal notranslate"><span class="pre">8#17</span></code>) as a bound of a subrange type (<code class="docutils literal notranslate"><span class="pre">INT</span> <span class="pre">(16#00..16#FF)</span></code>) or of an
@@ -1379,8 +1436,9 @@ and some spell the same declaration <code class="docutils literal notranslate"><
 <dt><code class="docutils literal notranslate"><span class="pre">--allow-fb-inheritance</span></code></dt><dd><p>Allow the IEC 61131-3:2013 <a class="reference internal" href="../reference/language/object-orientation/index.html"><span class="doc">object-oriented syntax</span></a>:
 <code class="docutils literal notranslate"><span class="pre">EXTENDS</span></code>/<code class="docutils literal notranslate"><span class="pre">IMPLEMENTS</span></code> and qualifiers (<code class="docutils literal notranslate"><span class="pre">ABSTRACT</span></code>, <code class="docutils literal notranslate"><span class="pre">FINAL</span></code>,
 <code class="docutils literal notranslate"><span class="pre">PUBLIC</span></code>, …) on <code class="docutils literal notranslate"><span class="pre">FUNCTION_BLOCK</span></code> declarations, <code class="docutils literal notranslate"><span class="pre">INTERFACE</span></code>
-declarations, <code class="docutils literal notranslate"><span class="pre">METHOD</span></code> and <code class="docutils literal notranslate"><span class="pre">PROPERTY</span></code> declarations, and
-<code class="docutils literal notranslate"><span class="pre">THIS</span></code>/<code class="docutils literal notranslate"><span class="pre">SUPER</span></code>. Support beyond parsing varies by keyword — see
+declarations, <code class="docutils literal notranslate"><span class="pre">METHOD</span></code> declarations, and <code class="docutils literal notranslate"><span class="pre">SUPER</span></code>. <code class="docutils literal notranslate"><span class="pre">PROPERTY</span></code> and
+<code class="docutils literal notranslate"><span class="pre">THIS</span></code> each need a flag of their own as well: <code class="docutils literal notranslate"><span class="pre">--allow-property</span></code> and
+<code class="docutils literal notranslate"><span class="pre">--allow-this-pointer</span></code>. Support beyond parsing varies by keyword — see
 <a class="reference internal" href="../reference/language/object-orientation/index.html"><span class="doc">Object Oriented Programming</span></a> for what each one
 analyzes and executes today; the parts that are parsed but not yet
 analyzed produce problem
@@ -1392,12 +1450,30 @@ flag, and a method or property in a PLCopen XML file produces
 <code class="docutils literal notranslate"><span class="pre">--dialect=iec61131-3-ed3</span></code>, <code class="docutils literal notranslate"><span class="pre">--dialect=rusty</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--dialect=codesys</span></code>, and <code class="docutils literal notranslate"><span class="pre">--dialect=twincat</span></code>.</p>
 </dd>
+<dt><code class="docutils literal notranslate"><span class="pre">--allow-property</span></code></dt><dd><p>Allow <a class="reference internal" href="../reference/language/object-orientation/property.html"><span class="doc">PROPERTY</span></a>
+declarations, a value on a function block that runs a <code class="docutils literal notranslate"><span class="pre">GET</span></code> or <code class="docutils literal notranslate"><span class="pre">SET</span></code>
+accessor when it is read or written. Also needs
+<code class="docutils literal notranslate"><span class="pre">--allow-fb-inheritance</span></code>, which makes <code class="docutils literal notranslate"><span class="pre">PROPERTY</span></code> a keyword. Without
+this flag a property produces
+<a class="reference internal" href="../reference/compiler/problems/P4142.html"><span class="doc">P4142</span></a>. Enabled by
+<code class="docutils literal notranslate"><span class="pre">--dialect=iec61131-3-ed3</span></code>, <code class="docutils literal notranslate"><span class="pre">--dialect=rusty</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--dialect=codesys</span></code>, and <code class="docutils literal notranslate"><span class="pre">--dialect=twincat</span></code>.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">--allow-this-pointer</span></code></dt><dd><p>Allow <a class="reference internal" href="../reference/language/object-orientation/this-and-super.html"><span class="doc">THIS</span></a>
+as a pointer to the function block instance: <code class="docutils literal notranslate"><span class="pre">THIS^</span></code> to reach the
+instance, and <code class="docutils literal notranslate"><span class="pre">THIS</span></code> as a value. Also needs <code class="docutils literal notranslate"><span class="pre">--allow-fb-inheritance</span></code>,
+which makes <code class="docutils literal notranslate"><span class="pre">THIS</span></code> a keyword. Without this flag either form produces
+<a class="reference internal" href="../reference/compiler/problems/P4143.html"><span class="doc">P4143</span></a>. <code class="docutils literal notranslate"><span class="pre">SUPER^</span></code> does not
+need it. Enabled by <code class="docutils literal notranslate"><span class="pre">--dialect=iec61131-3-ed3</span></code>, <code class="docutils literal notranslate"><span class="pre">--dialect=rusty</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--dialect=codesys</span></code>, and <code class="docutils literal notranslate"><span class="pre">--dialect=twincat</span></code>.</p>
+</dd>
 <dt><code class="docutils literal notranslate"><span class="pre">--allow-program-methods</span></code></dt><dd><p>Allow <a class="reference internal" href="../reference/language/object-orientation/method.html"><span class="doc">METHOD</span></a> and
 <a class="reference internal" href="../reference/language/object-orientation/property.html"><span class="doc">PROPERTY</span></a>
 declarations in a <code class="docutils literal notranslate"><span class="pre">PROGRAM</span></code>, between its variable blocks and its body,
 as in a function block. IEC 61131-3:2013 declares members only in a
 function block, so the <code class="docutils literal notranslate"><span class="pre">iec61131-3-ed3</span></code> dialect leaves this flag off.
-Members also need <code class="docutils literal notranslate"><span class="pre">--allow-fb-inheritance</span></code>. Calling a program’s method
+Members also need <code class="docutils literal notranslate"><span class="pre">--allow-fb-inheritance</span></code>, and a property needs
+<code class="docutils literal notranslate"><span class="pre">--allow-property</span></code>. Calling a program’s method
 is not yet supported and produces
 <a class="reference internal" href="../reference/compiler/problems/P9999.html"><span class="doc">P9999</span></a>. Without this flag a
 member in a program produces
@@ -1578,6 +1654,13 @@ output that a function or function block declares, in its body, as a
 call’s <code class="docutils literal notranslate"><span class="pre">EN</span> <span class="pre">:=</span></code> and <code class="docutils literal notranslate"><span class="pre">ENO</span> <span class="pre">=&gt;</span></code> arguments, and as <code class="docutils literal notranslate"><span class="pre">instance.ENO</span></code>.
 Anywhere else they are a syntax error.</p>
 </dd>
+<dt><code class="docutils literal notranslate"><span class="pre">--allow-at-as-name</span></code></dt><dd><p>Allow the keyword <code class="docutils literal notranslate"><span class="pre">AT</span></code> as the name of a variable or an enumeration
+member, as in <code class="docutils literal notranslate"><span class="pre">VAR</span> <span class="pre">at</span> <span class="pre">:</span> <span class="pre">INT;</span> <span class="pre">END_VAR</span></code>. <code class="docutils literal notranslate"><span class="pre">AT</span></code> before an address
+(<code class="docutils literal notranslate"><span class="pre">start</span> <span class="pre">AT</span> <span class="pre">%IX0.0</span> <span class="pre">:</span> <span class="pre">BOOL</span></code>) is still the keyword. IEC 61131-3 reserves its
+keywords. Without this flag, such a name produces
+<a class="reference internal" href="../reference/compiler/problems/P4141.html"><span class="doc">P4141</span></a>. No dialect enables this
+flag.</p>
+</dd>
 <dt><code class="docutils literal notranslate"><span class="pre">--allow-conditional-return</span></code></dt><dd><p>Allow <a class="reference internal" href="../reference/language/structured-text/return.html"><span class="doc">RETURN(condition)</span></a>,
 a <code class="docutils literal notranslate"><span class="pre">RETURN</span></code> that happens only when the <code class="docutils literal notranslate"><span class="pre">BOOL</span></code> condition is <code class="docutils literal notranslate"><span class="pre">TRUE</span></code>, as
 if written <code class="docutils literal notranslate"><span class="pre">IF</span> <span class="pre">condition</span> <span class="pre">THEN</span> <span class="pre">RETURN;</span> <span class="pre">END_IF;</span></code>. IEC 61131-3 defines
@@ -1613,12 +1696,25 @@ The IEC 61131-3 standard has only calls that name every input and calls
 that give every input by position. Without this flag it produces
 <a class="reference internal" href="../reference/compiler/problems/P4001.html"><span class="doc">P4001</span></a>.</p>
 </dd>
+<dt><code class="docutils literal notranslate"><span class="pre">--allow-positional-after-named-call</span></code></dt><dd><p>Allow a call that passes its first inputs by name, in declaration order,
+and the rest by position, as in <code class="docutils literal notranslate"><span class="pre">FIND(STR1</span> <span class="pre">:=</span> <span class="pre">s,</span> <span class="pre">'.')</span></code>. The positional
+inputs supply the inputs after the named ones, in declaration order, and an
+input neither supplies is left out as from a call that names its inputs.
+The named inputs must be the first inputs, in order: any other positional
+input after a named one, as in <code class="docutils literal notranslate"><span class="pre">F(B</span> <span class="pre">:=</span> <span class="pre">2,</span> <span class="pre">1)</span></code>, is still
+<a class="reference internal" href="../reference/compiler/problems/P4001.html"><span class="doc">P4001</span></a>. The IEC 61131-3
+standard has only calls that name every input and calls that give every
+input by position. Without this flag it produces
+<a class="reference internal" href="../reference/compiler/problems/P4145.html"><span class="doc">P4145</span></a>.</p>
+</dd>
 <dt><code class="docutils literal notranslate"><span class="pre">--allow-dotted-enum-value</span></code></dt><dd><p>Allow <code class="docutils literal notranslate"><span class="pre">Type.value</span></code> as the spelling of a qualified enumerated value,
 besides the standard <code class="docutils literal notranslate"><span class="pre">Type#value</span></code>. Without this flag it produces
 <a class="reference internal" href="../reference/compiler/problems/P4104.html"><span class="doc">P4104</span></a>.</p>
 </dd>
-<dt><code class="docutils literal notranslate"><span class="pre">--allow-qualified-names</span></code></dt><dd><p>Allow a library prefix on a type name, as in <code class="docutils literal notranslate"><span class="pre">TcUnit.FB_TestSuite</span></code> or
-<code class="docutils literal notranslate"><span class="pre">BROTLib.E_Blink.slow</span></code>, and on a function call, as in
+<dt><code class="docutils literal notranslate"><span class="pre">--allow-qualified-names</span></code></dt><dd><p>Allow a library prefix on a type name, as in <code class="docutils literal notranslate"><span class="pre">TcUnit.FB_TestSuite</span></code>,
+<code class="docutils literal notranslate"><span class="pre">BROTLib.E_Blink.slow</span></code> or, through a library’s own references,
+<code class="docutils literal notranslate"><span class="pre">SysFile.SysTypes.RTS_IEC_HANDLE</span></code>
+(<a class="reference internal" href="../reference/compiler/problems/P2054.html"><span class="doc">P2054</span></a>), and on a function call, as in
 <code class="docutils literal notranslate"><span class="pre">Tc2_Math.LTRUNC(x)</span></code>, or <code class="docutils literal notranslate"><span class="pre">TcUnit.RUN();</span></code> with
 <code class="docutils literal notranslate"><span class="pre">--allow-function-call-statement</span></code>. IEC 61131-3 Edition 2 names a type or
 a function by its bare identifier. The prefix must name the library or project that

@@ -13,7 +13,8 @@ program has.
 IronPLC is built to work with the code you already have. You choose a
 **profile**, and IronPLC follows that platform's syntax, behavior and standard
 functions where they differ. There are profiles for TwinCAT, CODESYS, RuSTy,
-and strict IEC 61131-3 (Edition 2 and Edition 3).
+and strict IEC 61131-3 (Edition 2 and Edition 3), and an experimental one for
+the :doc:`Open Industry Project </reference/compiler/oip-profile>`.
 
 You get your platform's rules without needing the platform. IronPLC is free
 and open source, and it runs on Windows, macOS, Linux and in CI/CD pipelines,

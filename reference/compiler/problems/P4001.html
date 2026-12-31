@@ -9,7 +9,7 @@
 <meta property="og:site_name" content="IronPLC" />
 <meta property="og:description" content="Code, P4001,, Message, Function call mixes named (formal) and positional (non-format) input arguments,. This error occurs when a function call or a function block invocation mixes named (formal) an..." />
 <meta name="description" content="Code, P4001,, Message, Function call mixes named (formal) and positional (non-format) input arguments,. This error occurs when a function call or a function block invocation mixes named (formal) an..." />
-<link rel="index" title="Index" href="../../../genindex.html"><link rel="search" title="Search" href="../../../search.html"><link rel="next" title="P4002" href="P4002.html"><link rel="prev" title="P2053" href="P2053.html">
+<link rel="index" title="Index" href="../../../genindex.html"><link rel="search" title="Search" href="../../../search.html"><link rel="next" title="P4002" href="P4002.html"><link rel="prev" title="P2054" href="P2054.html">
         <link rel="canonical" href="https://www.ironplc.com/reference/compiler/problems/P4001.html">
 
     <link rel="shortcut icon" href="../../../_static/favicon.ico"><!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
@@ -61,7 +61,7 @@
   }
 </style>
 
-<meta name="ironplc-version" content="0.266.0">
+<meta name="ironplc-version" content="0.267.0">
 </head>
   <body>
     
@@ -481,6 +481,7 @@
 <li class="toctree-l3"><a class="reference internal" href="../../base-sets/rusty.html">rusty</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../base-sets/codesys.html">codesys</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../base-sets/twincat.html">twincat</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../base-sets/oip.html">oip</a></li>
 </ul>
 </li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="../../compatibility-libraries/index.html">Compatibility Libraries</a><input aria-label="Toggle navigation of Compatibility Libraries" class="toctree-checkbox" id="toctree-checkbox-24" name="toctree-checkbox-24" role="switch" type="checkbox"/><label for="toctree-checkbox-24"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -493,6 +494,7 @@
 <li class="toctree-l2 current has-children"><a class="reference internal" href="../index.html">Compiler</a><input aria-label="Toggle navigation of Compiler" checked="" class="toctree-checkbox" id="toctree-checkbox-25" name="toctree-checkbox-25" role="switch" type="checkbox"/><label for="toctree-checkbox-25"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
 <li class="toctree-l3"><a class="reference internal" href="../overview.html">Overview</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../ironplcc.html">Command Reference</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../oip-profile.html">The oip Profile</a></li>
 <li class="toctree-l3 has-children"><a class="reference internal" href="../source-formats/index.html">Source Formats</a><input aria-label="Toggle navigation of Source Formats" class="toctree-checkbox" id="toctree-checkbox-26" name="toctree-checkbox-26" role="switch" type="checkbox"/><label for="toctree-checkbox-26"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l4"><a class="reference internal" href="../source-formats/text.html">Text</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../source-formats/plcopen-xml.html">PLCopen XML</a></li>
@@ -504,7 +506,7 @@
 <li class="toctree-l4"><a class="reference internal" href="P0002.html">P0002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="P0003.html">P0003</a></li>
 <li class="toctree-l4"><a class="reference internal" href="P0004.html">P0004</a></li>
-<li class="toctree-l4"><a class="reference internal" href="P0005.html">P0004</a></li>
+<li class="toctree-l4"><a class="reference internal" href="P0005.html">P0005</a></li>
 <li class="toctree-l4"><a class="reference internal" href="P0006.html">P0006</a></li>
 <li class="toctree-l4"><a class="reference internal" href="P0007.html">P0007</a></li>
 <li class="toctree-l4"><a class="reference internal" href="P0008.html">P0008</a></li>
@@ -566,6 +568,7 @@
 <li class="toctree-l4"><a class="reference internal" href="P2051.html">P2051</a></li>
 <li class="toctree-l4"><a class="reference internal" href="P2052.html">P2052</a></li>
 <li class="toctree-l4"><a class="reference internal" href="P2053.html">P2053</a></li>
+<li class="toctree-l4"><a class="reference internal" href="P2054.html">P2054</a></li>
 <li class="toctree-l4 current current-page"><a class="current reference internal" href="#">P4001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="P4002.html">P4002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="P4003.html">P4003</a></li>
@@ -695,8 +698,16 @@
 <li class="toctree-l4"><a class="reference internal" href="P4133.html">P4133</a></li>
 <li class="toctree-l4"><a class="reference internal" href="P4134.html">P4134</a></li>
 <li class="toctree-l4"><a class="reference internal" href="P4135.html">P4135</a></li>
+<li class="toctree-l4"><a class="reference internal" href="P4136.html">P4136</a></li>
 <li class="toctree-l4"><a class="reference internal" href="P4137.html">P4137</a></li>
 <li class="toctree-l4"><a class="reference internal" href="P4138.html">P4138</a></li>
+<li class="toctree-l4"><a class="reference internal" href="P4139.html">P4139</a></li>
+<li class="toctree-l4"><a class="reference internal" href="P4140.html">P4140</a></li>
+<li class="toctree-l4"><a class="reference internal" href="P4141.html">P4141</a></li>
+<li class="toctree-l4"><a class="reference internal" href="P4142.html">P4142</a></li>
+<li class="toctree-l4"><a class="reference internal" href="P4143.html">P4143</a></li>
+<li class="toctree-l4"><a class="reference internal" href="P4144.html">P4144</a></li>
+<li class="toctree-l4"><a class="reference internal" href="P4145.html">P4145</a></li>
 <li class="toctree-l4"><a class="reference internal" href="P6001.html">P6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="P6002.html">P6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="P6003.html">P6003</a></li>
@@ -717,7 +728,7 @@
 <li class="toctree-l4"><a class="reference internal" href="P9004.html">P9004</a></li>
 <li class="toctree-l4"><a class="reference internal" href="P9005.html">P9005</a></li>
 <li class="toctree-l4"><a class="reference internal" href="P9997.html">P9997</a></li>
-<li class="toctree-l4"><a class="reference internal" href="P9998.html">P9999</a></li>
+<li class="toctree-l4"><a class="reference internal" href="P9998.html">P9998</a></li>
 <li class="toctree-l4"><a class="reference internal" href="P9999.html">P9999</a></li>
 </ul>
 </li>
@@ -867,11 +878,11 @@
 <span class="n">VAR</span>
     <span class="n">FbInstance</span> <span class="p">:</span> <span class="n">Callee</span><span class="p">;</span>
 <span class="n">END_VAR</span>
-<span class="n">FbInstance</span><span class="p">(</span><span class="n">Input1</span> <span class="o">:=</span> <span class="n">TRUE</span><span class="p">,</span> <span class="n">FALSE</span><span class="p">);</span>  <span class="p">(</span><span class="o">*</span> <span class="n">Error</span><span class="p">:</span> <span class="n">Mixed</span> <span class="n">formal</span> <span class="ow">and</span> <span class="n">non</span><span class="o">-</span><span class="n">formal</span> <span class="n">arguments</span> <span class="o">*</span><span class="p">)</span>
+<span class="n">FbInstance</span><span class="p">(</span><span class="n">Input2</span> <span class="o">:=</span> <span class="n">TRUE</span><span class="p">,</span> <span class="n">FALSE</span><span class="p">);</span>  <span class="p">(</span><span class="o">*</span> <span class="n">Error</span><span class="p">:</span> <span class="n">Mixed</span> <span class="n">formal</span> <span class="ow">and</span> <span class="n">non</span><span class="o">-</span><span class="n">formal</span> <span class="n">arguments</span> <span class="o">*</span><span class="p">)</span>
 <span class="n">END_FUNCTION_BLOCK</span>
 </pre></div>
 </div>
-<p>The function block invocation mixes named input <code class="docutils literal notranslate"><span class="pre">Input1</span> <span class="pre">:=</span> <span class="pre">TRUE</span></code> with positional input <code class="docutils literal notranslate"><span class="pre">FALSE</span></code>, which is not allowed.</p>
+<p>The function block invocation mixes named input <code class="docutils literal notranslate"><span class="pre">Input2</span> <span class="pre">:=</span> <span class="pre">TRUE</span></code> with positional input <code class="docutils literal notranslate"><span class="pre">FALSE</span></code>, which is not allowed.</p>
 <p>To fix this error, use either all named or all positional arguments:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">FUNCTION_BLOCK</span> <span class="n">Callee</span>
 <span class="n">VAR_INPUT</span>
@@ -918,6 +929,12 @@ input after a named one is still an error:</p>
 <p>Pass the <code class="docutils literal notranslate"><span class="pre">--allow-positional-prefix-call</span></code> flag to enable it, or select a profile whose dialect includes
 it. See <a class="reference internal" href="../../../explanation/enabling-dialects-and-features.html"><span class="doc">Profiles, Dialects and Features</span></a> for the profiles,
 dialects and flags.</p>
+<p>TwinCAT also accepts a call that names its first inputs, in declaration order,
+and passes the rest by position, as in <code class="docutils literal notranslate"><span class="pre">Diff(A</span> <span class="pre">:=</span> <span class="pre">1,</span> <span class="pre">2)</span></code>. Without
+<code class="docutils literal notranslate"><span class="pre">--allow-positional-after-named-call</span></code> that call is
+<a class="reference internal" href="P4145.html"><span class="doc">P4145</span></a>, not this error. Named
+inputs that are not the first inputs, as in <code class="docutils literal notranslate"><span class="pre">Diff(B</span> <span class="pre">:=</span> <span class="pre">2,</span> <span class="pre">1)</span></code>, are this error
+with either extension.</p>
 <div class="tip admonition">
 <p class="admonition-title">Think IronPLC is wrong about this?</p>
 <p>If you believe this diagnostic is incorrect, <a class="reference external" href="https://github.com/ironplc/ironplc/issues/new?template=compatibility_gap.md&amp;title=Diagnostic%20P4001%20appears%20incorrect&amp;labels=problem-code-feedback">open an issue on GitHub</a>
@@ -940,14 +957,14 @@ with a small sample that demonstrates the problem.</p>
               </div>
               <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
             </a>
-          <a class="prev-page" href="P2053.html">
+          <a class="prev-page" href="P2054.html">
               <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
               <div class="page-info">
                 <div class="context">
                   <span>Previous</span>
                 </div>
                 
-                <div class="title">P2053</div>
+                <div class="title">P2054</div>
                 
               </div>
             </a>

@@ -9,7 +9,7 @@
 <meta property="og:site_name" content="IronPLC" />
 <meta property="og:description" content="IronPLC bundles compatibility libraries: independently authored implementations of functions, function blocks, and constants from vendor PLC libraries, under their exact vendor names. They exist so..." />
 <meta name="description" content="IronPLC bundles compatibility libraries: independently authored implementations of functions, function blocks, and constants from vendor PLC libraries, under their exact vendor names. They exist so..." />
-<link rel="index" title="Index" href="../../genindex.html"><link rel="search" title="Search" href="../../search.html"><link rel="next" title="Tc2_System" href="tc2-system.html"><link rel="prev" title="twincat" href="../base-sets/twincat.html">
+<link rel="index" title="Index" href="../../genindex.html"><link rel="search" title="Search" href="../../search.html"><link rel="next" title="Tc2_System" href="tc2-system.html"><link rel="prev" title="oip" href="../base-sets/oip.html">
         <link rel="canonical" href="https://www.ironplc.com/reference/compatibility-libraries/index.html">
 
     <link rel="shortcut icon" href="../../_static/favicon.ico"><!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
@@ -61,7 +61,7 @@
   }
 </style>
 
-<meta name="ironplc-version" content="0.266.0">
+<meta name="ironplc-version" content="0.267.0">
 </head>
   <body>
     
@@ -481,6 +481,7 @@
 <li class="toctree-l3"><a class="reference internal" href="../base-sets/rusty.html">rusty</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../base-sets/codesys.html">codesys</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../base-sets/twincat.html">twincat</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../base-sets/oip.html">oip</a></li>
 </ul>
 </li>
 <li class="toctree-l2 current has-children current-page"><a class="current reference internal" href="#">Compatibility Libraries</a><input aria-label="Toggle navigation of Compatibility Libraries" checked="" class="toctree-checkbox" id="toctree-checkbox-24" name="toctree-checkbox-24" role="switch" type="checkbox"/><label for="toctree-checkbox-24"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -493,6 +494,7 @@
 <li class="toctree-l2 has-children"><a class="reference internal" href="../compiler/index.html">Compiler</a><input aria-label="Toggle navigation of Compiler" class="toctree-checkbox" id="toctree-checkbox-25" name="toctree-checkbox-25" role="switch" type="checkbox"/><label for="toctree-checkbox-25"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l3"><a class="reference internal" href="../compiler/overview.html">Overview</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../compiler/ironplcc.html">Command Reference</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../compiler/oip-profile.html">The oip Profile</a></li>
 <li class="toctree-l3 has-children"><a class="reference internal" href="../compiler/source-formats/index.html">Source Formats</a><input aria-label="Toggle navigation of Source Formats" class="toctree-checkbox" id="toctree-checkbox-26" name="toctree-checkbox-26" role="switch" type="checkbox"/><label for="toctree-checkbox-26"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/source-formats/text.html">Text</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/source-formats/plcopen-xml.html">PLCopen XML</a></li>
@@ -504,7 +506,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P0002.html">P0002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P0003.html">P0003</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P0004.html">P0004</a></li>
-<li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P0005.html">P0004</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P0005.html">P0005</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P0006.html">P0006</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P0007.html">P0007</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P0008.html">P0008</a></li>
@@ -566,6 +568,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P2051.html">P2051</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P2052.html">P2052</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P2053.html">P2053</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P2054.html">P2054</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4001.html">P4001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4002.html">P4002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4003.html">P4003</a></li>
@@ -695,8 +698,16 @@
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4133.html">P4133</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4134.html">P4134</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4135.html">P4135</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4136.html">P4136</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4137.html">P4137</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4138.html">P4138</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4139.html">P4139</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4140.html">P4140</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4141.html">P4141</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4142.html">P4142</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4143.html">P4143</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4144.html">P4144</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4145.html">P4145</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P6001.html">P6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P6002.html">P6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P6003.html">P6003</a></li>
@@ -717,7 +728,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P9004.html">P9004</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P9005.html">P9005</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P9997.html">P9997</a></li>
-<li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P9998.html">P9999</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P9998.html">P9998</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P9999.html">P9999</a></li>
 </ul>
 </li>
@@ -927,6 +938,17 @@ a type and <a class="reference internal" href="../compiler/problems/P2048.html">
 A project does not write its own name before its own types and functions:
 that prefix is <a class="reference internal" href="../compiler/problems/P2047.html"><span class="doc">P2047</span></a> or
 <a class="reference internal" href="../compiler/problems/P2049.html"><span class="doc">P2049</span></a>.</p>
+<p>A prefix on a type name may have more than one level, as in
+<code class="docutils literal notranslate"><span class="pre">SysFile.SysTypes.RTS_IEC_HANDLE</span></code>. A library lists the libraries it
+references, each under a namespace: CODESYS’s <code class="docutils literal notranslate"><span class="pre">SysFile</span></code> references the
+library <code class="docutils literal notranslate"><span class="pre">SysTypes2</span> <span class="pre">Interfaces</span></code> under the namespace <code class="docutils literal notranslate"><span class="pre">SysTypes</span></code>. The first
+level names a library or project. Each later level is the namespace of a
+library that the one before it references, and the last level’s library must
+declare the type. A bundled library lists its references in its manifest, and
+a project in its <code class="docutils literal notranslate"><span class="pre">.plcproj</span></code>. A level that names no such library is
+<a class="reference internal" href="../compiler/problems/P2054.html"><span class="doc">P2054</span></a>. Referencing a library does
+not make the libraries it references available: only the libraries a project
+references are activated.</p>
 <p><code class="docutils literal notranslate"><span class="pre">Lib.F(x)</span></code> is a call of the function <code class="docutils literal notranslate"><span class="pre">F</span></code> only when no variable, function
 block instance, type or program in scope is named <code class="docutils literal notranslate"><span class="pre">Lib</span></code>, as TwinCAT looks
 for a name in scope before a library. Otherwise it keeps its meaning, a call
@@ -960,14 +982,14 @@ vendor code. See <a class="reference internal" href="../../trademarks.html"><spa
               </div>
               <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
             </a>
-          <a class="prev-page" href="../base-sets/twincat.html">
+          <a class="prev-page" href="../base-sets/oip.html">
               <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
               <div class="page-info">
                 <div class="context">
                   <span>Previous</span>
                 </div>
                 
-                <div class="title">twincat</div>
+                <div class="title">oip</div>
                 
               </div>
             </a>

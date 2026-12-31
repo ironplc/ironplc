@@ -14,8 +14,9 @@ It starts from the standard functions and function blocks of IEC 61131-3
 Edition 3, ``ATAN2`` and the ``CTU_INT``, ``CTD_INT`` and ``CTUD_INT``
 counters among them, and leaves out:
 
-* the conversions from a date or time type to a number or a bit string, such
-  as ``TIME_TO_DINT`` and ``DT_TO_DWORD``;
+* the conversions from a date or time type to a number, a bit string or a
+  ``STRING``, such as ``TIME_TO_DINT``, ``DT_TO_DWORD`` and
+  ``TIME_TO_STRING``;
 * the conversions from a number or a bit string to a date or time type, such
   as ``DWORD_TO_DT``. The conversions to ``TIME`` and ``LTIME``, such as
   ``DINT_TO_TIME``, stay;
@@ -77,6 +78,14 @@ UTC, which the manual uses for dates.
 ``TIME`` reads
 :doc:`__SYSTEM_TIME_OF_DAY </reference/extension-library/variables/system-time-of-day>`,
 so a program that selects this base set has that variable.
+
+Conversions from STRING
+-----------------------
+
+``STRING_TO_<number>`` converts only a string that is one literal, as the
+default does, and a string that is not converts to 0. The profile selects
+``reject`` and ``zero`` (see
+:ref:`String to Numeric Policies <string-to-numeric-policies>`).
 
 Independence
 ------------

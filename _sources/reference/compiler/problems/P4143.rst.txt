@@ -1,0 +1,59 @@
+=====
+P4143
+=====
+
+.. problem-summary:: P4143
+
+This error occurs when a function block uses ``THIS`` as a pointer, either
+dereferenced (``THIS^``) or as a value, without the ``--allow-this-pointer``
+compiler flag.
+
+Some toolchains treat ``THIS`` as a pointer to the function block instance.
+Others have methods and inheritance but no such pointer, so it has a flag of
+its own, apart from ``--allow-fb-inheritance``. ``SUPER^`` does not need this
+flag.
+
+Example
+-------
+
+The following code will generate error P4143 when ``--allow-fb-inheritance``
+is enabled and ``--allow-this-pointer`` is not:
+
+.. code-block::
+
+   FUNCTION_BLOCK FB_Motor
+       VAR
+           speed : INT;
+       END_VAR
+       METHOD Stop
+           speed := 0;
+       END_METHOD
+       METHOD EmergencyStop
+           THIS^.Stop();
+       END_METHOD
+   END_FUNCTION_BLOCK
+
+To fix this error, use the name of the method or variable alone, which means
+the instance's own:
+
+.. code-block::
+
+   FUNCTION_BLOCK FB_Motor
+       VAR
+           speed : INT;
+       END_VAR
+       METHOD Stop
+           speed := 0;
+       END_METHOD
+       METHOD EmergencyStop
+           Stop();
+       END_METHOD
+   END_FUNCTION_BLOCK
+
+If a parameter or local variable of the method hides the variable, rename one
+of them.
+
+Or enable the extension:
+
+.. |flag| replace:: ``--allow-this-pointer``
+.. include:: /includes/enabled-by-flag.rst

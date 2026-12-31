@@ -13,9 +13,13 @@ write-only, or read-write. A property declaration is terminated by
 .. |flag| replace:: ``--allow-fb-inheritance``
 .. include:: /includes/oop-keyword-flag.rst
 
+A property declaration also needs the ``--allow-property`` flag, which every
+dialect that enables |flag| enables too. Without it, a declaration is
+:doc:`P4142 </reference/compiler/problems/P4142>`.
+
 .. note::
 
-   ``END_PROPERTY``, ``END_GET`` and ``END_SET`` are gated by the same flag.
+   ``END_PROPERTY``, ``END_GET`` and ``END_SET`` are keywords under the same flag.
    ``GET`` and ``SET`` are keywords only where an accessor starts, directly
    inside a property. Everywhere else they stay ordinary identifiers, even
    with the flag enabled, so a variable or an input named ``SET`` keeps
@@ -30,7 +34,7 @@ write-only, or read-write. A property declaration is terminated by
      - Parsed and analyzed: a function block that declares properties
        compiles, and the accessor bodies are checked. Reading or writing a
        property is not supported yet (see :ref:`property-limitations`).
-       Enable with ``--allow-fb-inheritance``; see
+       Enable with ``--allow-fb-inheritance`` and ``--allow-property``; see
        :doc:`/explanation/enabling-dialects-and-features`.
 
 Syntax

@@ -24,10 +24,10 @@ The following code will generate error P4001:
    VAR
        FbInstance : Callee;
    END_VAR
-   FbInstance(Input1 := TRUE, FALSE);  (* Error: Mixed formal and non-formal arguments *)
+   FbInstance(Input2 := TRUE, FALSE);  (* Error: Mixed formal and non-formal arguments *)
    END_FUNCTION_BLOCK
 
-The function block invocation mixes named input ``Input1 := TRUE`` with positional input ``FALSE``, which is not allowed.
+The function block invocation mixes named input ``Input2 := TRUE`` with positional input ``FALSE``, which is not allowed.
 
 To fix this error, use either all named or all positional arguments:
 
@@ -80,3 +80,10 @@ input after a named one is still an error:
 
 .. |flag| replace:: ``--allow-positional-prefix-call``
 .. include:: /includes/enabled-by-flag.rst
+
+TwinCAT also accepts a call that names its first inputs, in declaration order,
+and passes the rest by position, as in ``Diff(A := 1, 2)``. Without
+``--allow-positional-after-named-call`` that call is
+:doc:`P4145 </reference/compiler/problems/P4145>`, not this error. Named
+inputs that are not the first inputs, as in ``Diff(B := 2, 1)``, are this error
+with either extension.
