@@ -100,9 +100,9 @@ suite('RunCodeLensProvider', () => {
     assert.strictEqual(lenses[1].command?.command, 'ironplc.stopProgram');
   });
 
-  test('findProgramLenses_when_error_state_then_returns_run_lens', () => {
+  test('findProgramLenses_when_program_stopped_at_fault_then_returns_run_lens', () => {
     const text = 'PROGRAM main\nEND_PROGRAM';
-    const lenses = findProgramLenses(text, 'error');
+    const lenses = findProgramLenses(text, 'fault');
 
     assert.strictEqual(lenses.length, 1);
     assert.ok(lenses[0].command?.title.includes('Run Program'));

@@ -63,7 +63,7 @@ the ``PROGRAM main`` line. The extension compiles all :file:`.st` files in
 the workspace together before running, so the configuration in
 :file:`config.st` is included automatically.
 
-Verify the output in the :guilabel:`IronPLC Run` panel matches what you saw
+Verify that the :guilabel:`Variables History` view matches what you saw
 before, then click :guilabel:`Stop` to end execution.
 
 .. tip::

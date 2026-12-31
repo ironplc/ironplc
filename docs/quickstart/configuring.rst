@@ -122,35 +122,39 @@ Run the Updated Program
 Now that the timer and configuration are in place, run the updated program:
 
 #. Click :guilabel:`Run Program` above the ``PROGRAM main`` line.
-#. The :guilabel:`IronPLC Run` output panel shows the variables updating
-   in real time. After a moment, you should see output like:
+#. The :guilabel:`Variables History` view shows the variables updating
+   in real time. After a moment, you should see:
 
-   .. code-block:: text
+   .. list-table::
+      :header-rows: 1
 
-      Scan cycle: 10
-      ---
-        Button : BOOL = FALSE
-        Buzzer : BOOL = TRUE
-        PulseTimer : TON = <TON>
+      * - Variable
+        - Value
+      * - Button BOOL
+        - FALSE
+      * - Buzzer BOOL
+        - TRUE
+      * - PulseTimer TON
+        - <TON>
 
    ``Buzzer`` is ``TRUE`` because the timer's output ``Q`` turned on once
-   ``Button`` had been ``FALSE`` for 500 ms. The panel lists the program's
+   ``Button`` had been ``FALSE`` for 500 ms. The view lists the program's
    variables; the timer instance appears as its type, and its members
    (``Q``, ``ET``) are not listed.
 
 #. Click :guilabel:`Stop` above the ``PROGRAM`` line to end execution.
 
 .. figure:: /images/screenshots/quickstart-timer-output.png
-   :alt: VS Code IronPLC Run panel showing the program variables Button, Buzzer and PulseTimer
+   :alt: VS Code Variables History view showing the program variables Button, Buzzer and PulseTimer
    :width: 600px
 
-   The IronPLC Run panel showing the program variables after the TON fires.
+   The Variables History view showing the program variables after the TON fires.
 
 .. figure:: /images/screenshots/quickstart-animation.png
-   :alt: Animation showing the timer program running — file open, Run Program clicked, timer variables updating across scan cycles
+   :alt: Animation showing the timer program running — file open, Run Program clicked, Variables History updating as the program runs
    :width: 600px
 
-   The timer program in action: scan cycles advancing and PulseTimer variables updating.
+   The timer program in action: Buzzer turns on 500 ms after the program starts.
 
 The timer's elapsed time (``ET``) shows how long it has been running.
 After enough scan cycles, ``Q`` becomes ``TRUE`` and the buzzer turns on.

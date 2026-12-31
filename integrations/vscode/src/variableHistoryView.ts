@@ -56,7 +56,7 @@ export class VariableHistoryView implements vscode.WebviewViewProvider {
       // VS Code discards the page of a hidden view, so no row is on screen. A
       // new page reports its rows itself.
       if (!view.visible) {
-        this.setOnScreen([]);
+        void this.model.setOnScreen([]);
       }
     });
     view.onDidDispose(() => {
@@ -78,13 +78,7 @@ export class VariableHistoryView implements vscode.WebviewViewProvider {
       }
     }
     else {
-      this.setOnScreen(message.evaluateNames);
+      void this.model.setOnScreen(message.evaluateNames);
     }
-  }
-
-  private setOnScreen(evaluateNames: string[]): void {
-    this.model.setOnScreen(evaluateNames).catch((err) => {
-      console.error('Could not read the values of the variables on screen:', err);
-    });
   }
 }

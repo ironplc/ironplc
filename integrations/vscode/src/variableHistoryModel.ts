@@ -85,9 +85,18 @@ export class VariableHistoryModel {
    * Asks for the current values, of the rows on screen or of all of them.
    *
    * A program that ended, or did not start, is not asked. Its rows keep the
-   * values they have.
+   * values they have, as they do when the server does not give any.
    */
   async refresh(rows: 'onScreen' | 'all' = 'onScreen'): Promise<void> {
+    try {
+      await this.askFor(rows);
+    }
+    catch (err) {
+      console.error('Could not read the values of the variables:', err);
+    }
+  }
+
+  private async askFor(rows: 'onScreen' | 'all'): Promise<void> {
     const program = this.followed;
     if (!program || program.state === 'ended' || program.state === 'notStarted') {
       return;
