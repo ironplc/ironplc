@@ -1,5 +1,4 @@
 import * as assert from 'assert';
-import * as fs from 'fs';
 import * as path from 'path';
 import { Browser, chromium, Page } from 'playwright';
 import { ViewUpdate } from '../../variableHistoryModel';
@@ -162,6 +161,15 @@ suite('Variable History page', () => {
     assert.deepStrictEqual(await rowTexts(page), [[`${markup} ${markup}`, markup]]);
     assert.strictEqual(await page.locator('img').count(), 0);
     assert.strictEqual(await page.locator('script').count(), 1);
+  });
+
+  test('page_when_message_from_other_origin_then_ignores_it', async () => {
+    await page.evaluate(`window.dispatchEvent(new MessageEvent('message', {
+      origin: 'https://other.test',
+      data: { program: 'other.st', state: 'Running', values: [] },
+    }))`);
+
+    assert.strictEqual(await page.locator('header').isVisible(), false);
   });
 
   test('page_when_scrolled_then_reports_rows_on_screen_and_keeps_header', async () => {

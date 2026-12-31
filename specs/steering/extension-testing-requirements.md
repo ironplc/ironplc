@@ -30,7 +30,7 @@ Every page has a test that text from a program is shown as text and never become
 
 ## Lint
 
-The `lint` npm script must report nothing. A warning fails the build like an error does, because GitHub would otherwise show it as a comment on every pull request.
+The `lint` npm script must report nothing. A warning fails the build like an error does, because GitHub would otherwise show it as a comment on every pull request. For the same reason, the `compile` npm script fails for an unused import or variable.
 
 Fix the code rather than the rule. When a line has to stay as it is, put an `eslint-disable-next-line` comment above it that says why.
 

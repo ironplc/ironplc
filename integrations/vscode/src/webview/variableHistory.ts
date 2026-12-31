@@ -99,5 +99,10 @@ function setText(element: HTMLElement, text: string): void {
   }
 }
 
-window.addEventListener('message', (event: MessageEvent<ViewUpdate>) => show(event.data));
+window.addEventListener('message', (event: MessageEvent<ViewUpdate>) => {
+  // VS Code hands on the messages of the extension from the page's own origin.
+  if (event.origin === window.origin) {
+    show(event.data);
+  }
+});
 extension.postMessage({ type: 'ready' });
