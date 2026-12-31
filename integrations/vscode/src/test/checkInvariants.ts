@@ -47,6 +47,14 @@ for (const editor of packageJson.contributes.customEditors) {
   }
 }
 
+// Check views
+const views: { id: string }[] = Object.values<{ id: string }[]>(packageJson.contributes.views).flat();
+for (const view of views) {
+  if (!testContent.includes(view.id)) {
+    failures.push(`View '${view.id}' has no test reference`);
+  }
+}
+
 // Check task definitions
 if (packageJson.contributes.taskDefinitions) {
   for (const taskDef of packageJson.contributes.taskDefinitions) {

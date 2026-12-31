@@ -394,17 +394,17 @@ the capability.
 
 ### 4.1 Place
 
-Variable History is a webview view in a view container of its own, *IronPLC*,
-in the bottom panel. A person can drag it to a side bar, and VS Code remembers
-where.
+Variable History is a webview view in a view container of its own in the bottom
+panel. Its tab is named *Variables History*. A person can drag it to a side bar,
+and VS Code remembers where.
 
 - The view appears once a program has been run or debugged in the window. A
   person who only edits never sees an empty tab.
 - *Run Program* brings it to the front, as it does the output channel today.
   Keyboard focus stays in the editor.
 - Starting the debugger does not bring it to the front, because VS Code already
-  chooses what to show there. *IronPLC: Show Variable History*
-  (`ironplc.showVariableHistory`) does.
+  chooses what to show there. *IronPLC: Show Variables History*
+  (`ironplc.showVariablesHistory`) does.
 
 It complements the Variables view and does not replace it. That view is VS
 Code's own: it cannot hold a picture, and it is empty while the program runs.
