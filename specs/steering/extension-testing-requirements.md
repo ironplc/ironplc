@@ -28,6 +28,8 @@ The script of a webview page (`src/webview/`) runs in a browser, so neither the 
 
 Every page has a test that text from a program is shown as text and never becomes markup.
 
+A page takes messages from its own origin only, because VS Code hands on the messages of the extension from there. The `lint` npm script fails for a message handler that does not compare the origin.
+
 ## Lint
 
 The `lint` npm script must report nothing. A warning fails the build like an error does, because GitHub would otherwise show it as a comment on every pull request. For the same reason, the `compile` npm script fails for an unused import or variable.
