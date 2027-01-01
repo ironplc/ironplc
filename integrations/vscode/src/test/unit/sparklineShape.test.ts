@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import { sparklineShape } from '../../sparklineShape';
-import { ListedVariable, Point, RecordedScan } from '../../variableHistoryRequests';
+import { ListedVariable, Point, RecentValues, RecordedScan } from '../../variableHistoryRequests';
 
 /** The scans from `first` on, one every 100 ms, as many as there are numbers. */
 function scansFrom(first: number, count: number): RecordedScan[] {
@@ -16,15 +16,21 @@ function pointsOf(numbers: (number | undefined)[]): Point[] {
   return numbers.map((number, scan) => ({ scan, number, text: String(number) }));
 }
 
+/** A variable that still holds what it held at its last point. */
+function recent(points: Point[]): RecentValues {
+  const { text, number } = points[points.length - 1];
+  return { evaluateName: 'x', value: text, current: number, points };
+}
+
 /** The heights of a variable that has `numbers` in its scans. */
 function heightsOf(numbers: (number | undefined)[], typeName = 'LREAL') {
-  return sparklineShape(variable(typeName), pointsOf(numbers), scansFrom(0, numbers.length), 200).heights;
+  return sparklineShape(variable(typeName), recent(pointsOf(numbers)), scansFrom(0, numbers.length), 200).heights;
 }
 
 /** The axis for scans at these program times. */
 function timeAxisOf(times: number[], capacity: number) {
   const scans = times.map((time, scan): RecordedScan => [scan, time]);
-  return sparklineShape(variable('INT'), pointsOf([1]), scans, capacity).timeAxis;
+  return sparklineShape(variable('INT'), recent(pointsOf([1])), scans, capacity).timeAxis;
 }
 
 suite('sparklineShape', () => {
@@ -51,13 +57,35 @@ suite('sparklineShape', () => {
     assert.deepStrictEqual(heightsOf([-Number.MAX_VALUE, 0, Number.MAX_VALUE]), [0, 0.5, 1]);
   });
 
-  test('sparklineShape_when_scan_has_no_point_then_height_of_scan_before', () => {
+  test('sparklineShape_when_scan_has_no_point_then_holds_value_of_scan_before', () => {
     const points = [{ scan: 5, number: 0, text: '0' }, { scan: 12, number: 1, text: '1' }];
 
-    const { times, heights } = sparklineShape(variable('INT'), points, scansFrom(10, 4), 4);
+    const { scans, heights, texts } = sparklineShape(variable('INT'), recent(points), scansFrom(10, 4), 4);
 
-    assert.deepStrictEqual(times, [1000, 1100, 1200, 1300]);
+    assert.deepStrictEqual(scans, [[10, 1000], [11, 1100], [12, 1200], [13, 1300]]);
     assert.deepStrictEqual(heights, [0, 0, 1, 1]);
+    assert.deepStrictEqual(texts, ['0', '0', '1', '1']);
+  });
+
+  test('sparklineShape_when_value_is_from_newest_scan_then_nothing_unfinished', () => {
+    const { unfinished } = sparklineShape(variable('INT'), recent(pointsOf([1, 2])), scansFrom(0, 2), 200);
+
+    assert.strictEqual(unfinished, null);
+  });
+
+  test('sparklineShape_when_scan_did_not_complete_then_its_value_is_in_range', () => {
+    const values = { ...recent(pointsOf([0, 1])), value: '4', current: 4 };
+
+    const { unfinished, heights } = sparklineShape(variable('INT'), values, scansFrom(0, 2), 200);
+
+    assert.strictEqual(unfinished, 1);
+    assert.deepStrictEqual(heights, [0, 0.25]);
+  });
+
+  test('sparklineShape_when_unfinished_value_has_no_number_then_no_height', () => {
+    const values = { ...recent(pointsOf([0, 1])), value: 'NaN', current: undefined };
+
+    assert.strictEqual(sparklineShape(variable('REAL'), values, scansFrom(0, 2), 200).unfinished, null);
   });
 
   test('sparklineShape_when_history_is_full_then_axis_ends_at_newest_scan', () => {
