@@ -102,6 +102,22 @@ fn check_when_semantic_error_file_then_err() -> Result<(), Box<dyn std::error::E
     Ok(())
 }
 
+/// A program that reads the errors gets text without escape codes.
+#[test]
+fn check_when_stderr_is_piped_then_no_escape_codes() -> Result<(), Box<dyn std::error::Error>> {
+    let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
+
+    cmd.env_remove("NO_COLOR")
+        .env("TERM", "xterm-256color")
+        .arg("check")
+        .arg(shared_resource_path("first_steps_semantic_error.st"));
+    cmd.assert()
+        .failure()
+        .stderr(predicate::str::contains("error[P").and(predicate::str::contains("\u{1b}").not()));
+
+    Ok(())
+}
+
 /// Bit-string arithmetic is a vendor extension (ADR-0053): the default
 /// dialect reports it as P4049.
 #[test]

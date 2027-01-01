@@ -242,6 +242,17 @@ Options
    and this flag replaces it. See
    :doc:`/reference/language/data-types/elementary/time`.
 
+Environment
+===========
+
+``NO_COLOR``
+   Set to any non-empty value to write problems without color.
+
+:program:`ironplcc` writes problems to standard error. It uses color only
+when standard error is a terminal, so output that you pipe or redirect to a
+file contains no color codes. A terminal with ``TERM`` set to ``dumb`` also
+gets no color.
+
 Examples
 ========
 
