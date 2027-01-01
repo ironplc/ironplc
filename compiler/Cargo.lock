@@ -1341,6 +1341,7 @@ dependencies = [
  "ironplc-container",
  "ironplc-dsl",
  "ironplc-parser",
+ "ironplc-problems",
  "ironplc-project",
  "ironplc-sources",
  "ironplc-spec-requirements-gen",

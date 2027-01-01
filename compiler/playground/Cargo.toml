@@ -12,6 +12,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 ironplc-dsl = { path = "../dsl", version = "0.267.0" }
+ironplc-problems = { path = "../problems", version = "0.267.0" }
 ironplc-parser = { path = "../parser", version = "0.267.0" }
 ironplc-sources = { path = "../sources", version = "0.267.0" }
 ironplc-analyzer = { path = "../analyzer", version = "0.267.0" }
