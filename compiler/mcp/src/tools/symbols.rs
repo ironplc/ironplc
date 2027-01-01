@@ -7,13 +7,11 @@ use ironplc_analyzer::value_type::spelling;
 use ironplc_analyzer::SemanticContext;
 use ironplc_dsl::common::{GenericTypeName, LocationPrefix};
 use ironplc_dsl::core::Id;
-use ironplc_project::project::{MemoryBackedProject, Project};
+use ironplc_project::project::Project;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::common::{
-    load_sources, parse_options, serialize_diagnostics, validate_sources, SourceInput,
-};
+use super::common::{open_project, serialize_diagnostics, SourceInput};
 
 const MAX_RESPONSE_BYTES: usize = 256 * 1024;
 
@@ -80,20 +78,12 @@ pub fn build_response(
     options_value: &serde_json::Value,
     pou_filter: Option<&str>,
 ) -> SymbolsResponse {
-    let source_errors = validate_sources(sources);
-    if !source_errors.is_empty() {
-        return empty_response(false, None, false, serialize_diagnostics(&source_errors));
-    }
-
-    let options = match parse_options(options_value) {
-        Ok(opts) => opts,
+    let mut project = match open_project(sources, options_value) {
+        Ok(project) => project,
         Err(errs) => {
             return empty_response(false, None, false, serialize_diagnostics(&errs));
         }
     };
-
-    let mut project = MemoryBackedProject::new(options);
-    load_sources(&mut project, sources);
 
     let diagnostics_json = serialize_diagnostics(&project.semantic());
 
