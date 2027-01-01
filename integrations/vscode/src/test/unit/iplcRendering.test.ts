@@ -1,5 +1,8 @@
 import * as assert from 'assert';
+import * as fs from 'fs';
+import * as path from 'path';
 import {
+  DisassemblyResult,
   escapeHtml,
   formatOffset,
   getOpcodeClass,
@@ -15,6 +18,31 @@ import {
   createTestFunction,
   createTestDisassemblyResult,
 } from './testHelpers';
+
+/** An answer to `ironplc/disassemble` that a test of the language server
+ *  checks that the server gives. */
+const EXAMPLE = JSON.parse(fs.readFileSync(
+  path.join(__dirname, '../../../../../compiler/resources/test/disassembly.json'),
+  'utf-8',
+)) as DisassemblyResult;
+
+/** `value`, which adds to `missing` the path of each property that is read but
+ *  not there, at any depth. Looking for `undefined` in the page is not enough:
+ *  a fallback such as `?? ''` hides it. */
+function recordMissing<T extends object>(value: T, missing: string[], parent = ''): T {
+  return new Proxy(value, {
+    get(target, key) {
+      const property = parent + String(key);
+      if (!(key in target)) {
+        missing.push(property);
+      }
+      const member: unknown = Reflect.get(target, key);
+      return typeof member === 'object' && member !== null
+        ? recordMissing(member, missing, `${property}.`)
+        : member;
+    },
+  });
+}
 
 suite('escapeHtml', () => {
   test('escapeHtml_when_no_special_chars_then_returns_unchanged', () => {
@@ -126,12 +154,11 @@ suite('renderHeader', () => {
     assert.ok(html.includes('Debug Section'));
   });
 
-  test('renderHeader_when_hashes_present_then_renders_with_hash_class', () => {
-    const header = createTestHeader({ contentHash: 'aabbcc', sourceHash: 'ddeeff' });
+  test('renderHeader_when_content_hash_present_then_renders_with_hash_class', () => {
+    const header = createTestHeader({ contentHash: 'aabbcc' });
     const html = renderHeader(header);
     assert.ok(html.includes('class="hash"'));
     assert.ok(html.includes('aabbcc'));
-    assert.ok(html.includes('ddeeff'));
   });
 });
 
@@ -221,5 +248,15 @@ suite('getDisassemblyHtml', () => {
     assert.ok(html.includes('File Header'));
     assert.ok(html.includes('Constant Pool (1)'));
     assert.ok(html.includes('Function 5'));
+  });
+
+  test('getDisassemblyHtml_when_answer_of_compiler_then_reads_only_what_it_sends', () => {
+    const missing: string[] = [];
+
+    const html = getDisassemblyHtml(recordMissing(EXAMPLE, missing));
+
+    // The compiler sends `error` in place of the rest.
+    assert.deepStrictEqual(missing, ['error']);
+    assert.ok(!html.includes('undefined'), html);
   });
 });

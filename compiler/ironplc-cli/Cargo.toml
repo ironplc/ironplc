@@ -47,6 +47,11 @@ ironplc-spec-requirements-gen = { path = "../spec_requirements_gen" }
 [dev-dependencies]
 spec_test_macro = { path = "../spec_test_macro" }
 ironplc-test = { path = "../test", version = "0.267.0" }
+# `test-support` gives the tests the shared container fixtures. Dev-dependency
+# only, so it never reaches a normal build.
+ironplc-container = { path = "../container", version = "0.267.0", features = [
+  "test-support",
+] }
 # For the lowered program a test `Project` reports it has none of.
 ironplc-ir = { path = "../ir", version = "0.267.0" }
 assert_cmd = { version = "2.2" }
