@@ -356,7 +356,10 @@ suite('resolveCompileInputs', () => {
 
   test('resolveCompileInputs_when_server_has_no_answer_then_file', async () => {
     assert.deepStrictEqual(await resolveCompileInputs(MAIN, async () => ({})), [MAIN]);
-    assert.deepStrictEqual(await resolveCompileInputs(MAIN, async () => ({ paths: [] })), [MAIN]);
+  });
+
+  test('resolveCompileInputs_when_project_not_open_then_nothing', async () => {
+    assert.deepStrictEqual(await resolveCompileInputs(MAIN, async () => ({ paths: [] })), []);
   });
 
   test('resolveCompileInputs_when_request_fails_then_file', async () => {

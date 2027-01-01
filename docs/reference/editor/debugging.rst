@@ -37,9 +37,9 @@ No :file:`launch.json` is required. When you press :kbd:`F5` with no debug
 configuration, the extension debugs the active file.
 
 The extension compiles the file to a temporary ``.iplc`` container, starts
-:program:`ironplcvmd`, and runs the program. A TwinCAT file is compiled with the
-project you opened that lists it, so you can press :kbd:`F5` in any
-:file:`.TcPOU` of the project, including a function block's. Compiler output appears in the
+:program:`ironplcvmd`, and runs the program. A file that belongs to a project is
+compiled with the whole project, so you can start from any of the project's
+files. Any other file is compiled on its own. Compiler output appears in the
 :guilabel:`IronPLC Debug` output channel
 (:menuselection:`View --> Output --> IronPLC Debug`).
 
@@ -80,8 +80,7 @@ Attributes
      - string
      - **Required.** Path to a Structured Text source file or a compiled
        ``.iplc`` container. A source file is compiled before the session
-       starts, a TwinCAT file with its whole project; a container is launched
-       as-is. Defaults to ``${file}``, the
+       starts; a container is launched as-is. Defaults to ``${file}``, the
        active editor's file.
    * - ``stopOnEntry``
      - boolean
@@ -100,8 +99,8 @@ rejected before the session starts. See :doc:`problems/E0005`.
 Debug a Compiled Container
 --------------------------
 
-Point ``program`` at a container to debug a whole project of :file:`.st` files
-rather than a single file:
+Point ``program`` at a container to debug a whole project rather than a
+single file:
 
 .. code-block:: json
 

@@ -29,10 +29,6 @@ No :file:`launch.json` is needed. To keep a configuration, open the
 :guilabel:`Run and Debug` view and select
 :guilabel:`create a launch.json file`.
 
-To debug a TwinCAT project, open the folder that holds its :file:`.sln` or
-:file:`.plcproj`, then press :kbd:`F5` in any of its :file:`.TcPOU` files. The
-whole project is compiled.
-
 .. note::
 
    The breakpoint dot may move down a line when the session starts.
@@ -149,6 +145,9 @@ When the Debugger Does Not Start
    * - The session stops with compiler errors
      - The file did not compile. Check the :guilabel:`IronPLC Debug` output
        channel. See :doc:`/reference/editor/problems/E0006`.
+   * - "File is not part of the open project"
+     - The project the file belongs to is not open. See
+       :doc:`/reference/editor/problems/E0008`.
    * - "Debug server not found"
      - :program:`ironplcvmd` was not found next to the compiler. Set
        ``ironplc.debugServerPath``. See

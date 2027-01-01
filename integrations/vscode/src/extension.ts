@@ -303,7 +303,7 @@ function registerDebugSupport(context: vscode.ExtensionContext, compilerPath: st
   const languages = context.extension.packageJSON?.contributes?.languages ?? [];
   const sourceExtensions = sourceExtensionsFromLanguages(languages);
 
-  // The language server knows which project a TwinCAT file belongs to.
+  // The language server knows which project a file belongs to.
   const compileInputs = (program: string) => resolveCompileInputs(program, async (file) => {
     if (!client?.isRunning()) {
       return {};

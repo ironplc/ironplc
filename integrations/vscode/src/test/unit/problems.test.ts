@@ -16,6 +16,7 @@ suite('ProblemCode', () => {
     assert.strictEqual(ProblemCode.DebugProgramNotDebuggable, 'E0005');
     assert.strictEqual(ProblemCode.DebugCompileFailed, 'E0006');
     assert.strictEqual(ProblemCode.DebugServerNotFound, 'E0007');
+    assert.strictEqual(ProblemCode.DebugFileNotInProject, 'E0008');
   });
 
   test('PROBLEM_MESSAGES_when_debug_server_not_found_then_names_the_binary', () => {

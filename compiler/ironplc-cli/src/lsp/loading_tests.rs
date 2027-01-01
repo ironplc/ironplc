@@ -126,8 +126,8 @@ fn cli_spec_req_tpd_002_file_status_says_whether_file_is_checked() {
     assert_eq!(read_directly["status"], "checked");
 }
 
-/// REQ-TPD-cli-009: A file of the loaded project is compiled with it, and any
-/// other file on its own.
+/// REQ-TPD-cli-009: A file of the loaded project is compiled with it, one that
+/// belongs to another project is not compiled, and any other is on its own.
 #[spec_test(REQ_TPD_cli_009)]
 fn cli_spec_req_tpd_009_compile_paths_name_project_of_file() {
     let dir = project_folder("");
@@ -138,21 +138,23 @@ fn cli_spec_req_tpd_009_compile_paths_name_project_of_file() {
     open(&mut from_manifest, &manifest, "");
     from_manifest.receive_publishes(1);
 
-    let compiles = |server: &mut TestServer, file: &Path, expected: &Path| {
+    let compiles = |server: &mut TestServer, file: &Path, expected: &[&Path]| {
         let params = serde_json::json!({ "uri": file_uri(file).as_str() });
         let id = server.send_raw_request("ironplc/compilePaths", params);
         let answer: serde_json::Value = server.receive_response(id);
         // The server spells a Windows drive letter as VS Code does.
-        let expected = to_path_buf(&file_uri(expected)).unwrap();
-        assert_eq!(answer, serde_json::json!({ "paths": [expected] }));
+        let expected: Vec<_> = expected
+            .iter()
+            .map(|path| to_path_buf(&file_uri(path)).unwrap())
+            .collect();
+        assert_eq!(answer, serde_json::json!({ "paths": expected }));
     };
 
-    compiles(&mut from_folder, &main, dir.path());
-    compiles(&mut from_manifest, &main, &manifest);
-    for other_file in ["Stale.TcPOU", "main.st"] {
-        let file = dir.path().join(other_file);
-        compiles(&mut from_folder, &file, &file);
-    }
+    compiles(&mut from_folder, &main, &[dir.path()]);
+    compiles(&mut from_manifest, &main, &[&manifest]);
+    compiles(&mut from_folder, &dir.path().join("Stale.TcPOU"), &[]);
+    let alone = dir.path().join("main.st");
+    compiles(&mut from_folder, &alone, &[&alone]);
 }
 
 /// REQ-TPD-cli-003: A problem found while loading is reported on the manifest

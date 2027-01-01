@@ -155,7 +155,11 @@ export function containerOutputPath(program: string, tmpDir: string): string {
   return path.join(tmpDir, base + CONTAINER_EXTENSION);
 }
 
-/** The language server's answer to `ironplc/compilePaths`. */
+/**
+ * The language server's answer to `ironplc/compilePaths`. Empty `paths` mean
+ * that the file is read only through a project, and the open one does not list
+ * it.
+ */
 export interface CompilePathsResult {
   paths?: string[];
 }
@@ -165,8 +169,9 @@ export type CompilePathsRequest = (program: string) => Promise<CompilePathsResul
 
 /**
  * What to compile to debug the source file at `program`: what the language
- * server answers, which is the whole project for a TwinCAT file. The file
- * itself when the server has no answer, such as when it is not running.
+ * server answers, which is the whole project for a file that belongs to one,
+ * and nothing when that project is not open. The file itself when the server
+ * has no answer, such as when it is not running.
  */
 export async function resolveCompileInputs(
   program: string,
@@ -174,7 +179,7 @@ export async function resolveCompileInputs(
 ): Promise<readonly string[]> {
   try {
     const { paths } = await request(program);
-    return paths && paths.length > 0 ? paths : [program];
+    return paths ?? [program];
   }
   catch {
     return [program];

@@ -1487,8 +1487,8 @@ compiled `.iplc` container). Phase 5 matches that: the adapter spawns
 `ironplcvmd` with no arguments and, when `program` is a source file, compiles it
 to a temp `.iplc` first so the `launch` sees a debug-enabled container. What it
 compiles is what the language server answers to `ironplc/compilePaths`: the
-loaded project for a TwinCAT file, and the file itself otherwise
-(REQ-TPD-cli-009 in
+loaded project for a file read only through a project, and the file itself
+otherwise (REQ-TPD-cli-009 in
 [TwinCAT Project Discovery](twincat-project-discovery.md#loading-a-project-in-an-editor)).
 
 | Location | Files | Changes |

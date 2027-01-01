@@ -102,18 +102,20 @@ impl LspProject {
     /// The paths to compile to run the code of the file at `uri`
     /// (`REQ-TPD-cli-009`).
     ///
-    /// A file read through a manifest is compiled with its project, which is
-    /// what the loaded paths name. Any other file is compiled on its own, and
-    /// so is one the project does not list: compiling it says why it cannot
-    /// be (P6013).
+    /// A file read only through a manifest is compiled with its project,
+    /// which is what the loaded paths name. When the loaded project does not
+    /// list it, there is nothing to compile. Any other file is compiled on
+    /// its own.
     pub(crate) fn compile_paths(&self, uri: &Uri) -> Vec<PathBuf> {
         let Ok(path) = to_path_buf(uri) else {
             return Vec::new();
         };
-        if is_read_through_manifest(&path) && self.is_read(&path) {
+        if !is_read_through_manifest(&path) {
+            vec![path]
+        } else if self.is_read(&path) {
             self.loaded_paths.clone()
         } else {
-            vec![path]
+            Vec::new()
         }
     }
 

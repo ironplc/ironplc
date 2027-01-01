@@ -31,7 +31,8 @@ export type ReportProblem = (code: ProblemCode, context?: string) => void;
 
 /**
  * What to compile to debug the source file at `program`: the file itself, or
- * the paths of the project it belongs to. Injected because the language server
+ * the paths of the project it belongs to, or nothing when that project is not
+ * open. Injected because the language server
  * knows which project is loaded.
  */
 export type ResolveCompileInputs = (program: string) => Promise<readonly string[]>;
@@ -119,6 +120,11 @@ implements vscode.DebugConfigurationProvider {
 
     const output = containerOutputPath(program, os.tmpdir());
     const inputs = await this.compileInputs(program);
+    if (inputs.length === 0) {
+      this.log.appendLine(`Cannot debug "${program}": the open project does not list it.`);
+      this.reportProblem(ProblemCode.DebugFileNotInProject, `"${program}" — open the folder that holds its project.`);
+      return undefined;
+    }
     const result = await this.compile(inputs, output);
     if (result.code !== 0) {
       // Surface the compiler's own diagnostics.
