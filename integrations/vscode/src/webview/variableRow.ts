@@ -1,3 +1,4 @@
+import { sparklineText } from '../historyText';
 import { sparklineShape } from '../sparklineShape';
 import type { SparklineShape } from '../sparklineShape';
 import type { ListedVariable, RecentValues, RecordedScan } from '../variableHistoryRequests';
@@ -8,7 +9,7 @@ import { Sparkline } from './sparkline';
 export class VariableRow {
   readonly element = document.createElement('tr');
   private readonly value = document.createElement('td');
-  private readonly history = document.createElement('td');
+  private readonly picture = document.createElement('div');
   private shape: SparklineShape | undefined;
   private sparkline: Sparkline | undefined;
   private isOnScreen = false;
@@ -23,12 +24,19 @@ export class VariableRow {
     name.append(variable.name, ' ', type);
 
     this.value.className = 'value';
-    this.history.className = 'history';
-    this.element.append(name, this.value, this.history);
+
+    const history = document.createElement('td');
+    history.className = 'history';
+    if (variable.chart) {
+      this.picture.role = 'img';
+      history.append(this.picture);
+    }
+    this.element.append(name, this.value, history);
   }
 
   show({ value, points }: RecentValues, scans: RecordedScan[], capacity: number): void {
     setText(this.value, value);
+    this.picture.ariaLabel = sparklineText(this.variable, points, scans);
     this.shape = sparklineShape(this.variable, points, scans, capacity);
     this.draw();
   }
@@ -62,7 +70,7 @@ export class VariableRow {
       this.sparkline.show(shape);
     }
     else {
-      this.sparkline = new Sparkline(this.history, chart, shape, this.width);
+      this.sparkline = new Sparkline(this.picture, chart, shape, this.width);
     }
   }
 }

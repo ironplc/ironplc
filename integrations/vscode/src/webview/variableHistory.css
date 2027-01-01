@@ -22,8 +22,13 @@ header {
 }
 
 #state,
+#coverage,
 .type {
   color: var(--vscode-descriptionForeground);
+}
+
+#coverage {
+  margin-left: 12px;
 }
 
 #error {

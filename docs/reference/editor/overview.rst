@@ -140,11 +140,15 @@ the right. The values and graphs update while the program runs, and stay when it
 ends. If the program does not compile or stops at a fault, the view shows why at
 the top.
 
+The top also shows how many scans the graphs cover, and how much program time
+that is, for example ``200 scans (20 s)``.
+
 Each graph has its own scale, from the lowest to the highest value it shows. A
 value that does not change is a line at mid-height, except that a :code:`BOOL`
 is always at the bottom for ``FALSE`` and at the top for ``TRUE``. A graph of a
 :code:`STRING` steps whenever the text changes. Structures, arrays, and function
-block instances have no graph.
+block instances have no graph. A screen reader reads a description of each graph,
+such as ``10 changes in 200 scans, from FALSE to TRUE, last changed 3 scans ago``.
 
 The view appears once a program has run. If you close the panel, run
 :guilabel:`IronPLC: Show Variables History` from the Command Palette to bring

@@ -4,6 +4,7 @@
  * The names, types and values come from a program, so they are data: they go
  * into the page as text and never as markup.
  */
+import { coverageText } from '../historyText';
 import type { ViewUpdate } from '../variableHistoryModel';
 import type { PageMessage } from '../variableHistoryPage';
 import type { ListedVariable } from '../variableHistoryRequests';
@@ -17,6 +18,7 @@ const hint = document.getElementById('hint')!;
 const header = document.querySelector('header')!;
 const programName = document.getElementById('program')!;
 const programState = document.getElementById('state')!;
+const coverage = document.getElementById('coverage')!;
 const programError = document.getElementById('error')!;
 const table = document.querySelector('table')!;
 const tableBody = document.querySelector('tbody')!;
@@ -63,6 +65,7 @@ function show({ program, state, error, variables, values, scans, capacity }: Vie
   header.hidden = false;
   setText(programName, program);
   setText(programState, state);
+  setText(coverage, coverageText(scans));
   setText(programError, error ?? '');
   if (variables) {
     replaceRows(variables);

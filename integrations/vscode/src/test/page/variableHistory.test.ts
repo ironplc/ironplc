@@ -181,7 +181,7 @@ suite('Variable History page', () => {
       values: [recent('on', 'TRUE'), recent('n', '7')],
     });
 
-    assert.strictEqual(await page.locator('header').innerText(), 'main.st Running');
+    assert.strictEqual(await page.locator('header').innerText(), 'main.st Running 1 scan (0 ms)');
     assert.deepStrictEqual(await rowTexts(page), [['n DINT', '7', ''], ['on BOOL', 'TRUE', '']]);
     assert.strictEqual(await page.locator('#hint').isVisible(), false);
   });
@@ -225,7 +225,7 @@ suite('Variable History page', () => {
 
     await send(page, { program: 'next.st', variables: [variable('new')] });
 
-    assert.strictEqual(await page.locator('header').innerText(), 'next.st Running');
+    assert.strictEqual(await page.locator('header').innerText(), 'next.st Running 1 scan (0 ms)');
     assert.deepStrictEqual(await rowTexts(page), [['new DINT', '', '']]);
   });
 
@@ -273,6 +273,22 @@ suite('Variable History page', () => {
     await waitForOnScreen(page, shown => shown.join() === 'b,c');
   });
 
+  test('page_when_scans_arrive_then_header_says_what_they_cover', async () => {
+    await send(page, { state: 'Did not start', scans: [] });
+    assert.strictEqual(await page.locator('#coverage').textContent(), '');
+
+    await send(page, { scans: scans(200) });
+    assert.strictEqual(await page.locator('#coverage').textContent(), '200 scans (20 s)');
+  });
+
+  test('page_when_sparkline_then_says_what_it_shows', async () => {
+    await send(page, history([1, 2, 3]));
+    await page.getByRole('img', { name: '2 changes in 3 scans, from 1 to 3, last changed in the newest scan' }).waitFor();
+
+    await send(page, { ...history([1, 2, 1]), variables: undefined });
+    await page.getByRole('img', { name: '2 changes in 3 scans, from 1 to 2, last changed in the newest scan' }).waitFor();
+  });
+
   test('page_when_type_has_no_number_then_draws_nothing', async () => {
     await send(page, {
       variables: [variable('n'), { evaluateName: 't', name: 't', typeName: 'TON' }],
@@ -282,6 +298,7 @@ suite('Variable History page', () => {
 
     assert.strictEqual(await page.locator('tbody tr').first().locator('canvas').count(), 1);
     assert.strictEqual(await page.locator('canvas').count(), 1);
+    assert.strictEqual(await page.getByRole('img').count(), 1);
   });
 
   test('page_when_values_change_then_redraws_same_canvas', async () => {
@@ -341,7 +358,7 @@ suite('Variable History page', () => {
 
   for (const chart of ['stepped', 'line'] as const) {
     test(`page_when_${chart}_pulse_lasts_one_scan_then_shows_at_60_pixels`, async () => {
-      await page.setViewportSize({ width: 133, height: 200 });
+      await page.setViewportSize({ width: 133, height: 400 });
       const pulseAt = (at: number) => Array.from({ length: 200 }, (_, i) => i === at ? 1 : 0);
 
       for (const at of [0, 1, 50, 77, 100, 123, 198, 199]) {
