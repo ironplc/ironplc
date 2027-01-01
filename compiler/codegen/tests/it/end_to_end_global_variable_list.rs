@@ -245,6 +245,32 @@ END_VAR",
     assert_eq!(1, snapshot.read_as::<i32>("nCount"));
 }
 
+/// A `REFERENCE TO` of a list reads and writes the variable it is bound to,
+/// named through the list's name or alone.
+#[test]
+fn end_to_end_when_list_declares_reference_then_bare_use_goes_through_it() {
+    let snapshot = run(&[
+        gvl(
+            "GVL",
+            "VAR_GLOBAL
+\trCount : REFERENCE TO INT;
+END_VAR",
+        ),
+        main_program(
+            "\tnTarget : INT := 5;\n\tnThrough : INT;\n\tnAlone : INT;",
+            "GVL.rCount REF= nTarget;
+nThrough := GVL.rCount + 1;
+GVL.rCount := 20;
+nAlone := rCount + 1;
+rCount := 30;",
+        ),
+    ]);
+
+    assert_eq!(6, snapshot.read_as::<i32>("nThrough"));
+    assert_eq!(21, snapshot.read_as::<i32>("nAlone"));
+    assert_eq!(30, snapshot.read_as::<i32>("nTarget"));
+}
+
 /// A `.TcPOU` object, the empty function block `FB_Suite`.
 fn fb_suite() -> (String, String) {
     let content = r#"<?xml version="1.0" encoding="utf-8"?>

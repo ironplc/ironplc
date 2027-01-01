@@ -44,18 +44,12 @@ Displays metadata about the bytecode container:
      - Maximum operand stack depth across all functions
    * - Max Call Depth
      - Maximum function call nesting depth
-   * - FB Instances
-     - Number of function block instances
    * - FB Types
      - Number of function block type definitions
-   * - Arrays
-     - Number of array declarations
    * - Input Image / Output Image / Memory Image
      - Size in bytes of the I/O and memory regions
    * - Content Hash
      - Hash of the bytecode content
-   * - Source Hash
-     - Hash of the original source files
 
 Constant Pool
 -------------

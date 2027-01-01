@@ -31,15 +31,12 @@ export function createTestHeader(overrides?: Partial<DisassemblyHeader>): Disass
     maxStackDepth: 16,
     maxCallDepth: 4,
     numVariables: 2,
-    numFbInstances: 0,
     numFunctions: 1,
     numFbTypes: 0,
-    numArrays: 0,
     inputImageBytes: 64,
     outputImageBytes: 64,
     memoryImageBytes: 128,
     contentHash: 'abc123',
-    sourceHash: 'def456',
     ...overrides,
   };
 }

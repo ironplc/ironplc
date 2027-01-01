@@ -24,11 +24,17 @@
 //! that carries the `ReferenceTo` tag), leaving array elements and
 //! `TYPE`-alias-declared references on explicit `^`.
 //!
-//! Runs before symbol/function resolution (so `__ISVALIDREF` is lowered before
-//! it would be flagged as an undeclared function) and before the reference
-//! semantic rules (`rule_ref_to`), so arithmetic/ordering on an
-//! auto-dereferenced value is checked against the dereferenced value, not the
-//! reference.
+//! Which declaration a bare name means is the symbol environment's answer
+//! ([`SymbolEnvironment::resolve_variable`]), so a variable behaves the same
+//! wherever it is declared: in the body's own declaration, in a function block
+//! it `EXTENDS`, in the function block of a method, or as a global, one of a
+//! named global variable list included.
+//!
+//! Runs after the symbol environment is built, before call binding and
+//! expression typing (so `__ISVALIDREF` is lowered before it would be flagged
+//! as an undeclared function) and before the reference semantic rules
+//! (`rule_ref_to`), so arithmetic/ordering on an auto-dereferenced value is
+//! checked against the dereferenced value, not the reference.
 //!
 //! See `specs/design/reference-to-twincat.md` (PR 2).
 
@@ -36,52 +42,129 @@ use ironplc_dsl::common::*;
 use ironplc_dsl::core::{Id, Located};
 use ironplc_dsl::diagnostic::Diagnostic;
 use ironplc_dsl::fold::Fold;
+use ironplc_dsl::scope::ScopeNode;
 use ironplc_dsl::textual::*;
+use ironplc_dsl::visitor::Visitor;
 use ironplc_parser::options::CompilerOptions;
 use std::collections::HashSet;
+use std::convert::Infallible;
+
+use crate::symbol_environment::{DeclRef, Resolution, ScopeTracker, SymbolEnvironment};
 
 /// The TwinCAT reference-validity builtin, recognized only when
 /// `allow_reference_to` is set.
 const IS_VALID_REF: &str = "__ISVALIDREF";
 
-pub fn apply(lib: Library, options: &CompilerOptions) -> Result<Library, Vec<Diagnostic>> {
+pub fn apply(
+    lib: Library,
+    symbols: &SymbolEnvironment,
+    options: &CompilerOptions,
+) -> Result<Library, Vec<Diagnostic>> {
     let mut resolver = ImplicitDeref {
-        reference_to_vars: HashSet::new(),
+        reference_to_vars: ReferenceToVars::of_library(&lib),
+        symbols,
+        scope: ScopeTracker::default(),
         allow_reference_to: options.allow_reference_to,
         suppress_wrap: false,
     };
     resolver.fold_library(lib).map_err(|e| vec![e])
 }
 
-struct ImplicitDeref {
-    /// Names of variables in the current POU scope declared `REFERENCE TO`.
-    reference_to_vars: HashSet<Id>,
+/// Collects the variables a library declares `REFERENCE TO`.
+#[derive(Default)]
+struct ReferenceToVars {
+    declared: HashSet<DeclRef>,
+    scope: ScopeTracker,
+}
+
+impl ReferenceToVars {
+    fn of_library(library: &Library) -> HashSet<DeclRef> {
+        let mut vars = Self::default();
+        let Ok(()) = vars.walk(library);
+        vars.declared
+    }
+}
+
+impl Visitor<Infallible> for ReferenceToVars {
+    type Value = ();
+
+    fn enter_scope(&mut self, node: ScopeNode<'_>) -> Result<(), Infallible> {
+        self.scope.enter(&node);
+        Ok(())
+    }
+
+    fn exit_scope(&mut self) {
+        self.scope.exit();
+    }
+
+    fn visit_var_decl(&mut self, node: &VarDecl) -> Result<(), Infallible> {
+        if let (VariableIdentifier::Symbol(id), InitialValueAssignmentKind::Reference(init)) =
+            (&node.identifier, &node.initializer)
+        {
+            if init.syntax == RefSyntax::ReferenceTo {
+                self.declared.insert(DeclRef {
+                    scope: self.scope.current(),
+                    name: id.clone(),
+                });
+            }
+        }
+        Ok(())
+    }
+}
+
+struct ImplicitDeref<'a> {
+    /// The variables declared `REFERENCE TO`, each by the scope that declares
+    /// it.
+    reference_to_vars: HashSet<DeclRef>,
+    symbols: &'a SymbolEnvironment,
+    scope: ScopeTracker,
     allow_reference_to: bool,
     /// When set, the next folded `ExprKind::Variable` is left un-wrapped -- used
     /// so an explicit `r^` is not turned into `r^^`.
     suppress_wrap: bool,
 }
 
-impl ImplicitDeref {
-    fn collect_reference_to_vars(&mut self, variables: &[VarDecl]) {
-        for var in variables {
-            if let (VariableIdentifier::Symbol(id), InitialValueAssignmentKind::Reference(init)) =
-                (&var.identifier, &var.initializer)
-            {
-                if init.syntax == RefSyntax::ReferenceTo {
-                    self.reference_to_vars.insert(id.clone());
-                }
-            }
-        }
+impl ImplicitDeref<'_> {
+    /// True if `name`, used in the current scope, is a variable declared
+    /// `REFERENCE TO`.
+    fn is_auto_deref_name(&self, name: &Id) -> bool {
+        let resolution = self.symbols.resolve_variable(name, &self.scope.current());
+        self.is_auto_deref(name, resolution)
     }
 
-    /// True if `var` is a bare named variable declared `REFERENCE TO` in scope.
+    /// True if the variable of a named global variable list is declared
+    /// `REFERENCE TO`.
+    fn is_auto_deref_in_list(&self, in_list: &ListVariable) -> bool {
+        let resolution = self
+            .symbols
+            .resolve_list_variable(&in_list.list, &in_list.name);
+        self.is_auto_deref(&in_list.name, resolution)
+    }
+
+    /// True if the declaration `name` resolves to is `REFERENCE TO`. This is
+    /// the declaration the name reaches: for a `VAR_EXTERNAL`, the external
+    /// itself rather than its global.
+    fn is_auto_deref(&self, name: &Id, resolution: Resolution<'_>) -> bool {
+        resolution.declared().is_some_and(|info| {
+            self.reference_to_vars.contains(&DeclRef {
+                scope: info.scope.clone(),
+                name: name.clone(),
+            })
+        })
+    }
+
+    /// True if `var` is a variable alone, with no field or subscript, that is
+    /// declared `REFERENCE TO`.
     fn is_auto_deref_var(&self, var: &Variable) -> bool {
-        matches!(
-            var,
-            Variable::Symbolic(SymbolicVariableKind::Named(named))
-                if self.reference_to_vars.contains(&named.name)
-        )
+        match var {
+            Variable::Symbolic(SymbolicVariableKind::Named(named)) => {
+                self.is_auto_deref_name(&named.name)
+            }
+            Variable::Symbolic(SymbolicVariableKind::InList(in_list)) => {
+                self.is_auto_deref_in_list(in_list)
+            }
+            _ => false,
+        }
     }
 
     /// If `func` is a recognized `__ISVALIDREF(r)` call (and the feature is
@@ -100,55 +183,14 @@ impl ImplicitDeref {
     }
 }
 
-impl Fold<Diagnostic> for ImplicitDeref {
-    fn fold_function_declaration(
-        &mut self,
-        node: FunctionDeclaration,
-    ) -> Result<FunctionDeclaration, Diagnostic> {
-        self.collect_reference_to_vars(&node.variables);
-        let result = node.recurse_fold(self);
-        self.reference_to_vars.clear();
-        result
+impl Fold<Diagnostic> for ImplicitDeref<'_> {
+    fn enter_scope(&mut self, node: ScopeNode<'_>) -> Result<(), Diagnostic> {
+        self.scope.enter(&node);
+        Ok(())
     }
 
-    fn fold_function_block_declaration(
-        &mut self,
-        node: FunctionBlockDeclaration,
-    ) -> Result<FunctionBlockDeclaration, Diagnostic> {
-        self.collect_reference_to_vars(&node.variables);
-        let result = node.recurse_fold(self);
-        self.reference_to_vars.clear();
-        result
-    }
-
-    fn fold_program_declaration(
-        &mut self,
-        node: ProgramDeclaration,
-    ) -> Result<ProgramDeclaration, Diagnostic> {
-        self.collect_reference_to_vars(&node.variables);
-        let result = node.recurse_fold(self);
-        self.reference_to_vars.clear();
-        result
-    }
-
-    /// A method's own declarations (parameters, locals, the implicit input of
-    /// a property's `SET` accessor) are in scope in its body, and hide a
-    /// function block variable of the same name.
-    fn fold_method_declaration(
-        &mut self,
-        node: MethodDeclaration,
-    ) -> Result<MethodDeclaration, Diagnostic> {
-        let outer = self.reference_to_vars.clone();
-        let declared: Vec<VarDecl> = node.all_variables().cloned().collect();
-        for var in &declared {
-            if let VariableIdentifier::Symbol(id) = &var.identifier {
-                self.reference_to_vars.remove(id);
-            }
-        }
-        self.collect_reference_to_vars(&declared);
-        let result = node.recurse_fold(self);
-        self.reference_to_vars = outer;
-        result
+    fn exit_scope(&mut self) {
+        self.scope.exit();
     }
 
     fn fold_assignment(&mut self, node: Assignment) -> Result<Assignment, Diagnostic> {
@@ -175,11 +217,13 @@ impl Fold<Diagnostic> for ImplicitDeref {
     fn fold_method_call(&mut self, node: MethodCall) -> Result<MethodCall, Diagnostic> {
         let mut folded = node.recurse_fold(self)?;
         let receiver = &mut folded.receiver;
-        let PathHead::Named(name) = &receiver.head else {
-            return Ok(folded);
+        let is_auto_deref = match &receiver.head {
+            PathHead::Named(name) => self.is_auto_deref_name(name),
+            PathHead::InList(in_list) => self.is_auto_deref_in_list(in_list),
+            PathHead::SelfRef(_) => false,
         };
         let explicit = matches!(receiver.steps.first(), Some(PathStep::Deref));
-        if self.reference_to_vars.contains(name) && !explicit {
+        if is_auto_deref && !explicit {
             receiver.steps.insert(0, PathStep::Deref);
         }
         Ok(folded)
@@ -234,18 +278,21 @@ impl Fold<Diagnostic> for ImplicitDeref {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ironplc_dsl::visitor::Visitor;
-    use ironplc_parser::options::CompilerOptions;
-    use std::convert::Infallible;
+    use rstest::rstest;
+
+    fn options() -> CompilerOptions {
+        CompilerOptions {
+            allow_reference_to: true,
+            allow_fb_inheritance: true,
+            allow_top_level_var_global: true,
+            ..CompilerOptions::default()
+        }
+    }
 
     /// Whether the value of the first assignment of `source` is read through
     /// a reference, after this pass.
     fn first_value_is_deref(source: &str) -> bool {
-        let options = CompilerOptions {
-            allow_reference_to: true,
-            allow_fb_inheritance: true,
-            ..CompilerOptions::default()
-        };
+        let options = options();
         let (library, _) =
             crate::test_helpers::parse_and_resolve_types_with_options(source, &options);
 
@@ -266,11 +313,7 @@ mod tests {
 
     /// The receiver of the first method call of `source`, after this pass.
     fn first_receiver(source: &str) -> InstancePath {
-        let options = CompilerOptions {
-            allow_reference_to: true,
-            allow_fb_inheritance: true,
-            ..CompilerOptions::default()
-        };
+        let options = options();
         let (library, _) =
             crate::test_helpers::parse_and_resolve_types_with_options(source, &options);
 
@@ -390,6 +433,90 @@ METHOD Second
 VAR r : INT; END_VAR
     b := r;
 END_METHOD
+END_FUNCTION_BLOCK";
+        assert!(!first_value_is_deref(source));
+    }
+
+    /// A block that inherits `r` from the block its base extends, with the
+    /// statements `method` in a method and `body` in its body.
+    fn derived(method: &str, body: &str) -> String {
+        format!(
+            "
+FUNCTION_BLOCK FB_Base
+VAR r : REFERENCE TO INT; END_VAR
+END_FUNCTION_BLOCK
+FUNCTION_BLOCK FB_Middle EXTENDS FB_Base
+END_FUNCTION_BLOCK
+FUNCTION_BLOCK FB_Derived EXTENDS FB_Middle
+VAR b : INT; END_VAR
+METHOD M
+    {method}
+END_METHOD
+    {body}
+END_FUNCTION_BLOCK"
+        )
+    }
+
+    #[rstest]
+    #[case::in_body("", "    b := r;")]
+    #[case::in_method("    b := r;", "")]
+    fn apply_when_reference_is_inherited_then_bare_read_is_dereferenced(
+        #[case] method: &str,
+        #[case] body: &str,
+    ) {
+        assert!(first_value_is_deref(&derived(method, body)));
+    }
+
+    #[test]
+    fn apply_when_method_called_on_inherited_reference_then_receiver_is_dereferenced() {
+        let source = format!(
+            "{MOTOR}
+FUNCTION_BLOCK FB_Base
+VAR rf : REFERENCE TO FB_Motor; END_VAR
+END_FUNCTION_BLOCK
+FUNCTION_BLOCK FB_Derived EXTENDS FB_Base
+    rf.Start();
+END_FUNCTION_BLOCK"
+        );
+
+        assert_eq!("rf^", first_receiver(&source).to_string());
+    }
+
+    /// A program that reads `r`, a global `REFERENCE TO`, and declares
+    /// `variables`.
+    fn with_global(variables: &str) -> String {
+        format!(
+            "
+VAR_GLOBAL r : REFERENCE TO INT; END_VAR
+PROGRAM main
+VAR
+    b : INT;
+    {variables}
+END_VAR
+    b := r;
+END_PROGRAM"
+        )
+    }
+
+    #[test]
+    fn apply_when_reference_is_global_then_bare_read_is_dereferenced() {
+        assert!(first_value_is_deref(&with_global("")));
+    }
+
+    #[test]
+    fn apply_when_local_hides_global_reference_then_read_is_not_dereferenced() {
+        assert!(!first_value_is_deref(&with_global("r : INT;")));
+    }
+
+    #[test]
+    fn apply_when_another_block_declares_the_name_then_read_is_not_dereferenced() {
+        let source = "
+FUNCTION_BLOCK FB_A
+VAR r : REFERENCE TO INT; END_VAR
+END_FUNCTION_BLOCK
+FUNCTION_BLOCK FB_B
+VAR b : INT; r : INT; END_VAR
+    b := r;
 END_FUNCTION_BLOCK";
         assert!(!first_value_is_deref(source));
     }

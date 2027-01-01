@@ -775,6 +775,26 @@ impl FileArgs {
     }
 }
 
+/// Shared arguments for commands that analyze a project with its libraries.
+#[derive(clap::Args, Debug)]
+struct LibraryArgs {
+    /// Activate a compatibility library by name (repeatable), e.g.
+    /// `--library Tc2_System`. Activation injects the library's declarations
+    /// (such as the TwinCAT `PI` constant) so they resolve under their
+    /// exact vendor names. Use for source that has no project context; a
+    /// discovered project file activates its referenced libraries
+    /// automatically.
+    #[arg(long = "library")]
+    libraries: Vec<LibraryName>,
+
+    /// Ignore a library the project file references, by its exact name
+    /// (repeatable), e.g. `--ignore-library Tc3_Module`. The reference
+    /// activates nothing and reports no P6011. Use only for a library the
+    /// project uses nothing from. Does not affect `--library`.
+    #[arg(long = "ignore-library")]
+    ignored_libraries: Vec<LibraryName>,
+}
+
 #[derive(clap::Subcommand, Debug)]
 enum Action {
     /// The check action checks a file (or set of files) for syntax and semantic correctness.
@@ -785,21 +805,8 @@ enum Action {
         #[command(flatten)]
         file_args: FileArgs,
 
-        /// Activate a compatibility library by name (repeatable), e.g.
-        /// `--library Tc2_System`. Activation injects the library's declarations
-        /// (such as the TwinCAT `PI` constant) so they resolve under their
-        /// exact vendor names. Use for source that has no project context; a
-        /// discovered project file activates its referenced libraries
-        /// automatically.
-        #[arg(long = "library")]
-        libraries: Vec<LibraryName>,
-
-        /// Ignore a library the project file references, by its exact name
-        /// (repeatable), e.g. `--ignore-library Tc3_Module`. The reference
-        /// activates nothing and reports no P6011. Use only for a library the
-        /// project uses nothing from. Does not affect `--library`.
-        #[arg(long = "ignore-library")]
-        ignored_libraries: Vec<LibraryName>,
+        #[command(flatten)]
+        library_args: LibraryArgs,
     },
     /// Compiles source files into a bytecode container (.iplc) file.
     ///
@@ -826,15 +833,8 @@ enum Action {
         #[arg(long = "oip-fuel-per-scan", value_parser = clap::value_parser!(u64).range(1..))]
         oip_fuel_per_scan: Option<u64>,
 
-        /// Activate a compatibility library by name (repeatable), e.g.
-        /// `--library Tc2_System`. See `check --library`.
-        #[arg(long = "library")]
-        libraries: Vec<LibraryName>,
-
-        /// Ignore a library the project file references, by its exact name
-        /// (repeatable). See `check --ignore-library`.
-        #[arg(long = "ignore-library")]
-        ignored_libraries: Vec<LibraryName>,
+        #[command(flatten)]
+        library_args: LibraryArgs,
     },
     /// The echo action reads (parses) the libraries and writes the context to the
     /// standard output.
@@ -889,13 +889,12 @@ pub fn main() -> Result<(), String> {
         Action::Lsp { stdio: _ } => lsp::start(),
         Action::Check {
             file_args,
-            libraries,
-            ignored_libraries,
+            library_args,
         } => cli::check(
             &file_args.files,
             file_args.compiler_options(),
-            &libraries,
-            &ignored_libraries,
+            &library_args.libraries,
+            &library_args.ignored_libraries,
             false,
         ),
         Action::Compile {
@@ -903,8 +902,7 @@ pub fn main() -> Result<(), String> {
             output,
             output_format,
             oip_fuel_per_scan,
-            libraries,
-            ignored_libraries,
+            library_args,
         } => cli::compile(
             &file_args.files,
             &output,
@@ -913,8 +911,8 @@ pub fn main() -> Result<(), String> {
                 oip_fuel_per_scan,
             },
             file_args.compiler_options(),
-            &libraries,
-            &ignored_libraries,
+            &library_args.libraries,
+            &library_args.ignored_libraries,
             false,
         ),
         Action::Echo {

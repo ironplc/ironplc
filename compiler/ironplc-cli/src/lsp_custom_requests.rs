@@ -95,6 +95,8 @@ fn show<T: Serialize>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ironplc_container::test_support::steel_thread_single_function_container;
+    use ironplc_container::{Container, ContainerBuilder};
     use ironplc_project::FileBackedProject;
     use ironplc_test::read_shared_resource;
     use rstest::rstest;
@@ -278,30 +280,51 @@ END_PROGRAM
         assert!(message.contains("evaluateNames"), "{message}");
     }
 
-    /// VS Code percent-encodes the URI it sends, so a folder with a space in
-    /// its name arrives as `my%20plc`, and the drive `C:` as `c%3A`.
-    #[test]
-    fn respond_when_disassemble_uri_percent_encoded_then_reads_file() {
+    /// The answer to `ironplc/disassemble` for a file that holds `container`.
+    ///
+    /// VS Code percent-encodes the URI it sends, so the folder of the file,
+    /// which has a space in its name, arrives as `my%20plc`, and the drive
+    /// `C:` as `c%3A`.
+    fn disassembly_of(container: &Container) -> Value {
         let dir = tempfile::TempDir::new().unwrap();
         let folder = dir.path().join("my plc");
         std::fs::create_dir(&folder).unwrap();
         let file = std::fs::File::create(folder.join("a.iplc")).unwrap();
-        ironplc_container::ContainerBuilder::new()
-            .num_variables(1)
-            .add_i32_constant(42)
-            .build()
+        container
             .write_to(&mut std::io::BufWriter::new(file))
             .unwrap();
         let base = dir.path().display().to_string().replace('\\', "/");
         let base = base.trim_start_matches('/').replace(':', "%3A");
 
-        let response = respond_to(
+        let uri = format!("file:///{base}/my%20plc/a.iplc");
+        body(
+            &mut empty_project(),
             "ironplc/disassemble",
-            json!({"uri": format!("file:///{base}/my%20plc/a.iplc")}),
+            json!({ "uri": uri }),
         )
-        .unwrap();
+    }
 
-        let result = response.response_result.unwrap();
+    #[test]
+    fn respond_when_disassemble_uri_percent_encoded_then_reads_file() {
+        let container = ContainerBuilder::new()
+            .num_variables(1)
+            .add_i32_constant(42)
+            .build();
+
+        let result = disassembly_of(&container);
+
         assert_eq!(result["constants"][0]["value"], "42", "{result}");
+    }
+
+    /// The test of the bytecode viewer in `integrations/vscode` renders the
+    /// same example, and fails when the viewer reads a field that is not in it.
+    #[test]
+    fn respond_when_disassemble_then_same_as_example() {
+        let example: Value =
+            serde_json::from_str(&read_shared_resource("disassembly.json")).unwrap();
+
+        let result = disassembly_of(&steel_thread_single_function_container());
+
+        assert_eq!(result, example, "{result:#}");
     }
 }

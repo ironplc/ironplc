@@ -375,7 +375,7 @@ pub(crate) fn resolve_types_with_library_files(
     // it as a call to an undeclared function) and before the reference
     // semantic rules. See specs/design/reference-to-twincat.md (PR 2).
     library = run_reverting_on_error(library, &mut diagnostics, |lib| {
-        xform_insert_implicit_deref::apply(lib, options)
+        xform_insert_implicit_deref::apply(lib, &symbol_environment, options)
     });
 
     // Rewrite the `ADR(x)` address-of operator into `ExprKind::Ref` when
