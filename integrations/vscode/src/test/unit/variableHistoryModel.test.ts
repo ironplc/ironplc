@@ -1,14 +1,15 @@
 import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
+import { mock } from 'node:test';
 import { VariableHistoryModel, ViewUpdate } from '../../variableHistoryModel';
 import {
   createVariableHistorySource,
   VariableHistory,
-  VariableHistoryArguments,
   VariableHistorySource,
   VariableList,
 } from '../../variableHistoryRequests';
+import { FakeServer } from './fakeServer';
 
 /** Answers that the tests of the servers check that the servers give. */
 const EXAMPLES = JSON.parse(fs.readFileSync(
@@ -16,43 +17,9 @@ const EXAMPLES = JSON.parse(fs.readFileSync(
   'utf-8',
 )) as { variableList: VariableList; variableHistory: VariableHistory };
 
-/** A server that runs a program with a counter `n` and a flag `on`. */
-class FakeServer {
-  historyId = 1;
-  scan = 0;
-  readonly asked: VariableHistoryArguments[] = [];
-  readonly source: VariableHistorySource = createVariableHistorySource(
-    async (method, params) => method === 'ironplc/variableList'
-      ? this.list()
-      : this.history(params as VariableHistoryArguments),
-  );
-
-  private list(): VariableList {
-    return {
-      historyId: this.historyId,
-      capacity: 200,
-      variables: [
-        { evaluateName: 'n', name: 'n', typeName: 'DINT', chart: 'line' },
-        { evaluateName: 'on', name: 'on', typeName: 'BOOL', chart: 'stepped' },
-      ],
-    };
-  }
-
-  private history(args: VariableHistoryArguments): VariableHistory {
-    this.asked.push(args);
-    const scans = Array.from({ length: this.scan + 1 }, (_, i): [number, number] => [i, i * 100]);
-    const values = new Map([['n', String(this.scan)], ['on', 'TRUE']]);
-    return {
-      historyId: this.historyId,
-      firstScan: 0,
-      scans: scans.slice((args.after ?? -1) + 1),
-      variables: args.evaluateNames.map(evaluateName => ({
-        evaluateName,
-        value: values.get(evaluateName)!,
-        points: [],
-      })),
-    };
-  }
+/** The program that `server` runs. */
+function sourceOf(server: FakeServer): VariableHistorySource {
+  return createVariableHistorySource((method, params) => server.sendRequest(method, params));
 }
 
 /** A model that follows the program of a server, and the updates it gave. */
@@ -60,7 +27,7 @@ function followServer(): { model: VariableHistoryModel; server: FakeServer; upda
   const updates: ViewUpdate[] = [];
   const model = new VariableHistoryModel(update => updates.push(update));
   const server = new FakeServer();
-  model.follow('main.st', server.source);
+  model.follow('main.st', sourceOf(server));
   return { model, server, updates };
 }
 
@@ -160,7 +127,7 @@ suite('VariableHistoryModel', () => {
   test('refresh_when_other_program_followed_before_answer_then_answer_is_dropped', async () => {
     const { model, updates } = followServer();
     const refreshed = model.refresh('all');
-    model.follow('other.st', new FakeServer().source);
+    model.follow('other.st', sourceOf(new FakeServer()));
     const before = updates.length;
 
     await refreshed;
@@ -206,10 +173,17 @@ suite('VariableHistoryModel', () => {
     assert.deepStrictEqual(last(updates).values[0], { evaluateName: 'n', value: '3' });
   });
 
-  test('refresh_when_request_fails_then_rejects', async () => {
-    const model = new VariableHistoryModel(() => {});
-    model.follow('main.st', createVariableHistorySource(() => Promise.reject(new Error('No program loaded.'))));
+  test('refresh_when_server_does_not_answer_then_keeps_what_it_shows', async () => {
+    const { model, server } = followServer();
+    await model.refresh('all');
+    const before = model.everything();
+    const logged = mock.method(console, 'error', () => {});
+    server.sendRequest = () => Promise.reject(new Error('No program loaded.'));
 
-    await assert.rejects(model.refresh(), /No program loaded/);
+    await model.refresh('all');
+
+    assert.deepStrictEqual(model.everything(), before);
+    assert.strictEqual(logged.mock.callCount(), 1);
+    logged.mock.restore();
   });
 });

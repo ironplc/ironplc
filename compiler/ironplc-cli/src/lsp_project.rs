@@ -285,8 +285,8 @@ impl LspProject {
 
     /// Compile source and start a VM execution session.
     ///
-    /// Returns initial metadata. Subsequent calls to `step()` execute
-    /// scan cycles and return variable values.
+    /// Subsequent calls to `run_step()` execute scan cycles, and `runner()`
+    /// has the values of the variables.
     pub(crate) fn run_load(&mut self, source: &str, cycle_time_us: u64) -> RunResult {
         // Tear down any existing session
         self.runner = None;
@@ -298,9 +298,9 @@ impl LspProject {
             &self.compiler_options,
             self.history_id,
         ) {
-            Ok((runner, result)) => {
+            Ok(runner) => {
                 self.runner = Some(runner);
-                result
+                RunResult::succeeded()
             }
             Err(err) => err,
         }
@@ -310,7 +310,7 @@ impl LspProject {
     pub(crate) fn run_step(&mut self, scans: u32) -> RunResult {
         match self.runner.as_mut() {
             Some(runner) => runner.step(scans),
-            None => RunResult::failed(0, NO_PROGRAM),
+            None => RunResult::failed(NO_PROGRAM),
         }
     }
 
@@ -322,7 +322,7 @@ impl LspProject {
     /// Stop the current execution session and release resources.
     pub(crate) fn run_stop(&mut self) -> RunResult {
         self.runner = None;
-        RunResult::succeeded(0)
+        RunResult::succeeded()
     }
 }
 

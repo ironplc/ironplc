@@ -1,9 +1,9 @@
 //! VM session management for the LSP server.
 //!
 //! Provides compile-and-run functionality so the VS Code extension can
-//! execute IEC 61131-3 programs and display variable values. The session
-//! persists variable state across step calls, matching the playground's
-//! stepping model.
+//! execute IEC 61131-3 programs and show the recent values of their
+//! variables. The session persists variable state across step calls, matching
+//! the playground's stepping model.
 
 use std::io::Cursor;
 use std::time::Duration;
@@ -15,60 +15,40 @@ use ironplc_cli_support::variable_history::{
     HistoryId, ProgramHistory, VariableHistory, VariableHistoryArguments, VariableList,
 };
 use ironplc_codegen::compile as codegen_compile;
-use ironplc_container::debug_format::VariableRenderer;
 use ironplc_container::Container;
 use ironplc_dsl::core::FileId;
 use ironplc_dsl::diagnostic::Diagnostic;
 use ironplc_parser::options::CompilerOptions;
 use ironplc_sources::{parse_source, FileType};
-use ironplc_vm::{FaultLocation, VariableView, Vm, VmBuffers};
+use ironplc_vm::{FaultLocation, Vm, VmBuffers};
 use ironplc_vm_variables::ScanNumber;
 use serde::{Deserialize, Serialize};
 
 /// The error of a request that needs a program when none is loaded.
 pub(crate) const NO_PROGRAM: &str = "No program loaded. Send ironplc/run first.";
 
-/// A variable value read from the VM after execution.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct VariableInfo {
-    pub index: u16,
-    pub value: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub name: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub type_name: String,
-}
-
-/// Result of a run/step operation.
+/// Whether a run, step or stop operation succeeded, and if not, why.
+///
+/// It holds no variables (`REQ-VH-cli-007`): `ironplc/variableHistory` answers
+/// with those that a client asks for.
 #[derive(Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct RunResult {
     pub ok: bool,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub variables: Vec<VariableInfo>,
-    pub total_scans: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
 }
 
 impl RunResult {
-    /// The result of an operation that succeeded and has no variables to show.
-    pub(crate) fn succeeded(total_scans: u64) -> Self {
+    pub(crate) fn succeeded() -> Self {
         RunResult {
             ok: true,
-            variables: vec![],
-            total_scans,
             error: None,
         }
     }
 
-    /// The result of an operation that failed and has no variables to show.
-    pub(crate) fn failed(total_scans: u64, error: impl Into<String>) -> Self {
+    pub(crate) fn failed(error: impl Into<String>) -> Self {
         RunResult {
             ok: false,
-            variables: vec![],
-            total_scans,
             error: Some(error.into()),
         }
     }
@@ -76,7 +56,7 @@ impl RunResult {
     /// The result of loading a program that did not compile.
     fn did_not_compile(diagnostics: &[Diagnostic]) -> Self {
         let descriptions: Vec<_> = diagnostics.iter().map(|d| d.description()).collect();
-        Self::failed(0, descriptions.join("; "))
+        Self::failed(descriptions.join("; "))
     }
 }
 
@@ -98,13 +78,13 @@ impl VmRunner {
     ///
     /// Runs the init function once so initial values are applied to the
     /// variable buffer, and records them as the start of the history
-    /// `history_id`. Returns the runner and initial variable metadata.
+    /// `history_id`.
     pub fn load(
         source: &str,
         cycle_time_us: u64,
         options: &CompilerOptions,
         history_id: HistoryId,
-    ) -> Result<(Self, RunResult), RunResult> {
+    ) -> Result<Self, RunResult> {
         let container = compile(source, options)?;
 
         // Run init to apply initial values
@@ -118,22 +98,20 @@ impl VmRunner {
             Err(trap) => Some(trap),
         };
         if let Some(trap) = trap {
-            return Err(RunResult::failed(0, format!("VM init trap: {trap}")));
+            return Err(RunResult::failed(format!("VM init trap: {trap}")));
         }
 
         let history = ProgramHistory::new(history_id, &container, &bufs)
-            .map_err(|e| RunResult::failed(0, format!("Failed to record variables: {e}")))?;
+            .map_err(|e| RunResult::failed(format!("Failed to record variables: {e}")))?;
 
-        let runner = VmRunner {
+        Ok(VmRunner {
             container,
             bufs,
             history,
             scan_count: 0,
             cycle_time_us,
             faulted: false,
-        };
-
-        Ok((runner, RunResult::succeeded(0)))
+        })
     }
 
     /// Execute N scan cycles within the session.
@@ -142,27 +120,40 @@ impl VmRunner {
     /// re-initialization.
     pub fn step(&mut self, scans: u32) -> RunResult {
         if self.faulted {
-            return RunResult::failed(
-                self.scan_count,
-                "Session is faulted. Load a new program to restart.",
-            );
+            return RunResult::failed("Session is faulted. Load a new program to restart.");
         }
 
-        let result = run_step_scans(
-            &self.container,
-            &mut self.bufs,
-            &mut self.history,
-            self.scan_count,
-            scans,
-            self.cycle_time_us,
-        );
-
-        self.scan_count = result.total_scans;
-        if !result.ok {
-            self.faulted = true;
-        }
-
+        let result = self.run_scans(scans);
+        self.faulted = !result.ok;
         result
+    }
+
+    /// Runs scan cycles, and records each one that completes.
+    fn run_scans(&mut self, scans: u32) -> RunResult {
+        let mut running = match Vm::new().load(&self.container, &mut self.bufs) {
+            Ok(ready) => ready.resume(self.scan_count),
+            Err(trap) => return RunResult::failed(format!("VM trap: {trap}")),
+        };
+
+        let mut execution_clock = InstantClock::new();
+        for _ in 0..scans {
+            let uptime = Duration::from_micros(running.scan_count() * self.cycle_time_us);
+            if let Err(ctx) = running.run_round(uptime, &mut execution_clock) {
+                let faulted = running.fault(ctx);
+                return RunResult::failed(format!(
+                    "VM trap: {} ({})",
+                    faulted.trap(),
+                    FaultLocation::new(&self.container, faulted.task_id(), faulted.instance_id())
+                ));
+            }
+            // When no task was due, no scan ran, and the history has this one.
+            self.history
+                .record(&running, ScanNumber::new(running.scan_count()), uptime);
+        }
+
+        self.scan_count = running.scan_count();
+        running.stop();
+        RunResult::succeeded()
     }
 
     /// The variables of the program.
@@ -174,59 +165,6 @@ impl VmRunner {
     /// they were in the latest scans.
     pub fn variable_history(&self, arguments: &VariableHistoryArguments) -> VariableHistory {
         self.history.recent(&self.bufs, arguments)
-    }
-}
-
-/// Runs scan cycles on an already-prepared [`VmBuffers`], returning a
-/// [`RunResult`] with variable snapshots and the total scan count.
-///
-/// Records each scan that completes in `history`.
-fn run_step_scans(
-    container: &Container,
-    bufs: &mut VmBuffers,
-    history: &mut ProgramHistory,
-    base_scan_count: u64,
-    scans: u32,
-    cycle_time_us: u64,
-) -> RunResult {
-    let mut running = match Vm::new().load(container, bufs) {
-        Ok(ready) => ready.resume(base_scan_count),
-        Err(trap) => return RunResult::failed(base_scan_count, format!("VM trap: {trap}")),
-    };
-
-    let mut execution_clock = InstantClock::new();
-    for _ in 0..scans {
-        let uptime = Duration::from_micros(running.scan_count() * cycle_time_us);
-        if let Err(ctx) = running.run_round(uptime, &mut execution_clock) {
-            let total_scans = running.scan_count();
-            let faulted = running.fault(ctx);
-            let renderer = VariableRenderer::new(container);
-            let variables = read_all_variables(&faulted, &renderer);
-            return RunResult {
-                ok: false,
-                variables,
-                total_scans,
-                error: Some(format!(
-                    "VM trap: {} ({})",
-                    faulted.trap(),
-                    FaultLocation::new(container, faulted.task_id(), faulted.instance_id())
-                )),
-            };
-        }
-        // When no task was due, no scan ran, and the history has this one.
-        history.record(&running, ScanNumber::new(running.scan_count()), uptime);
-    }
-
-    let renderer = VariableRenderer::new(container);
-    let variables = read_all_variables(&running, &renderer);
-    let total_scans = running.scan_count();
-    running.stop();
-
-    RunResult {
-        ok: true,
-        variables,
-        total_scans,
-        error: None,
     }
 }
 
@@ -251,44 +189,15 @@ fn compile(source: &str, options: &CompilerOptions) -> Result<Container, RunResu
     let mut bytes = Vec::new();
     container
         .write_to(&mut bytes)
-        .map_err(|e| RunResult::failed(0, format!("Failed to serialize bytecode: {e}")))?;
+        .map_err(|e| RunResult::failed(format!("Failed to serialize bytecode: {e}")))?;
     Container::read_from(&mut Cursor::new(&bytes))
-        .map_err(|e| RunResult::failed(0, format!("Failed to load bytecode: {e}")))
-}
-
-/// Snapshots every variable slot with its debug name, type and formatted value.
-///
-/// Takes the VM as a [`VariableView`] so a running and a faulted VM share one
-/// body: the caller's lifecycle state does not change how a value is read.
-///
-/// Rendering goes through [`VariableRenderer`], the one place that formats a
-/// variable for display (`specs/design/variable-value-rendering.md`), so the
-/// run panel agrees with `--dump-vars`, the debugger and the playground.
-fn read_all_variables(vm: &dyn VariableView, renderer: &VariableRenderer) -> Vec<VariableInfo> {
-    let data_region = vm.data_region();
-    (0..vm.num_variables())
-        .filter_map(|i| {
-            vm.read_variable_raw(ironplc_container::VarIndex::new(i))
-                .ok()
-                .map(|raw| VariableInfo {
-                    index: i,
-                    value: renderer.render(i, raw, data_region).text,
-                    name: renderer
-                        .var(i)
-                        .map(|info| info.name.clone())
-                        .unwrap_or_default(),
-                    type_name: renderer
-                        .var(i)
-                        .map(|info| info.type_name.clone())
-                        .unwrap_or_default(),
-                })
-        })
-        .collect()
+        .map_err(|e| RunResult::failed(format!("Failed to load bytecode: {e}")))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     const SIMPLE_PROGRAM: &str = "
 PROGRAM main
@@ -304,47 +213,22 @@ END_PROGRAM
         let options = CompilerOptions::default();
         let result = VmRunner::load(SIMPLE_PROGRAM, 100_000, &options, HistoryId::default());
         assert!(result.is_ok());
-        let (_, run_result) = result.unwrap();
-        assert!(run_result.ok);
-        assert_eq!(run_result.total_scans, 0);
     }
 
     #[test]
     fn load_when_invalid_source_then_returns_error() {
         let options = CompilerOptions::default();
         let result = VmRunner::load("INVALID CODE", 100_000, &options, HistoryId::default());
-        assert!(result.is_err());
-        match result {
-            Err(err) => {
-                assert!(!err.ok);
-                assert!(err.error.is_some());
-            }
-            Ok(_) => unreachable!(),
-        }
+        let error = result.err().unwrap();
+        assert!(!error.ok);
+        assert!(error.error.is_some());
     }
 
     #[test]
-    fn step_when_one_scan_then_returns_variables() {
-        let options = CompilerOptions::default();
-        let (mut runner, _) =
-            VmRunner::load(SIMPLE_PROGRAM, 100_000, &options, HistoryId::default()).unwrap();
-        let result = runner.step(1);
-        assert!(result.ok);
-        assert_eq!(result.total_scans, 1);
-        assert!(!result.variables.is_empty());
-        assert_eq!(result.variables[0].name, "x");
-        assert_eq!(result.variables[0].value, "42");
-    }
-
-    #[test]
-    fn step_when_multiple_scans_then_accumulates_count() {
-        let options = CompilerOptions::default();
-        let (mut runner, _) =
-            VmRunner::load(SIMPLE_PROGRAM, 100_000, &options, HistoryId::default()).unwrap();
-        runner.step(5);
-        let result = runner.step(3);
-        assert!(result.ok);
-        assert_eq!(result.total_scans, 8);
+    fn step_when_one_scan_then_sets_variables() {
+        let mut runner = load(SIMPLE_PROGRAM);
+        assert!(runner.step(1).ok);
+        assert_eq!(value(&runner, "x"), "42");
     }
 
     /// Counts scans in a variable, and keeps a string and a function block's
@@ -378,53 +262,52 @@ END_PROGRAM
 
     fn load(source: &str) -> VmRunner {
         let options = CompilerOptions::default();
-        VmRunner::load(source, 100_000, &options, HistoryId::default())
-            .unwrap()
-            .0
+        VmRunner::load(source, 100_000, &options, HistoryId::default()).unwrap()
     }
 
-    fn value<'a>(result: &'a RunResult, name: &str) -> &'a str {
-        let variable = result.variables.iter().find(|v| v.name == name);
-        &variable.unwrap().value
+    /// The value of a variable, as a client gets it.
+    fn value(runner: &VmRunner, name: &str) -> String {
+        let arguments = serde_json::from_value(json!({ "evaluateNames": [name] })).unwrap();
+        let history = serde_json::to_value(runner.variable_history(&arguments)).unwrap();
+        history["variables"][0]["value"].as_str().unwrap().into()
     }
 
     #[test]
     fn step_when_called_again_then_continues_from_the_state_it_left() {
         let mut runner = load(STATEFUL_PROGRAM);
 
-        let first = runner.step(2);
-        assert_eq!(value(&first, "n"), "2");
-        assert_eq!(value(&first, "text"), "'aa'");
-        assert_eq!(value(&first, "done"), "FALSE");
+        runner.step(2);
+        assert_eq!(value(&runner, "n"), "2");
+        assert_eq!(value(&runner, "text"), "'aa'");
+        assert_eq!(value(&runner, "done"), "FALSE");
 
-        let second = runner.step(2);
-        assert_eq!(value(&second, "n"), "4");
-        assert_eq!(value(&second, "text"), "'aaaa'");
-        assert_eq!(value(&second, "done"), "TRUE");
+        runner.step(2);
+        assert_eq!(value(&runner, "n"), "4");
+        assert_eq!(value(&runner, "text"), "'aaaa'");
+        assert_eq!(value(&runner, "done"), "TRUE");
     }
 
     #[test]
-    fn step_when_scan_faults_then_returns_error_and_values_at_the_fault() {
+    fn step_when_scan_faults_then_returns_error_and_keeps_values_at_the_fault() {
         let mut runner = load(FAULTING_PROGRAM);
         assert!(runner.step(2).ok);
 
         let result = runner.step(1);
 
         assert!(!result.ok);
-        assert!(result.error.as_ref().unwrap().starts_with("VM trap: "));
-        assert_eq!(value(&result, "n"), "3");
+        assert!(result.error.unwrap().starts_with("VM trap: "));
+        assert_eq!(value(&runner, "n"), "3");
     }
 
     #[test]
-    fn step_when_faulted_then_returns_error_without_variables() {
+    fn step_when_faulted_then_returns_error_and_runs_no_scan() {
         let mut runner = load(FAULTING_PROGRAM);
-        let fault = runner.step(3);
+        runner.step(3);
 
         let result = runner.step(1);
 
         assert!(!result.ok);
-        assert_eq!(result.total_scans, fault.total_scans);
         assert!(result.error.unwrap().contains("Session is faulted"));
-        assert!(result.variables.is_empty());
+        assert_eq!(value(&runner, "n"), "3");
     }
 }

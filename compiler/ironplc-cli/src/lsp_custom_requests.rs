@@ -246,6 +246,19 @@ END_PROGRAM
         );
     }
 
+    /// REQ-VH-cli-007.
+    #[test]
+    fn respond_when_run_step_and_stop_then_answers_hold_no_variables() {
+        let mut project = empty_project();
+        let source = json!({ "source": FAULTING_PROGRAM });
+        let succeeded = json!({ "ok": true });
+
+        assert_eq!(body(&mut project, "ironplc/run", source), succeeded);
+        let step = body(&mut project, "ironplc/step", json!({ "scans": 2 }));
+        assert_eq!(step, succeeded);
+        assert_eq!(body(&mut project, "ironplc/stop", Value::Null), succeeded);
+    }
+
     #[test]
     fn respond_when_arguments_invalid_then_error() {
         let mut project = run_and_step(FAULTING_PROGRAM, &[]);

@@ -1,90 +1,115 @@
 import { LanguageClientLike } from './iplcEditorLogic';
+import { ProgramState, VariableHistoryModel } from './variableHistoryModel';
+import { createVariableHistorySource, VariableHistorySource } from './variableHistoryRequests';
 
-/** Result returned by the LSP for run/step/stop requests. */
-export interface RunResult {
-  ok: boolean;
-  /** Left out when there are none. */
-  variables?: VariableInfo[];
-  totalScans: number;
-  error?: string;
+/** The answer of the language server to a run, step or stop request. */
+export type RunResult = { ok: true } | { ok: false; error: string };
+
+/** What the program of a session does. `idle` until the first one starts. */
+export type RunState = 'idle' | ProgramState;
+
+/** The view that shows the program of a session. */
+export interface ProgramDisplay {
+  readonly model: VariableHistoryModel;
+  follow(name: string, source: VariableHistorySource): Promise<void>;
+  reveal(options: { preserveFocus: boolean }): Promise<void>;
 }
 
-export interface VariableInfo {
-  index: number;
-  value: string;
-  name: string;
-  typeName: string;
-}
-
-export type RunState = 'idle' | 'running' | 'paused' | 'error';
-
-/** Callback invoked when the run state or variable values change. */
-export interface RunSessionCallbacks {
-  onStateChange(state: RunState): void;
-  onVariablesUpdate(variables: VariableInfo[], totalScans: number): void;
-  onError(message: string): void;
-}
-
-/** Default cycle time in microseconds (100 ms). */
-const DEFAULT_CYCLE_TIME_US = 100_000;
+/** Program time from one scan to the next, in microseconds (100 ms). */
+const CYCLE_TIME_US = 100_000;
 
 /** Interval between step requests in milliseconds. */
 const STEP_INTERVAL_MS = 100;
 
-/** Interval between UI updates in milliseconds. */
-const RENDER_INTERVAL_MS = 500;
+/** Interval between updates of the display in milliseconds. */
+const DISPLAY_INTERVAL_MS = 500;
 
 /**
- * Manages the lifecycle of a program execution session.
+ * Repeats an action, and skips a turn while the last one has not finished.
  *
- * Communicates with the LSP server via ironplc/run, ironplc/step,
- * and ironplc/stop custom requests.
+ * The server answers requests in order, so requests it cannot keep up with
+ * would queue up, and stopping the program would have to wait for all of them.
+ */
+class Repeater {
+  private timer: ReturnType<typeof setInterval> | undefined;
+  private busy = false;
+
+  constructor(private readonly intervalMs: number, private readonly action: () => Promise<void>) {}
+
+  start(): void {
+    this.timer = setInterval(() => this.takeTurn(), this.intervalMs);
+  }
+
+  stop(): void {
+    clearInterval(this.timer);
+  }
+
+  private async takeTurn(): Promise<void> {
+    if (this.busy) {
+      return;
+    }
+    this.busy = true;
+    try {
+      await this.action();
+    }
+    finally {
+      this.busy = false;
+    }
+  }
+}
+
+/**
+ * Runs one program at a time in the language server, and shows it.
+ *
+ * Communicates with the server via the ironplc/run, ironplc/step and
+ * ironplc/stop custom requests. The display asks for the values itself.
  */
 export class RunSession {
   private state: RunState = 'idle';
-  private stepTimer: ReturnType<typeof setInterval> | undefined;
-  private renderTimer: ReturnType<typeof setInterval> | undefined;
-  private latestVariables: VariableInfo[] = [];
-  private latestTotalScans = 0;
-  private stepPending = false;
+  private readonly source: VariableHistorySource;
+  private readonly steps = new Repeater(STEP_INTERVAL_MS, () => this.step());
+  private readonly displayUpdates = new Repeater(DISPLAY_INTERVAL_MS, () => this.display.model.refresh());
 
   constructor(
     private readonly client: LanguageClientLike,
-    private readonly callbacks: RunSessionCallbacks,
-  ) {}
+    private readonly display: ProgramDisplay,
+    private readonly onStateChange: (state: RunState, error?: string) => void,
+  ) {
+    this.source = createVariableHistorySource((method, params) => client.sendRequest(method, params));
+  }
 
   getState(): RunState {
     return this.state;
   }
 
-  /** Start running the program from source text. */
-  async start(source: string, cycleTimeUs?: number): Promise<void> {
-    if (this.state === 'running' || this.state === 'paused') {
-      await this.stop();
-    }
+  /** Runs the program `name` from its source text, in place of the one that
+   *  runs now. */
+  async start(name: string, source: string): Promise<void> {
+    await this.stop();
 
     const result = await this.client.sendRequest('ironplc/run', {
       source,
-      cycleTimeUs: cycleTimeUs ?? DEFAULT_CYCLE_TIME_US,
+      cycleTimeUs: CYCLE_TIME_US,
     }) as RunResult;
 
-    if (!result.ok) {
-      this.setState('error');
-      this.callbacks.onError(result.error ?? 'Failed to start program.');
-      return;
+    await this.display.follow(name, this.source);
+    if (result.ok) {
+      this.setState('running');
     }
-
-    this.setState('running');
-    this.startTimers();
+    else {
+      this.setState('notStarted', result.error);
+    }
+    await this.display.reveal({ preserveFocus: true });
+    await this.display.model.refresh();
   }
 
-  /** Pause execution (stops stepping but keeps the session alive). */
-  pause(): void {
+  /** Pause execution (stops stepping but keeps the program loaded). */
+  async pause(): Promise<void> {
     if (this.state !== 'running') {
       return;
     }
-    this.clearTimers();
     this.setState('paused');
+    await this.display.model.refresh();
   }
 
   /** Resume execution after pause. */
@@ -93,78 +118,48 @@ export class RunSession {
       return;
     }
     this.setState('running');
-    this.startTimers();
   }
 
-  /** Stop execution and tear down the session. */
+  /** Ends the program, unless it ended by itself. */
   async stop(): Promise<void> {
-    this.clearTimers();
-    if (this.state !== 'idle') {
+    this.stopRepeating();
+    // The server forgets the values with the program, and a person can still
+    // scroll to rows that are not on screen now.
+    await this.display.model.refresh('all');
+    // A fault stays on display, one that the last step ended in included.
+    if (this.state === 'running' || this.state === 'paused') {
       await this.client.sendRequest('ironplc/stop', {});
+      this.setState('ended');
     }
-    this.latestVariables = [];
-    this.latestTotalScans = 0;
-    this.setState('idle');
   }
 
   /** Clean up resources. Call when the session is no longer needed. */
   dispose(): void {
-    this.clearTimers();
+    this.stopRepeating();
   }
 
-  private setState(state: RunState): void {
+  private setState(state: ProgramState, error?: string): void {
     this.state = state;
-    this.callbacks.onStateChange(state);
+    this.stopRepeating();
+    if (state === 'running') {
+      this.steps.start();
+      this.displayUpdates.start();
+    }
+    this.display.model.setState(state, error);
+    this.onStateChange(state, error);
   }
 
-  private startTimers(): void {
-    this.stepTimer = setInterval(() => this.doStep(), STEP_INTERVAL_MS);
-    this.renderTimer = setInterval(() => this.doRender(), RENDER_INTERVAL_MS);
+  private stopRepeating(): void {
+    this.steps.stop();
+    this.displayUpdates.stop();
   }
 
-  private clearTimers(): void {
-    if (this.stepTimer !== undefined) {
-      clearInterval(this.stepTimer);
-      this.stepTimer = undefined;
-    }
-    if (this.renderTimer !== undefined) {
-      clearInterval(this.renderTimer);
-      this.renderTimer = undefined;
-    }
-  }
-
-  /**
-   * Runs one scan, unless the last one is not answered yet. The server answers
-   * requests in order, so steps it cannot keep up with would queue up, and
-   * stopping the program would have to wait for all of them.
-   */
-  private async doStep(): Promise<void> {
-    if (this.stepPending) {
-      return;
-    }
-    this.stepPending = true;
-    let result: RunResult;
-    try {
-      result = await this.client.sendRequest('ironplc/step', {
-        scans: 1,
-      }) as RunResult;
-    }
-    finally {
-      this.stepPending = false;
-    }
-
-    this.latestVariables = result.variables ?? [];
-    this.latestTotalScans = result.totalScans;
-
+  /** Runs one scan. */
+  private async step(): Promise<void> {
+    const result = await this.client.sendRequest('ironplc/step', { scans: 1 }) as RunResult;
     if (!result.ok) {
-      this.clearTimers();
-      this.setState('error');
-      this.callbacks.onError(result.error ?? 'Runtime error.');
-      this.doRender();
+      this.setState('fault', result.error);
+      await this.display.model.refresh();
     }
-  }
-
-  private doRender(): void {
-    this.callbacks.onVariablesUpdate(this.latestVariables, this.latestTotalScans);
   }
 }
