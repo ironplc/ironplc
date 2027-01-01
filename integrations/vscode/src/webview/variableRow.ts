@@ -34,10 +34,10 @@ export class VariableRow {
     this.element.append(name, this.value, history);
   }
 
-  show({ value, points }: RecentValues, scans: RecordedScan[], capacity: number): void {
-    setText(this.value, value);
-    this.picture.ariaLabel = sparklineText(this.variable, points, scans);
-    this.shape = sparklineShape(this.variable, points, scans, capacity);
+  show(recent: RecentValues, scans: RecordedScan[], capacity: number): void {
+    setText(this.value, recent.value);
+    this.picture.ariaLabel = sparklineText(this.variable, recent.points, scans);
+    this.shape = sparklineShape(this.variable, recent, scans, capacity);
     this.draw();
   }
 

@@ -150,6 +150,10 @@ is always at the bottom for ``FALSE`` and at the top for ``TRUE``. A graph of a
 block instances have no graph. A screen reader reads a description of each graph,
 such as ``10 changes in 200 scans, from FALSE to TRUE, last changed 3 scans ago``.
 
+Point at a graph to see the number of the scan, its program time, and the value
+in that scan. A dot after the end of a line is a value from a scan that did not
+complete, such as the scan that stopped at a fault.
+
 The view appears once a program has run. If you close the panel, run
 :guilabel:`IronPLC: Show Variables History` from the Command Palette to bring
 it back.

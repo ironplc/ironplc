@@ -19,6 +19,12 @@ export function coverageText(scans: RecordedScan[]): string {
   return areConsecutive(scans) ? covered : `${covered}. Changes between samples are not shown.`;
 }
 
+/** Which scan it is, and its program time, such as *Scan 231 (23.1 s)*. */
+export function scanText([scan, time]: RecordedScan): string {
+  // To the microsecond, because a division leaves digits that mean nothing.
+  return `Scan ${scan} (${Number((time / 1000).toFixed(6))} s)`;
+}
+
 /**
  * What the sparkline of a variable shows, for a person who cannot see it: *10
  * changes in 200 scans, from FALSE to TRUE, last changed 3 scans ago*.

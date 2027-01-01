@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { coverageText, sparklineText } from '../../historyText';
+import { coverageText, scanText, sparklineText } from '../../historyText';
 import { ListedVariable, Point, RecordedScan } from '../../variableHistoryRequests';
 
 /** `count` scans from scan `first` on, one every `interval` ms. */
@@ -46,6 +46,19 @@ suite('coverageText', () => {
     assert.strictEqual(duration(60_000), '2 scans (1 min)');
     assert.strictEqual(duration(5_400_000), '2 scans (1.5 h)');
     assert.strictEqual(duration(172_800_000), '2 scans (2 d)');
+  });
+});
+
+suite('scanText', () => {
+  test('scanText_when_scan_then_number_and_program_time', () => {
+    assert.strictEqual(scanText([0, 0]), 'Scan 0 (0 s)');
+    assert.strictEqual(scanText([231, 23_100]), 'Scan 231 (23.1 s)');
+    assert.strictEqual(scanText([2_000_000, 200_000_000]), 'Scan 2000000 (200000 s)');
+  });
+
+  test('scanText_when_time_has_a_fraction_then_to_the_microsecond', () => {
+    assert.strictEqual(scanText([1, 0.25]), 'Scan 1 (0.00025 s)');
+    assert.strictEqual(scanText([1, 1100.1 + 2200.2]), 'Scan 1 (3.3003 s)');
   });
 });
 
