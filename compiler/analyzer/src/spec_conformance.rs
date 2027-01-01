@@ -11,9 +11,10 @@
 
 use ironplc_dsl::common::{
     ConstantKind, FunctionBlockBodyKind, InitialValueAssignmentKind, Library, LibraryElementKind,
+    TypeName,
 };
 use ironplc_dsl::core::FileId;
-use ironplc_dsl::textual::{Assignment, StmtKind};
+use ironplc_dsl::textual::{Assignment, ExprKind, StmtKind};
 use ironplc_parser::options::{CompilerOptions, Dialect};
 use ironplc_parser::parse_program;
 use ironplc_problems::Problem;
@@ -100,6 +101,24 @@ fn program_statements(lib: &Library) -> Vec<StmtKind> {
     panic!("no program declaration found");
 }
 
+/// Returns the statements of the body of the function block `name`.
+fn function_block_statements(lib: &Library, name: &str) -> Vec<StmtKind> {
+    lib.elements
+        .iter()
+        .find_map(|element| match element {
+            LibraryElementKind::FunctionBlockDeclaration(block)
+                if block.name == TypeName::from(name) =>
+            {
+                match &block.body {
+                    FunctionBlockBodyKind::Statements(statements) => Some(statements.body.clone()),
+                    _ => None,
+                }
+            }
+            _ => None,
+        })
+        .expect("a function block with a statement list")
+}
+
 /// REQ-RTO-analyzer-502: The target of a `REF=` binding is not auto-dereferenced
 /// — the implicit-dereference transform leaves the binding assignment untouched
 /// (`deref` stays false), while a bare `:=` write to the same variable does get
@@ -114,10 +133,9 @@ END_VAR
     r REF= x;
     r := 5;
 END_PROGRAM";
-    let library = parse_program(source, &FileId::default(), &reference_to_options()).unwrap();
-    let folded =
-        crate::xform_insert_implicit_deref::apply(library, &reference_to_options()).unwrap();
-    let statements = program_statements(&folded);
+    let (library, _) =
+        crate::test_helpers::parse_and_resolve_types_with_options(source, &reference_to_options());
+    let statements = program_statements(&library);
     let assignments: Vec<&Assignment> = statements
         .iter()
         .filter_map(|s| match s {
@@ -141,6 +159,57 @@ END_PROGRAM";
         assignments[1].deref,
         "bare write to a REFERENCE TO variable must be auto-dereferenced"
     );
+}
+
+/// REQ-RTO-analyzer-506: the declaration a bare name resolves to decides
+/// whether it is dereferenced: an inherited variable, a global, and a list's
+/// variable by either of its names are, and a local that hides the global is
+/// not.
+#[spec_test(REQ_RTO_analyzer_506)]
+fn analyzer_spec_req_rto_506_resolved_declaration_decides_dereference() {
+    let options = CompilerOptions::from_dialect(Dialect::TwinCat);
+    let list = crate::test_helpers::global_variable_list(
+        "GVL",
+        "VAR_GLOBAL rListed : REFERENCE TO INT; END_VAR",
+        &options,
+    );
+    let program = parse_program(
+        "
+VAR_GLOBAL
+    rGlobal : REFERENCE TO INT;
+    rHidden : REFERENCE TO INT;
+END_VAR
+FUNCTION_BLOCK Base
+VAR rInherited : REFERENCE TO INT; END_VAR
+END_FUNCTION_BLOCK
+FUNCTION_BLOCK Derived EXTENDS Base
+VAR y : INT; rHidden : INT; END_VAR
+y := rInherited;
+y := rGlobal;
+y := rListed;
+y := GVL.rListed;
+y := rHidden;
+END_FUNCTION_BLOCK",
+        &FileId::default(),
+        &options,
+    )
+    .unwrap();
+
+    let (library, context) = analyze(&[&list, &program], &options).unwrap();
+
+    assert!(
+        !context.has_diagnostics(),
+        "unexpected diagnostics: {:?}",
+        context.diagnostics()
+    );
+    let values: Vec<bool> = function_block_statements(&library, "Derived")
+        .iter()
+        .filter_map(|statement| match statement {
+            StmtKind::Assignment(node) => Some(matches!(node.value.kind, ExprKind::Deref(_))),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(values, [true, true, true, true, false]);
 }
 
 /// REQ-RTO-analyzer-505: `__ISVALIDREF` is recognized (and lowered) only when

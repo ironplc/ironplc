@@ -297,7 +297,10 @@ back as `REF=` followed by the call.
 The `xform_insert_implicit_deref` analyzer transform runs after late-bound
 resolution and before both the reference semantic rules (`rule_ref_to`) and
 codegen. It keys on each variable's `RefSyntax` tag, so only `REFERENCE TO`
-variables are affected; `REF_TO`/`POINTER TO` keep explicit-`^` semantics.
+variables are affected; `REF_TO`/`POINTER TO` keep explicit-`^` semantics. The
+tag it reads is that of the declaration the name resolves to
+([variable-binding.md](variable-binding.md)), so it does not matter where the
+variable is declared.
 
 **REQ-RTO-codegen-500** A bare read of a `REFERENCE TO`-declared variable
 (`y := r;`, no `^`) reads the referenced value — the transform wraps the read
@@ -326,6 +329,21 @@ and an `__ISVALIDREF(...)` call is reported as an undeclared function.
 (`y := r + 1;`) uses the dereferenced value and is *not* rejected as
 arithmetic-on-a-reference (P2033), because the transform has already replaced the
 bare operand with its dereference.
+
+**REQ-RTO-analyzer-506** Whether a bare name is implicitly dereferenced is
+decided by the declaration the name resolves to. A `REFERENCE TO` variable that
+a function block inherits through `EXTENDS` at any depth, a global one used
+without a `VAR_EXTERNAL` where the dialect allows that, and one of a named
+global variable list, by its own name or through the list's, are dereferenced
+as a variable of the body's own is. Where a nearer declaration of the name is
+not `REFERENCE TO`, the name is not dereferenced.
+
+**REQ-RTO-codegen-511** A `REFERENCE TO` variable that a function block
+inherits through `EXTENDS` reads and writes the referenced variable through its
+bare name, in the body and in the methods of the inheriting block.
+
+**REQ-RTO-codegen-512** A global `REFERENCE TO` variable used without a
+`VAR_EXTERNAL` reads and writes the referenced variable through its bare name.
 
 ---
 
@@ -375,6 +393,9 @@ bare operand with its dereference.
 | REQ-RTO-codegen-504 | Aliasing observed through implicit deref | `codegen_spec_req_rto_504_*` | codegen |
 | REQ-RTO-analyzer-505 | `__ISVALIDREF` recognized only when flag set | `analyzer_spec_req_rto_505_*` | analyzer |
 | REQ-RTO-codegen-510 | Arithmetic on a bare reference uses the deref value | `codegen_spec_req_rto_510_*` | codegen |
+| REQ-RTO-analyzer-506 | The resolved declaration decides the dereference | `analyzer_spec_req_rto_506_*` | analyzer |
+| REQ-RTO-codegen-511 | An inherited reference auto-dereferences | `codegen_spec_req_rto_511_*` | codegen |
+| REQ-RTO-codegen-512 | A global reference auto-dereferences | `codegen_spec_req_rto_512_*` | codegen |
 
 ## Out of scope (this document)
 
