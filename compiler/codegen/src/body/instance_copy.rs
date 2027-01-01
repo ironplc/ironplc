@@ -5,7 +5,8 @@
 //! one slot in the other would make the destination an alias of the source.
 //! A `Copy` gives the destination the source's values in storage of its own
 //! (REQ-LOW-codegen-165), so the backend copies the instance field by field,
-//! with `FB_LOAD_PARAM` and `FB_STORE_PARAM`: every field of the block, its inputs, outputs and
+//! each read from one instance and stored in the other (`field_access.rs`):
+//! every field of the block, its inputs, outputs and
 //! variables, and for a standard block the fields the VM's block keeps for
 //! itself, such as a timer's start time. A field is one slot, so each is
 //! copied whole, except a field that holds an instance: its slot holds the
@@ -36,6 +37,7 @@ use super::nested_instance::{emit_load, held_by_current, nested_instance, Nested
 use super::place::field_path;
 use crate::compile::{CompileContext, FbFieldIndex};
 use crate::emit::Emitter;
+use crate::field_access::InstanceField;
 use crate::held_instances::{layout, layout_of_type};
 use ironplc_ir::Diagnostic;
 
@@ -117,14 +119,13 @@ pub(super) fn emit_instance_copy(
     for step in &copy.steps {
         match step {
             Step::Field(field) => {
+                let field = InstanceField::at(*field);
                 emit_load(emitter, &copy.src, &entered);
-                emitter.emit_fb_load_param(*field);
-                emitter.emit_swap();
-                emitter.emit_pop();
-                emitter.emit_fb_store_param(*field);
+                field.emit_load(emitter);
+                field.emit_store_keeping(emitter);
             }
             Step::Enter(field) => {
-                emitter.emit_fb_load_param(*field);
+                InstanceField::at(*field).emit_held_keeping(emitter);
                 entered.push(*field);
             }
             Step::Leave => {
@@ -135,12 +136,11 @@ pub(super) fn emit_instance_copy(
                 // The source's run's offset under the destination's
                 // instance, then the destination's run's offset in the
                 // scratch slot, which `COPY_REGION` copies into.
+                let field = InstanceField::at(*field);
                 emit_load(emitter, &copy.src, &entered);
-                emitter.emit_fb_load_param(*field);
+                field.emit_held(emitter);
                 emitter.emit_swap();
-                emitter.emit_pop();
-                emitter.emit_swap();
-                emitter.emit_fb_load_param(*field);
+                field.emit_held_keeping(emitter);
                 let Some(scratch) = copy.scratch else {
                     return Err(Diagnostic::internal_error());
                 };

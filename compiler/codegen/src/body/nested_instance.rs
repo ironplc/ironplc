@@ -5,7 +5,8 @@
 //!
 //! A field that holds an instance holds the offset of that instance's fields
 //! (`held_instances.rs`), so the instance is loaded by loading the outer
-//! instance and then, for each field, the field with `FB_LOAD_PARAM`.
+//! instance and then, for each field, what the field holds
+//! (`field_access.rs`).
 
 use crate::access::{Named, Stored};
 use ironplc_container::{FbTypeId, VarIndex};
@@ -13,17 +14,26 @@ use ironplc_ir::lowered::Program;
 use ironplc_ir::lowered::{Place as LoweredPlace, Projection};
 
 use super::place::field_path;
-use super::slot_copy::is_block_reference;
 use crate::compile::{CompileContext, FbFieldIndex};
 use crate::emit::Emitter;
+use crate::field_access::{is_block_reference, BodyField, InstanceField};
 use crate::held_instances::{layout, layout_of_type};
 
-/// An instance this backend reaches: the instance whose offset the slot
-/// `slot` holds, or the instance that its field `fields[0]` holds, then the
-/// one that field `fields[1]` of that instance holds, and so on.
+/// An instance this backend reaches: the instance `outer` is, or the
+/// instance that its field `fields[0]` holds, then the one that field
+/// `fields[1]` of that instance holds, and so on.
 pub(super) struct NestedInstance {
-    slot: VarIndex,
+    outer: Outer,
     fields: Vec<FbFieldIndex>,
+}
+
+/// The instance a [`NestedInstance`] is reached from.
+enum Outer {
+    /// The instance variable whose slot this is.
+    Variable(VarIndex),
+    /// The instance that this field of the instance the body works on
+    /// holds.
+    Held(BodyField),
 }
 
 /// The instance `place` is, when this backend reaches it, and the type ID of
@@ -34,9 +44,12 @@ pub(super) fn nested_instance(
     place: &LoweredPlace,
 ) -> Option<(NestedInstance, FbTypeId)> {
     let (name, path) = field_path(lowering, ctx, place)?;
-    let (slot, mut block) = match ctx.fb_instance(&name) {
-        Some(instance) => (instance.var_index, instance.type_id),
-        None => held_by_current(lowering, ctx, place, &name)?,
+    let (outer, mut block) = match ctx.fb_instance(&name) {
+        Some(instance) => (Outer::Variable(instance.var_index), instance.type_id),
+        None => {
+            let (field, block) = held_by_current(lowering, ctx, place, &name)?;
+            (Outer::Held(field), block)
+        }
     };
     let mut fields = Vec::new();
     for field in path {
@@ -47,18 +60,18 @@ pub(super) fn nested_instance(
         block = layout(ctx, held.block)?.type_id;
         fields.push(held.index);
     }
-    Some((NestedInstance { slot, fields }, block))
+    Some((NestedInstance { outer, fields }, block))
 }
 
-/// The slot of the field `name` of the instance a function block's body or
-/// method works on, and the type ID of the block of the instance the field
-/// holds, when `place` is in that field and the field holds an instance.
+/// The field `name` of the instance a function block's body or method works
+/// on, and the type ID of the block of the instance the field holds, when
+/// `place` is in that field and the field holds an instance.
 pub(super) fn held_by_current(
     lowering: &Program,
     ctx: &CompileContext,
     place: &LoweredPlace,
     name: &Named,
-) -> Option<(VarIndex, FbTypeId)> {
+) -> Option<(BodyField, FbTypeId)> {
     if !matches!(place.path(), [Projection::Deref, Projection::Field(_), ..]) {
         return None;
     }
@@ -76,7 +89,7 @@ pub(super) fn held_by_current(
         .held
         .iter()
         .find(|held| held.field == field)?;
-    Some((ctx.var_index(name).ok()?, layout(ctx, held.block)?.type_id))
+    Some((BodyField::of(ctx, name)?, layout(ctx, held.block)?.type_id))
 }
 
 /// Emits the load of the instance `instance` is, then of the instance that
@@ -86,10 +99,11 @@ pub(super) fn emit_load(
     instance: &NestedInstance,
     entered: &[FbFieldIndex],
 ) {
-    emitter.emit_fb_load_instance(instance.slot);
+    match instance.outer {
+        Outer::Variable(slot) => emitter.emit_fb_load_instance(slot),
+        Outer::Held(field) => field.emit_instance(emitter),
+    }
     for field in instance.fields.iter().chain(entered) {
-        emitter.emit_fb_load_param(*field);
-        emitter.emit_swap();
-        emitter.emit_pop();
+        InstanceField::at(*field).emit_held(emitter);
     }
 }

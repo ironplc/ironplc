@@ -20,11 +20,11 @@ use ironplc_ir::{Located, SourceSpan};
 
 use super::compile::CompileContext;
 use super::compile_array::{emit_flat_index, resolve_access, DimensionInfo, ResolvedAccess};
-use super::compile_place::Place;
 use super::compile_struct::walk_struct_chain;
 use super::compile_subscript::Subscript;
 use crate::access::Access;
 use crate::emit::Emitter;
+use crate::field_access::{emit_only_element, BodyField, FieldOf};
 
 /// The place that holds one string, with subscripts of type `S`.
 pub(crate) struct StringPlace<S> {
@@ -53,21 +53,17 @@ enum StringAddress<S> {
         subscripts: Vec<S>,
     },
     /// A string field of a function block, which a body of the block reaches
-    /// at the data offset the field's copy slot, `var_index`, holds, as the
-    /// one element of the one-element array of strings `desc_index`
-    /// describes (REQ-LOW-codegen-235). `STR_LOAD_ARRAY_ELEM` and
-    /// `STR_STORE_ARRAY_ELEM` at index 0.
-    BlockField {
-        var_index: VarIndex,
-        desc_index: u16,
-    },
+    /// as the field `field` of the instance it runs on (`field_access.rs`),
+    /// as the one element of the one-element array of strings `desc_index`
+    /// describes (REQ-LOW-codegen-235).
+    BlockField { field: BodyField, desc_index: u16 },
     /// A string field of another instance, `f.t`, at the data offset the
-    /// field's slot holds: `field` pushes it, and it is stored in the
-    /// scope's region scratch slot `scratch`, which the string instructions
-    /// read it from, as the one element of the one-element array of strings
+    /// field holds: `field` pushes it, and it is stored in the scope's
+    /// region scratch slot `scratch`, which the string instructions read it
+    /// from, as the one element of the one-element array of strings
     /// `desc_index` describes (REQ-LOW-codegen-229).
     InstanceField {
-        field: Place<S>,
+        field: FieldOf<S>,
         scratch: VarIndex,
         desc_index: u16,
     },
@@ -130,7 +126,7 @@ impl<S: Clone> StringPlace<S> {
             if let Some(field) = ctx.string_field(name) {
                 return Ok(Some(StringPlace {
                     address: StringAddress::BlockField {
-                        var_index: ctx.var_index(name)?,
+                        field: BodyField::in_slot(ctx.var_index(name)?),
                         desc_index: field.desc_index,
                     },
                     span,
@@ -166,13 +162,12 @@ impl<S: Clone> StringPlace<S> {
         Ok(Some(StringPlace { address, span }))
     }
 
-    /// The string field of another instance that `field`, a place of the
-    /// field's slot, is, which the field's slot holds the offset of, as the
+    /// The string that `field`, a field of another instance, holds, as the
     /// one element of the one-element array of strings `desc_index`
     /// describes; reached through the scope's region scratch slot
     /// `scratch`.
     pub(crate) fn instance_field(
-        field: Place<S>,
+        field: FieldOf<S>,
         scratch: VarIndex,
         desc_index: u16,
         span: SourceSpan,
@@ -241,13 +236,12 @@ impl<S: Subscript> StringPlace<S> {
                 var_index,
                 desc_index,
                 ..
-            }
-            | StringAddress::BlockField {
-                var_index,
-                desc_index,
             } => {
                 self.emit_element_index(emitter, ctx)?;
                 emitter.emit_str_load_array_elem(*var_index, *desc_index);
+            }
+            StringAddress::BlockField { field, desc_index } => {
+                field.emit_load_string(emitter, ctx, *desc_index);
             }
             StringAddress::InstanceField {
                 scratch,
@@ -282,13 +276,12 @@ impl<S: Subscript> StringPlace<S> {
                 var_index,
                 desc_index,
                 ..
-            }
-            | StringAddress::BlockField {
-                var_index,
-                desc_index,
             } => {
                 self.emit_element_index(emitter, ctx)?;
                 emitter.emit_str_store_array_elem(*var_index, *desc_index);
+            }
+            StringAddress::BlockField { field, desc_index } => {
+                field.emit_store_string(emitter, ctx, *desc_index);
             }
             StringAddress::InstanceField {
                 scratch,
@@ -321,12 +314,14 @@ impl<S: Subscript> StringPlace<S> {
         ctx: &mut CompileContext,
     ) -> Result<(), Diagnostic> {
         let (dimensions, subscripts) = match &self.address {
-            StringAddress::Fixed(_) => return Ok(()),
-            StringAddress::BlockField { .. } => return emit_first_index(emitter, ctx),
+            // A string field of the instance the body runs on is loaded and
+            // stored whole (`field_access.rs`).
+            StringAddress::Fixed(_) | StringAddress::BlockField { .. } => return Ok(()),
             StringAddress::InstanceField { field, scratch, .. } => {
-                field.emit_load(emitter, ctx)?;
+                field.emit_held(emitter, ctx)?;
                 emitter.emit_store_var_i32(*scratch);
-                return emit_first_index(emitter, ctx);
+                emit_only_element(emitter, ctx);
+                return Ok(());
             }
             StringAddress::Element {
                 var_index,
@@ -352,11 +347,4 @@ impl<S: Subscript> StringPlace<S> {
         };
         emit_flat_index(emitter, ctx, subscripts, dimensions, &self.span)
     }
-}
-
-/// Pushes the flat index of the one element of a one-element array: 0.
-fn emit_first_index(emitter: &mut Emitter, ctx: &mut CompileContext) -> Result<(), Diagnostic> {
-    let zero = ctx.add_i32_constant(0);
-    emitter.emit_load_const_i32(zero);
-    Ok(())
 }

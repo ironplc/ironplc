@@ -47,6 +47,7 @@ use crate::compile::{CompileContext, FbFieldIndex, StringVarInfo, VarTypeInfo};
 use crate::compile_call::standard_fb_layout;
 use crate::compile_subscript::Subscript;
 use crate::emit::Emitter;
+use crate::field_access::{BodyField, InstanceField};
 use crate::instance_arrays::{element, InstanceElement};
 
 /// A field of a user-defined function block that holds an instance of a
@@ -115,8 +116,11 @@ pub(crate) struct HeldSlot {
 /// from the stack.
 pub(crate) enum InstanceAt<S> {
     /// The instance whose offset this slot holds: a variable the layout
-    /// keeps, or the copy slot of a field that holds an instance.
+    /// keeps.
     Slot(VarIndex),
+    /// The instance that this field of the instance the body runs on
+    /// holds.
+    Held(BodyField),
     /// An element of an array of instances (`timers[i]`), whose offset its
     /// subscripts give (`instance_arrays.rs`).
     Element(Box<InstanceElement<S>>),
@@ -132,6 +136,10 @@ impl<S: Subscript> InstanceAt<S> {
         match self {
             InstanceAt::Slot(slot) => {
                 emitter.emit_fb_load_instance(*slot);
+                Ok(())
+            }
+            InstanceAt::Held(field) => {
+                field.emit_instance(emitter);
                 Ok(())
             }
             InstanceAt::Element(element) => element.emit_load(emitter, ctx),
@@ -166,10 +174,11 @@ pub(crate) struct InstanceBlock<'c> {
 /// reach through the field's copy slot; `None` when `name` is neither.
 pub(crate) fn reached<'c, S>(ctx: &'c CompileContext, name: &Named) -> Option<Reached<'c, S>> {
     let (slot, block) = slot_of(ctx, name)?;
-    Some(Reached {
-        at: InstanceAt::Slot(slot),
-        block,
-    })
+    let at = match ctx.fb_instance(name) {
+        Some(_) => InstanceAt::Slot(slot),
+        None => InstanceAt::Held(BodyField::in_slot(slot)),
+    };
+    Some(Reached { at, block })
 }
 
 /// The block of the instance `name` is, as [`reached`] gives it.
@@ -405,8 +414,7 @@ fn emit_offset(emitter: &mut Emitter, ctx: &mut CompileContext, instance: &HeldI
     emitter.emit_load_const_i32(holder);
     let data_offset = ctx.add_i32_constant(instance.data_offset as i32);
     emitter.emit_load_const_i32(data_offset);
-    emitter.emit_fb_store_param(instance.index);
-    emitter.emit_pop();
+    InstanceField::at(instance.index).emit_hold(emitter);
 }
 
 /// The headers of the strings `instances` holds, each moved by `shift`
