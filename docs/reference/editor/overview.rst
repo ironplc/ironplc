@@ -140,6 +140,13 @@ the right. The values and graphs update while the program runs, and stay when it
 ends. If the program does not compile or stops at a fault, the view shows why at
 the top.
 
+.. figure:: /images/screenshots/variables-history.png
+   :alt: The Variables History view with a graph beside each variable, and the value of one scan under the mouse
+   :width: 600px
+
+   Variables History with graphs of the last 200 scans. The mouse is on the
+   graph of ``Level``.
+
 The top also shows how many scans the graphs cover, and how much program time
 that is, for example ``200 scans (20 s)``.
 
