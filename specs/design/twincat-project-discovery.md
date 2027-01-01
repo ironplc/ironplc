@@ -142,6 +142,14 @@ show that in the editor.
   the editor opened. When a source file is loaded, opening a manifest changes
   nothing: the project the user is working on is not replaced by looking at
   another project's manifest.
+- **REQ-TPD-cli-009** The language server answers the `ironplc/compilePaths`
+  request with the paths to compile to run the code of the file it names. For a
+  file of the loaded project that is read only through a manifest, they are the
+  paths the project was loaded from. For any other file, the file itself.
+
+An editor debugs a TwinCAT file by compiling what `ironplc/compilePaths`
+answers, because `ironplcc` does not read the file on its own (P6013). So it
+runs the same files that it checks.
 
 A manifest is read from disk, not from the editor's text, and it is not read
 again when it changes. The user reloads the window after changing one.

@@ -29,6 +29,10 @@ No :file:`launch.json` is needed. To keep a configuration, open the
 :guilabel:`Run and Debug` view and select
 :guilabel:`create a launch.json file`.
 
+To debug a TwinCAT project, open the folder that holds its :file:`.sln` or
+:file:`.plcproj`, then press :kbd:`F5` in any of its :file:`.TcPOU` files. The
+whole project is compiled.
+
 .. note::
 
    The breakpoint dot may move down a line when the session starts.

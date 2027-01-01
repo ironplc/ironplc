@@ -1,6 +1,7 @@
 //! Adapts data types between what is required by the compiler
 //! and the language server protocol.
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::str::FromStr;
 
 use ironplc_analyzer::extractors::TypeSymbolKind;
@@ -43,6 +44,8 @@ pub struct LspProject {
     /// reported with every analysis until a project is loaded again
     /// (`REQ-TPD-cli-003`).
     load_diagnostics: Vec<ironplc_dsl::diagnostic::Diagnostic>,
+    /// The paths the project was loaded from.
+    loaded_paths: Vec<PathBuf>,
 }
 
 impl LspProject {
@@ -54,6 +57,7 @@ impl LspProject {
             compiler_options: ironplc_parser::options::CompilerOptions::default(),
             last_changed_uri_key: None,
             load_diagnostics: Vec::new(),
+            loaded_paths: Vec::new(),
         }
     }
 
@@ -68,6 +72,7 @@ impl LspProject {
             compiler_options: options,
             last_changed_uri_key: None,
             load_diagnostics: Vec::new(),
+            loaded_paths: Vec::new(),
         }
     }
 

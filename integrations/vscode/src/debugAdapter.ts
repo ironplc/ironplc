@@ -6,6 +6,7 @@ import {
   CONFIG_SECTION,
   DapEnvironment,
   DapDiscoveryResult,
+  compileFailedMessage,
   containerOutputPath,
   debugServerNotFoundHint,
   findDapServerPath,
@@ -27,6 +28,13 @@ export const IRONPLC_DEBUG_TYPE = 'ironplc';
  * help URL).
  */
 export type ReportProblem = (code: ProblemCode, context?: string) => void;
+
+/**
+ * What to compile to debug the source file at `program`: the file itself, or
+ * the paths of the project it belongs to. Injected because the language server
+ * knows which project is loaded.
+ */
+export type ResolveCompileInputs = (program: string) => Promise<readonly string[]>;
 
 /** Result of running the compiler for a debug launch. */
 interface CompileResult {
@@ -56,6 +64,7 @@ implements vscode.DebugConfigurationProvider {
     private readonly reportProblem: ReportProblem,
     private readonly log: vscode.OutputChannel,
     private readonly sourceExtensions: readonly string[],
+    private readonly compileInputs: ResolveCompileInputs,
   ) {}
 
   resolveDebugConfiguration(
@@ -109,25 +118,25 @@ implements vscode.DebugConfigurationProvider {
     }
 
     const output = containerOutputPath(program, os.tmpdir());
-    const result = await this.compile(program, output);
+    const inputs = await this.compileInputs(program);
+    const result = await this.compile(inputs, output);
     if (result.code !== 0) {
-      // Surface the compiler's own diagnostics: a single file that references
-      // POUs or types defined in sibling files fails analysis on its own.
-      this.log.appendLine(`Compilation failed (exit ${result.code}). The program must compile on its own — a file that references POUs or types from other files will not compile in isolation.`);
+      // Surface the compiler's own diagnostics.
+      this.log.appendLine(compileFailedMessage(program, inputs, result.code));
       this.log.show(true);
       const detail = firstLine(result.stderr) || firstLine(result.stdout) || `compiler exited with ${result.code}`;
-      this.reportProblem(ProblemCode.DebugCompileFailed, `${program}: ${detail} (see the "IronPLC Debug" output for details).`);
+      this.reportProblem(ProblemCode.DebugCompileFailed, `${inputs.join(', ')}: ${detail} (see the "IronPLC Debug" output for details).`);
       return undefined;
     }
 
-    this.log.appendLine(`Compiled ${program} -> ${output}`);
+    this.log.appendLine(`Compiled ${inputs.join(', ')} -> ${output}`);
     config.program = output;
     return config;
   }
 
   /** Runs `ironplcc compile` and captures its exit code and output. */
-  private compile(program: string, output: string): Promise<CompileResult> {
-    const args = compileArgs(program, output);
+  private compile(inputs: readonly string[], output: string): Promise<CompileResult> {
+    const args = compileArgs(inputs, output);
     this.log.appendLine(`$ ${this.compilerPath} ${args.join(' ')}`);
     return new Promise((resolve) => {
       execFile(this.compilerPath, args, (error, stdout, stderr) => {

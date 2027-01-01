@@ -126,6 +126,33 @@ fn cli_spec_req_tpd_002_file_status_says_whether_file_is_checked() {
     assert_eq!(read_directly["status"], "checked");
 }
 
+/// REQ-TPD-cli-009: A file of the loaded project is compiled with it, and any
+/// other file on its own.
+#[spec_test(REQ_TPD_cli_009)]
+fn cli_spec_req_tpd_009_compile_paths_name_project_of_file() {
+    let dir = project_folder("");
+    let manifest = dir.path().join("Plc.plcproj");
+    let main = dir.path().join("MAIN.TcPOU");
+    let mut from_folder = server_with_folder(dir.path());
+    let mut from_manifest = TestServer::new(Box::new(FileBackedProject::default()));
+    open(&mut from_manifest, &manifest, "");
+    from_manifest.receive_publishes(1);
+
+    let compiles = |server: &mut TestServer, file: &Path, expected: &Path| {
+        let params = serde_json::json!({ "uri": file_uri(file).as_str() });
+        let id = server.send_raw_request("ironplc/compilePaths", params);
+        let answer: serde_json::Value = server.receive_response(id);
+        assert_eq!(answer, serde_json::json!({ "paths": [expected] }));
+    };
+
+    compiles(&mut from_folder, &main, dir.path());
+    compiles(&mut from_manifest, &main, &manifest);
+    for other_file in ["Stale.TcPOU", "main.st"] {
+        let file = dir.path().join(other_file);
+        compiles(&mut from_folder, &file, &file);
+    }
+}
+
 /// REQ-TPD-cli-003: A problem found while loading is reported on the manifest
 /// it concerns, and is still reported after a document changes.
 #[spec_test(REQ_TPD_cli_003)]
