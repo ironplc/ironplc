@@ -8,10 +8,11 @@
 
 use std::collections::HashSet;
 
-use ironplc_dsl::core::SourceSpan;
+use ironplc_dsl::core::{FileId, SourceSpan};
 use ironplc_dsl::diagnostic::{Diagnostic, Label};
 use ironplc_parser::options::{BaseSetName, CompilerOptions, Dialect, Profile};
 use ironplc_problems::Problem;
+use ironplc_project::project::MemoryBackedProject;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -36,19 +37,30 @@ pub struct SourceInput {
     pub project: Option<String>,
 }
 
-/// Loads `sources` into `project`, recording the project each belongs to
-/// (REQ-ARC-mcp-011, REQ-ARC-mcp-013).
-pub fn load_sources(
-    project: &mut ironplc_project::project::MemoryBackedProject,
+/// Opens the project a tool call describes: a fresh in-memory project
+/// (REQ-ARC-mcp-010) holding `sources`, each recorded with the project it
+/// belongs to (REQ-ARC-mcp-011, REQ-ARC-mcp-013).
+///
+/// Invalid sources or options are returned as diagnostics, and then the tool
+/// does not run.
+pub fn open_project(
     sources: &[SourceInput],
-) {
+    options: &serde_json::Value,
+) -> Result<MemoryBackedProject, Vec<Diagnostic>> {
+    let errors = validate_sources(sources);
+    if !errors.is_empty() {
+        return Err(errors);
+    }
+
+    let mut project = MemoryBackedProject::new(parse_options(options)?);
     for src in sources {
-        let file_id = ironplc_dsl::core::FileId::from_string(&src.name);
+        let file_id = FileId::from_string(&src.name);
         project.add_source(file_id.clone(), src.content.clone());
         if let Some(name) = &src.project {
             project.set_file_project(file_id, name);
         }
     }
+    Ok(project)
 }
 
 /// Combined input accepted by `parse` and `check`.

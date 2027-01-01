@@ -13,14 +13,11 @@ use ironplc_dsl::configuration::{
 };
 use ironplc_dsl::core::SourceSpan;
 use ironplc_dsl::diagnostic::{Diagnostic, Label};
-use ironplc_project::project::{MemoryBackedProject, Project};
+use ironplc_project::project::Project;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::common::{
-    load_sources, parse_options, serialize_diagnostic, serialize_diagnostics, validate_sources,
-    SourceInput,
-};
+use super::common::{open_project, serialize_diagnostic, serialize_diagnostics, SourceInput};
 use crate::cache::{CachedContainer, ContainerCache, InsertError, ProgramMeta, TaskKind, TaskMeta};
 
 /// Combined input accepted by `compile`.
@@ -70,22 +67,8 @@ pub fn build_response(
     include_bytes: bool,
     cache: &Mutex<ContainerCache>,
 ) -> CompileResponse {
-    // Validate sources (shared infra)
-    let source_errors = validate_sources(sources);
-    if !source_errors.is_empty() {
-        return CompileResponse {
-            ok: false,
-            container_id: None,
-            container_base64: None,
-            tasks: vec![],
-            programs: vec![],
-            diagnostics: serialize_diagnostics(&source_errors),
-        };
-    }
-
-    // Parse options (shared infra)
-    let compiler_options = match parse_options(options_value) {
-        Ok(opts) => opts,
+    let mut project = match open_project(sources, options_value) {
+        Ok(project) => project,
         Err(errs) => {
             return CompileResponse {
                 ok: false,
@@ -97,12 +80,6 @@ pub fn build_response(
             };
         }
     };
-
-    // Construct a fresh in-memory project (REQ-ARC-mcp-010)
-    let mut project = MemoryBackedProject::new(compiler_options);
-
-    // Load sources (REQ-ARC-mcp-011)
-    load_sources(&mut project, sources);
 
     // Run the pipeline (parse, analysis, codegen) that `ironplc-project` owns.
     // No sources come from disk here, so codegen gets no source bytes to hash

@@ -2,12 +2,10 @@
 //!
 //! Runs parse and full semantic analysis, returning structured diagnostics.
 
-use ironplc_project::project::{MemoryBackedProject, Project};
+use ironplc_project::project::Project;
 use serde::Serialize;
 
-use super::common::{
-    load_sources, parse_options, serialize_diagnostics, validate_sources, SourceInput,
-};
+use super::common::{open_project, serialize_diagnostics, SourceInput};
 
 /// Response returned by the `check` tool.
 #[derive(Debug, Serialize)]
@@ -18,18 +16,8 @@ pub struct CheckResponse {
 
 /// Builds the check response from raw inputs.
 pub fn build_response(sources: &[SourceInput], options_value: &serde_json::Value) -> CheckResponse {
-    // Validate sources
-    let source_errors = validate_sources(sources);
-    if !source_errors.is_empty() {
-        return CheckResponse {
-            ok: false,
-            diagnostics: serialize_diagnostics(&source_errors),
-        };
-    }
-
-    // Parse options
-    let options = match parse_options(options_value) {
-        Ok(opts) => opts,
+    let mut project = match open_project(sources, options_value) {
+        Ok(project) => project,
         Err(errs) => {
             return CheckResponse {
                 ok: false,
@@ -37,12 +25,6 @@ pub fn build_response(sources: &[SourceInput], options_value: &serde_json::Value
             };
         }
     };
-
-    // Construct a fresh in-memory project (REQ-ARC-mcp-010)
-    let mut project = MemoryBackedProject::new(options);
-
-    // Load sources (REQ-ARC-mcp-011)
-    load_sources(&mut project, sources);
 
     // Run parse + full semantic analysis
     let diagnostics = serialize_diagnostics(&project.semantic());

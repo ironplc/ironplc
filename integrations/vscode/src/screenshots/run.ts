@@ -1,147 +1,73 @@
-import * as path from 'path';
+import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
-import { execSync } from 'child_process';
+import * as path from 'path';
 import { downloadAndUnzipVSCode } from '@vscode/test-electron';
-import {
-  captureSyntaxHighlighting,
-  captureDiagnostics,
-  captureDiagnosticsWithProblems,
-  captureRunProgramCodeLens,
-  captureRunningProgram,
-  captureSettings,
-  captureBytecodeViewer,
-  captureMcpConfig,
-  captureQuickstartHelloworld,
-  captureQuickstartRunOutput,
-  captureQuickstartTimerOutput,
-  captureQuickstartAnimation,
-} from './captureScreenshots';
+import { BYTECODE, Installation, Picture, PICTURES, takePicture } from './captureScreenshots';
 
-function augmentedEnv(): NodeJS.ProcessEnv {
-  // Augment PATH with common install locations that may not be inherited when
-  // node is launched via `just` (e.g. ~/.cargo/bin for Rust-installed binaries).
-  const extraPaths = [
-    path.join(os.homedir(), '.cargo', 'bin'),
-    '/usr/local/bin',
-    '/opt/homebrew/bin',
-  ];
-  const augmentedPath = [...extraPaths, process.env['PATH'] ?? ''].join(path.delimiter);
-  // eslint-disable-next-line @typescript-eslint/naming-convention
-  return { ...process.env, PATH: augmentedPath };
+const EXTENSION = path.resolve(__dirname, '../..');
+const REPOSITORY = path.resolve(EXTENSION, '../..');
+const COMPILER_DIR = path.join(REPOSITORY, 'compiler/target/debug');
+
+const PICTURES_DIR = path.join(REPOSITORY, 'docs/images/screenshots');
+
+/** The picture that both READMEs show, and the folders of their copies. */
+const README_PICTURE = 'quickstart-animation';
+const README_DIRS = [path.join(REPOSITORY, 'images'), path.join(EXTENSION, 'images')];
+
+/** Where to look when a picture could not be taken. */
+function failurePath({ name }: Picture): string {
+  return path.join(__dirname, `${name}-failed.png`);
 }
 
-function hasIronplcc(): boolean {
+/** Takes a picture and writes it to where the repository has it. */
+async function update(picture: Picture, installation: Installation): Promise<void> {
+  const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ironplc-screenshots-'));
   try {
-    execSync('ironplcc version', { stdio: 'ignore', env: augmentedEnv() });
-    return true;
-  }
-  catch {
-    return false;
-  }
-}
-
-function hasIronplcmcp(): boolean {
-  // `ironplcmcp` speaks MCP over stdio and has no --version flag, so probe for
-  // existence using platform-appropriate PATH lookup commands.
-  const env = augmentedEnv();
-  const cmd = process.platform === 'win32' ? 'where ironplcmcp' : 'command -v ironplcmcp';
-  try {
-    execSync(cmd, { stdio: 'ignore', env });
-    return true;
-  }
-  catch {
-    return false;
-  }
-}
-
-async function main(): Promise<void> {
-  const outputDir = path.resolve(__dirname, '../screenshots/output');
-
-  if (!hasIronplcmcp()) {
-    console.warn('Skipping MCP screenshot capture: `ironplcmcp` was not found on PATH.');
-  }
-  fs.mkdirSync(outputDir, { recursive: true });
-
-  const extensionPath = path.resolve(__dirname, '../../');
-  const vscodePath = await downloadAndUnzipVSCode('stable');
-  console.log(`VS Code path: ${vscodePath}`);
-
-  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ironplc-screenshots-'));
-  const userSettingsDir = path.join(userDataDir, 'User');
-  fs.mkdirSync(userSettingsDir, { recursive: true });
-  fs.copyFileSync(
-    path.resolve(__dirname, 'settings.json'),
-    path.join(userSettingsDir, 'settings.json'),
-  );
-
-  const opts = { vscodePath, extensionPath, userDataDir };
-  const ironplccAvailable = hasIronplcc();
-
-  try {
-    console.log('\n--- Syntax Highlighting ---');
-    await captureSyntaxHighlighting(opts, path.join(outputDir, 'syntax-highlighting.png'));
-
-    if (ironplccAvailable) {
-      console.log('\n--- Diagnostics ---');
-      await captureDiagnostics(opts, path.join(outputDir, 'diagnostics-squiggles.png'));
-
-      console.log('\n--- Diagnostics with Problems Panel ---');
-      await captureDiagnosticsWithProblems(opts, path.join(outputDir, 'diagnostics-problems.png'));
-
-      console.log('\n--- Run Program Code Lens ---');
-      await captureRunProgramCodeLens(opts, path.join(outputDir, 'run-program-code-lens.png'));
-
-      console.log('\n--- Running Program ---');
-      await captureRunningProgram(opts, path.join(outputDir, 'run-program-running.png'));
+    const png = await takePicture(picture, installation, workDir, failurePath(picture));
+    for (const folder of [PICTURES_DIR, ...picture.name === README_PICTURE ? README_DIRS : []]) {
+      const file = path.join(folder, `${picture.name}.png`);
+      fs.writeFileSync(file, png);
+      console.log(`Wrote ${path.relative(REPOSITORY, file)}`);
     }
-    else {
-      console.log('\n--- Diagnostics: SKIPPED (ironplcc not found on PATH) ---');
-      console.log('\n--- Diagnostics with Problems Panel: SKIPPED (ironplcc not found on PATH) ---');
-      console.log('\n--- Run Program Code Lens: SKIPPED (ironplcc not found on PATH) ---');
-      console.log('\n--- Running Program: SKIPPED (ironplcc not found on PATH) ---');
-    }
-
-    console.log('\n--- Settings Panel ---');
-    await captureSettings(opts, path.join(outputDir, 'settings-panel.png'));
-
-    console.log('\n--- MCP Config ---');
-    await captureMcpConfig(opts, path.join(outputDir, 'mcp-config.png'));
-
-    if (ironplccAvailable) {
-      console.log('\n--- Quickstart: Hello World ---');
-      await captureQuickstartHelloworld(opts, path.join(outputDir, 'quickstart-helloworld.png'));
-
-      console.log('\n--- Quickstart: Run Output ---');
-      await captureQuickstartRunOutput(opts, path.join(outputDir, 'quickstart-run-output.png'));
-
-      console.log('\n--- Quickstart: Timer Output ---');
-      await captureQuickstartTimerOutput(opts, path.join(outputDir, 'quickstart-timer-output.png'));
-
-      console.log('\n--- Quickstart: Animation ---');
-      await captureQuickstartAnimation(opts, path.join(outputDir, 'quickstart-animation.png'));
-    }
-    else {
-      console.log('\n--- Quickstart screenshots: SKIPPED (ironplcc not found on PATH) ---');
-    }
-
-    const iplcFixture = path.resolve(__dirname, 'fixtures/sample.iplc');
-    if (fs.existsSync(iplcFixture)) {
-      console.log('\n--- Bytecode Viewer ---');
-      await captureBytecodeViewer(opts, path.join(outputDir, 'bytecode-viewer.png'), iplcFixture);
-    }
-    else {
-      console.log('\n--- Bytecode Viewer: SKIPPED (no sample.iplc fixture) ---');
-    }
-
-    console.log('\nDone. Screenshots written to:', outputDir);
   }
   finally {
-    fs.rmSync(userDataDir, { recursive: true, force: true });
+    fs.rmSync(workDir, { recursive: true, force: true });
   }
 }
 
-main().catch((err) => {
-  console.error('Screenshot capture failed:', err);
+function messageOf(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+/** Takes the pictures that the command names, or all of them. */
+async function main(names: string[]): Promise<void> {
+  const all = PICTURES.map(({ name }) => name);
+  const unknown = names.filter(name => !all.includes(name));
+  if (unknown.length > 0) {
+    throw new Error(`There is no picture ${unknown.join(', ')}. The pictures are:\n  ${all.join('\n  ')}`);
+  }
+
+  const compiler = path.join(COMPILER_DIR, 'ironplcc');
+  execFileSync(compiler, ['compile', BYTECODE.source, '--output', BYTECODE.compiled], { stdio: 'inherit' });
+  const vscodePath = await downloadAndUnzipVSCode('stable');
+
+  const failed: string[] = [];
+  for (const picture of PICTURES.filter(({ name }) => names.length === 0 || names.includes(name))) {
+    try {
+      await update(picture, { vscodePath, extensionPath: EXTENSION, compilerDir: COMPILER_DIR });
+    }
+    catch (err) {
+      console.error(`Could not take ${picture.name}, see ${failurePath(picture)}: ${messageOf(err)}`);
+      failed.push(picture.name);
+    }
+  }
+  if (failed.length > 0) {
+    throw new Error(`The repository keeps the old pictures of ${failed.join(', ')}.`);
+  }
+}
+
+main(process.argv.slice(2)).catch((err) => {
+  console.error(messageOf(err));
   process.exit(1);
 });

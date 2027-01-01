@@ -5,11 +5,15 @@
   "update.mode": "none",
   "extensions.autoUpdate": false,
   "window.restoreWindows": "none",
+  "editor.cursorBlinking": "solid",
   "editor.minimap.enabled": false,
+  "editor.occurrencesHighlight": "off",
   "editor.scrollbar.vertical": "hidden",
   "editor.scrollbar.horizontal": "hidden",
   "breadcrumbs.enabled": false,
   "workbench.tips.enabled": false,
   "workbench.activityBar.location": "default",
-  "workbench.sideBar.location": "left"
+  "workbench.sideBar.location": "left",
+  "chat.disableAIFeatures": true,
+  "git.enabled": false
 }

@@ -22,8 +22,13 @@ header {
 }
 
 #state,
+#coverage,
 .type {
   color: var(--vscode-descriptionForeground);
+}
+
+#coverage {
+  margin-left: 12px;
 }
 
 #error {
@@ -75,4 +80,24 @@ tbody th {
 .history {
   padding-top: 1px;
   padding-bottom: 1px;
+}
+
+.u-hz .u-cursor-x {
+  border-right-style: solid;
+  border-color: var(--vscode-descriptionForeground);
+}
+
+/* Placed in the window, in front of the rows. */
+.hover {
+  position: fixed;
+  z-index: 1;
+  box-sizing: border-box;
+  /* As wide as its text, also where little room is left beside it. */
+  width: max-content;
+  max-width: 300px;
+  padding: 4px 8px;
+  border: 1px solid var(--vscode-editorHoverWidget-border);
+  background: var(--vscode-editorHoverWidget-background);
+  color: var(--vscode-editorHoverWidget-foreground);
+  pointer-events: none;
 }

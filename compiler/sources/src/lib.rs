@@ -51,6 +51,7 @@
 pub mod discovery;
 pub mod file_type;
 pub mod libraries;
+pub mod loading;
 pub mod parsers;
 pub mod project;
 pub mod source;

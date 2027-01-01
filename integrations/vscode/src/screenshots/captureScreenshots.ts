@@ -1,475 +1,262 @@
-import * as path from 'path';
 import * as fs from 'fs';
+import * as path from 'path';
 import * as UPNG from 'upng-js';
-import { _electron, ElectronApplication, Page } from 'playwright';
+import { _electron, FrameLocator, Locator, Page } from 'playwright';
 
-const WINDOW_WIDTH = 1200;
-const WINDOW_HEIGHT = 800;
+const WINDOW_SIZE = { width: 1200, height: 800 };
+const TIMEOUT_MS = 60_000;
 
-// Source files live under src/, not out/, so resolve relative to the workspace root.
-const VALID_ST = path.resolve(__dirname, '../../src/test/functional/resources/valid.st');
-const INVALID_ST = path.resolve(__dirname, '../../src/screenshots/fixtures/invalid.st');
-const MCP_CONFIG = path.resolve(__dirname, '../../src/screenshots/fixtures/mcp-workspace/.vscode/mcp.json');
-const QUICKSTART_HELLOWORLD_ST = path.resolve(__dirname, '../../src/screenshots/fixtures/quickstart-helloworld.st');
-const QUICKSTART_TIMER_ST = path.resolve(__dirname, '../../src/screenshots/fixtures/quickstart-timer.st');
+// The files that the pictures show are only under src/, not under out/.
+const SOURCE = path.resolve(__dirname, '../../src');
+const FIXTURES = path.join(SOURCE, 'screenshots/fixtures');
+const VALID_ST = path.join(SOURCE, 'test/functional/resources/valid.st');
+const INVALID_ST = path.join(FIXTURES, 'invalid.st');
+const HELLO_WORLD_ST = path.join(FIXTURES, 'quickstart-helloworld.st');
+const TIMER_ST = path.join(FIXTURES, 'quickstart-timer.st');
 
-interface LaunchOptions {
+/** A program to compile, and the bytecode file that one of the pictures shows. */
+export const BYTECODE = { source: TIMER_ST, compiled: path.join(__dirname, 'quickstart-timer.iplc') };
+
+/** A picture of VS Code with the folder of a project, and its one file, open. */
+export interface Picture {
+  name: string;
+  file: string;
+  /** Where the file is in the project, if not at its root. */
+  folder?: string;
+  /** Brings the window into the state to show, and returns it as a PNG. */
+  take: (page: Page) => Promise<Buffer>;
+}
+
+/** The pictures of VS Code in the documentation. */
+export const PICTURES: Picture[] = [
+  { name: 'syntax-highlighting', file: VALID_ST, take: takeSource },
+  {
+    name: 'diagnostics-squiggles',
+    file: INVALID_ST,
+    take: async (page) => {
+      await page.locator('.squiggly-error').first().waitFor();
+      return takeSource(page);
+    },
+  },
+  {
+    name: 'diagnostics-problems',
+    file: INVALID_ST,
+    take: async (page) => {
+      await page.keyboard.press('ControlOrMeta+Shift+m');
+      await page.locator('.markers-panel .monaco-list-row').first().waitFor();
+      return takeSource(page);
+    },
+  },
+  { name: 'run-program-code-lens', file: VALID_ST, take: takeSource },
+  { name: 'run-program-running', file: VALID_ST, take: takeRunning },
+  {
+    name: 'variables-history',
+    file: path.join(FIXTURES, 'variables-history.st'),
+    take: async (page) => {
+      await runUntilScan(page, 200);
+      await webview(page).locator('tr', { hasText: 'Level' }).locator('.u-over').hover({ position: { x: 150, y: 10 } });
+      return takeWindow(page);
+    },
+  },
+  {
+    name: 'settings-panel',
+    file: VALID_ST,
+    take: async (page) => {
+      await page.keyboard.press('ControlOrMeta+,');
+      // The search box of the settings has the focus.
+      await page.locator('.settings-editor').waitFor();
+      await page.keyboard.type('ironplc');
+      await page.locator('.settings-editor .setting-item-category', { hasText: 'Ironplc' }).first().waitFor();
+      return takeSettled(page);
+    },
+  },
+  {
+    name: 'bytecode-viewer',
+    file: BYTECODE.compiled,
+    take: async (page) => {
+      // Without the rows of the header, there is space for the instructions.
+      await webview(page).locator('details', { hasText: 'File Header' }).evaluate(header => header.removeAttribute('open'));
+      return takeSettled(page);
+    },
+  },
+  { name: 'mcp-config', file: path.join(FIXTURES, 'mcp-workspace/.vscode/mcp.json'), folder: '.vscode', take: takeSettled },
+  { name: 'quickstart-helloworld', file: HELLO_WORLD_ST, take: takeSource },
+  { name: 'quickstart-run-output', file: HELLO_WORLD_ST, take: takeRunning },
+  { name: 'quickstart-timer-output', file: TIMER_ST, take: takeRunning },
+  {
+    name: 'quickstart-animation',
+    file: TIMER_ST,
+    take: async (page) => {
+      // The source and the last frame stay long enough to read them.
+      const frames: Frame[] = [{ png: await takeSource(page), delayMs: 3000 }];
+      await codeLens(page, 'Run Program').click();
+      for (const [scan, delayMs] of [[5, 1000], [20, 1000], [35, 1000], [50, 3000]]) {
+        await waitForScan(page, scan);
+        frames.push({ png: await takeWindow(page), delayMs });
+      }
+      return encodeApng(frames);
+    },
+  },
+];
+
+/** Where VS Code is, and what it runs with. */
+export interface Installation {
   vscodePath: string;
   extensionPath: string;
-  userDataDir: string;
-  filePath: string;
+  /** The folder of the `ironplcc` that the extension runs. */
+  compilerDir: string;
 }
 
-async function launchVSCode(opts: LaunchOptions): Promise<ElectronApplication> {
-  const args = [
-    `--extensionDevelopmentPath=${opts.extensionPath}`,
-    `--user-data-dir=${opts.userDataDir}`,
-    '--disable-extensions',
-    '--locale=en',
-    '--disable-gpu',
-    '--skip-welcome',
-    '--skip-release-notes',
-    '--disable-workspace-trust',
-    opts.filePath,
-  ];
-  const electronEnv: Record<string, string> = { ...process.env as Record<string, string> };
-  electronEnv['ELECTRON_DISABLE_SANDBOX'] = '1';
+/**
+ * Takes one picture, and returns it as a PNG. If that fails, `failurePath` gets
+ * a picture of the window as it was then.
+ *
+ * `workDir` is an empty folder for the project and for the settings and the
+ * state of VS Code. With one of its own, a picture depends neither on those
+ * taken before it nor on where the repository is.
+ */
+export async function takePicture(
+  { file, folder = '', take }: Picture,
+  { vscodePath, extensionPath, compilerDir }: Installation,
+  workDir: string,
+  failurePath: string,
+): Promise<Buffer> {
+  const project = path.join(workDir, 'project');
+  const userData = path.join(workDir, 'user-data');
+  copyInto(path.join(project, folder), file);
+  copyInto(path.join(userData, 'User'), path.join(SOURCE, 'screenshots/settings.json'));
+
   const app = await _electron.launch({
-    executablePath: opts.vscodePath,
-    args,
-    env: electronEnv,
+    executablePath: vscodePath,
+    args: [
+      `--extensionDevelopmentPath=${extensionPath}`,
+      `--user-data-dir=${userData}`,
+      // No other extension.
+      `--extensions-dir=${path.join(workDir, 'extensions')}`,
+      '--locale=en',
+      '--disable-gpu',
+      '--skip-welcome',
+      '--skip-release-notes',
+      '--disable-workspace-trust',
+      project,
+    ],
+    // eslint-disable-next-line @typescript-eslint/naming-convention
+    env: { ...process.env as Record<string, string>, ELECTRON_DISABLE_SANDBOX: '1', IRONPLC: compilerDir },
   });
-  return app;
+  try {
+    const page = await app.firstWindow();
+    await page.setViewportSize(WINDOW_SIZE);
+    try {
+      await hideSideBars(page);
+      await openFile(page, path.basename(file));
+      return await take(page);
+    }
+    catch (err) {
+      await page.screenshot({ path: failurePath });
+      throw err;
+    }
+  }
+  finally {
+    await app.close();
+  }
 }
 
-async function waitForEditor(page: Page): Promise<void> {
-  await page.waitForSelector('.monaco-editor', { timeout: 30000 });
+function copyInto(folder: string, file: string): void {
+  fs.mkdirSync(folder, { recursive: true });
+  fs.copyFileSync(file, path.join(folder, path.basename(file)));
+}
+
+async function openFile(page: Page, name: string): Promise<void> {
+  await page.keyboard.press('ControlOrMeta+p');
+  await page.keyboard.type(name);
+  await page.locator('.quick-input-list .monaco-list-row', { hasText: name }).first().click();
+  await page.locator('.tab', { hasText: name }).waitFor();
+}
+
+/** Hides the side bars that are open, and only those, because the keys would
+ *  open the others. */
+async function hideSideBars(page: Page): Promise<void> {
+  await page.locator('.explorer-folders-view .monaco-list-row').first().waitFor();
+  // VS Code opens the other one later.
   await page.waitForTimeout(2000);
-}
-
-async function dismissNotifications(page: Page): Promise<void> {
-  // The "extensions temporarily disabled" notification appears after the editor loads.
-  // Wait briefly for it to appear, then dismiss all toasts.
-  await page.waitForTimeout(2000);
-  const toasts = page.locator('.notifications-toasts .notification-toast');
-  const count = await toasts.count();
-  for (let i = count - 1; i >= 0; i--) {
-    const toast = toasts.nth(i);
-    if (await toast.isVisible()) {
-      const closeBtn = toast.locator('a.action-label[title="Close Notification"], .codicon-notifications-clear, .codicon-close');
-      const closeBtnCount = await closeBtn.count();
-      if (closeBtnCount > 0 && await closeBtn.first().isVisible()) {
-        await closeBtn.first().click();
-        await page.waitForTimeout(200);
-      }
+  for (const [sideBar, keys] of [['.part.sidebar', 'ControlOrMeta+b'], ['.part.auxiliarybar', 'ControlOrMeta+Alt+b']]) {
+    if (await page.locator(sideBar).isVisible()) {
+      await page.keyboard.press(keys);
+      await page.locator(sideBar).waitFor({ state: 'hidden' });
     }
   }
 }
 
-async function hideSideBar(page: Page): Promise<void> {
-  const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
-  // Hide the primary side bar only if it is visible (toggle would reopen it).
-  const primarySideBar = page.locator('.part.sidebar');
-  if (await primarySideBar.isVisible()) {
-    await page.keyboard.press(`${modifier}+b`);
-    await page.waitForTimeout(500);
-  }
-  // Hide the secondary side bar (AI chat panels live here) only if it is visible.
-  const secondarySideBar = page.locator('.part.auxiliarybar');
-  if (await secondarySideBar.isVisible()) {
-    await page.keyboard.press(`${modifier}+Alt+b`);
-    await page.waitForTimeout(500);
-  }
+/** The window in the same size on every display, and without the notifications
+ *  that VS Code happens to show. */
+async function takeWindow(page: Page): Promise<Buffer> {
+  return page.screenshot({ type: 'png', scale: 'css', style: '.notifications-toasts { display: none !important; }' });
 }
 
-async function setWindowSize(page: Page): Promise<void> {
-  await page.setViewportSize({ width: WINDOW_WIDTH, height: WINDOW_HEIGHT });
-}
-
-export async function captureSyntaxHighlighting(
-  opts: Omit<LaunchOptions, 'filePath'>,
-  outputPath: string,
-): Promise<void> {
-  const app = await launchVSCode({ ...opts, filePath: VALID_ST });
-  try {
-    const page = await app.firstWindow();
-    await setWindowSize(page);
-    await waitForEditor(page);
-    await dismissNotifications(page);
-    await hideSideBar(page);
-    await page.waitForTimeout(1000);
-    await page.screenshot({ path: outputPath, type: 'png' });
-    console.log(`Captured: ${outputPath}`);
-  }
-  finally {
-    await app.close();
-  }
-}
-
-export async function captureDiagnostics(
-  opts: Omit<LaunchOptions, 'filePath'>,
-  outputPath: string,
-): Promise<void> {
-  const app = await launchVSCode({ ...opts, filePath: INVALID_ST });
-  try {
-    const page = await app.firstWindow();
-    await setWindowSize(page);
-    await waitForEditor(page);
-    await dismissNotifications(page);
-    await hideSideBar(page);
-    try {
-      await page.waitForSelector('.squiggly-error, .squiggly-warning', { timeout: 15000 });
-    }
-    catch {
-      console.warn('Warning: diagnostic squiggles did not appear within timeout');
-    }
-    await page.waitForTimeout(1000);
-    await page.screenshot({ path: outputPath, type: 'png' });
-    console.log(`Captured: ${outputPath}`);
-  }
-  finally {
-    await app.close();
-  }
-}
-
-export async function captureDiagnosticsWithProblems(
-  opts: Omit<LaunchOptions, 'filePath'>,
-  outputPath: string,
-): Promise<void> {
-  const app = await launchVSCode({ ...opts, filePath: INVALID_ST });
-  try {
-    const page = await app.firstWindow();
-    await setWindowSize(page);
-    await waitForEditor(page);
-    await dismissNotifications(page);
-    await hideSideBar(page);
-    try {
-      await page.waitForSelector('.squiggly-error, .squiggly-warning', { timeout: 15000 });
-    }
-    catch {
-      console.warn('Warning: diagnostic squiggles did not appear within timeout');
-    }
-    // Open the Problems panel via keyboard shortcut
-    const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
-    await page.keyboard.press(`${modifier}+Shift+m`);
-    try {
-      // Wait for at least one problem entry to appear in the panel
-      await page.waitForSelector('.markers-panel .monaco-list-row', { timeout: 10000 });
-    }
-    catch {
-      console.warn('Warning: problem entries did not appear in the Problems panel within timeout');
-    }
-    await page.waitForTimeout(1000);
-    await page.screenshot({ path: outputPath, type: 'png' });
-    console.log(`Captured: ${outputPath}`);
-  }
-  finally {
-    await app.close();
-  }
-}
-
-export async function captureRunProgramCodeLens(
-  opts: Omit<LaunchOptions, 'filePath'>,
-  outputPath: string,
-): Promise<void> {
-  const app = await launchVSCode({ ...opts, filePath: VALID_ST });
-  try {
-    const page = await app.firstWindow();
-    await setWindowSize(page);
-    await waitForEditor(page);
-    await dismissNotifications(page);
-    await hideSideBar(page);
-    try {
-      // Wait for the "Run Program" code lens to appear above the PROGRAM declaration.
-      await page.waitForSelector('.codelens-decoration a', { timeout: 15000 });
-    }
-    catch {
-      console.warn('Warning: Run Program code lens did not appear within timeout');
-    }
-    await page.waitForTimeout(1000);
-    await page.screenshot({ path: outputPath, type: 'png' });
-    console.log(`Captured: ${outputPath}`);
-  }
-  finally {
-    await app.close();
-  }
-}
-
-export async function captureRunningProgram(
-  opts: Omit<LaunchOptions, 'filePath'>,
-  outputPath: string,
-): Promise<void> {
-  const app = await launchVSCode({ ...opts, filePath: VALID_ST });
-  try {
-    const page = await app.firstWindow();
-    await setWindowSize(page);
-    await waitForEditor(page);
-    await dismissNotifications(page);
-    await hideSideBar(page);
-    try {
-      // Wait for the "Run Program" code lens, then click it to start execution.
-      const runLens = page.locator('.codelens-decoration a', { hasText: 'Run Program' }).first();
-      await runLens.waitFor({ timeout: 15000 });
-      await runLens.click();
-    }
-    catch {
-      console.warn('Warning: Run Program code lens did not appear or could not be clicked');
-    }
-    try {
-      // Wait for the Stop status bar item — signals the program is running.
-      await page.waitForSelector('.statusbar-item[id*="stopProgram"], .statusbar-item', {
-        timeout: 10000,
-      });
-      // Also wait for the Pause/Stop code lenses to replace "Run Program".
-      await page.locator('.codelens-decoration a', { hasText: 'Stop' }).first().waitFor({ timeout: 10000 });
-    }
-    catch {
-      console.warn('Warning: running state indicators did not appear within timeout');
-    }
-    await page.waitForTimeout(1000);
-    await page.screenshot({ path: outputPath, type: 'png' });
-    console.log(`Captured: ${outputPath}`);
-  }
-  finally {
-    await app.close();
-  }
-}
-
-export async function captureSettings(
-  opts: Omit<LaunchOptions, 'filePath'>,
-  outputPath: string,
-): Promise<void> {
-  const app = await launchVSCode({ ...opts, filePath: VALID_ST });
-  try {
-    const page = await app.firstWindow();
-    await setWindowSize(page);
-    await waitForEditor(page);
-    await dismissNotifications(page);
-    const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
-    await page.keyboard.press(`${modifier}+,`);
-    await page.waitForSelector('.settings-editor', { timeout: 10000 });
-    await page.waitForTimeout(500);
-
-    // The settings search bar is a hidden Monaco widget — type directly since
-    // VS Code focuses it automatically when settings opens via the keyboard shortcut.
-    await page.keyboard.type('ironplc');
+/** The window once nothing in it has changed for two seconds. */
+async function takeSettled(page: Page): Promise<Buffer> {
+  const deadline = Date.now() + TIMEOUT_MS;
+  let previous = await takeWindow(page);
+  while (Date.now() < deadline) {
     await page.waitForTimeout(2000);
-    await page.screenshot({ path: outputPath, type: 'png' });
-    console.log(`Captured: ${outputPath}`);
-  }
-  finally {
-    await app.close();
-  }
-}
-
-export async function captureMcpConfig(
-  opts: Omit<LaunchOptions, 'filePath'>,
-  outputPath: string,
-): Promise<void> {
-  const app = await launchVSCode({ ...opts, filePath: MCP_CONFIG });
-  try {
-    const page = await app.firstWindow();
-    await setWindowSize(page);
-    await waitForEditor(page);
-    await dismissNotifications(page);
-    await hideSideBar(page);
-    await page.waitForTimeout(1000);
-    await page.screenshot({ path: outputPath, type: 'png' });
-    console.log(`Captured: ${outputPath}`);
-  }
-  finally {
-    await app.close();
-  }
-}
-
-export async function captureBytecodeViewer(
-  opts: Omit<LaunchOptions, 'filePath'>,
-  outputPath: string,
-  iplcFilePath: string,
-): Promise<void> {
-  const app = await launchVSCode({ ...opts, filePath: iplcFilePath });
-  try {
-    const page = await app.firstWindow();
-    await setWindowSize(page);
-    await page.waitForTimeout(5000);
-    await hideSideBar(page);
-    await page.waitForTimeout(1000);
-    await page.screenshot({ path: outputPath, type: 'png' });
-    console.log(`Captured: ${outputPath}`);
-  }
-  finally {
-    await app.close();
-  }
-}
-
-/** Waits until the Variables History view shows the value of a variable. */
-async function waitForValues(page: Page): Promise<void> {
-  try {
-    const view = page.frameLocator('iframe.webview').frameLocator('iframe#active-frame');
-    await view.locator('td:not(:empty)').first().waitFor({ timeout: 15000 });
-  }
-  catch {
-    console.warn('Warning: Variables History did not show a value within timeout');
-  }
-}
-
-async function clickRunProgramAndWaitForValues(page: Page): Promise<void> {
-  try {
-    const runLens = page.locator('.codelens-decoration a', { hasText: 'Run Program' }).first();
-    await runLens.waitFor({ timeout: 15000 });
-    await runLens.click();
-  }
-  catch {
-    console.warn('Warning: Run Program code lens did not appear or could not be clicked');
-  }
-  await waitForValues(page);
-  // Allow a few render cycles so variable values stabilise.
-  await page.waitForTimeout(1500);
-}
-
-export async function captureQuickstartHelloworld(
-  opts: Omit<LaunchOptions, 'filePath'>,
-  outputPath: string,
-): Promise<void> {
-  const app = await launchVSCode({ ...opts, filePath: QUICKSTART_HELLOWORLD_ST });
-  try {
-    const page = await app.firstWindow();
-    await setWindowSize(page);
-    await waitForEditor(page);
-    await dismissNotifications(page);
-    await hideSideBar(page);
-    await page.waitForTimeout(1000);
-    await page.screenshot({ path: outputPath, type: 'png' });
-    console.log(`Captured: ${outputPath}`);
-  }
-  finally {
-    await app.close();
-  }
-}
-
-export async function captureQuickstartRunOutput(
-  opts: Omit<LaunchOptions, 'filePath'>,
-  outputPath: string,
-): Promise<void> {
-  // Use the helloworld fixture (no CONFIGURATION — runs with defaults).
-  // Variables History opens by itself when Run Program is clicked.
-  const app = await launchVSCode({ ...opts, filePath: QUICKSTART_HELLOWORLD_ST });
-  try {
-    const page = await app.firstWindow();
-    await setWindowSize(page);
-    await waitForEditor(page);
-    await dismissNotifications(page);
-    await hideSideBar(page);
-    await clickRunProgramAndWaitForValues(page);
-    await page.screenshot({ path: outputPath, type: 'png' });
-    console.log(`Captured: ${outputPath}`);
-  }
-  finally {
-    await app.close();
-  }
-}
-
-export async function captureQuickstartTimerOutput(
-  opts: Omit<LaunchOptions, 'filePath'>,
-  outputPath: string,
-): Promise<void> {
-  // Use the timer fixture which includes a CONFIGURATION block.
-  const app = await launchVSCode({ ...opts, filePath: QUICKSTART_TIMER_ST });
-  try {
-    const page = await app.firstWindow();
-    await setWindowSize(page);
-    await waitForEditor(page);
-    await dismissNotifications(page);
-    await hideSideBar(page);
-    await clickRunProgramAndWaitForValues(page);
-    // Wait long enough for the TON timer to fire (PT = 500 ms, scan = 100 ms → ~5 scans).
-    await page.waitForTimeout(2000);
-    await page.screenshot({ path: outputPath, type: 'png' });
-    console.log(`Captured: ${outputPath}`);
-  }
-  finally {
-    await app.close();
-  }
-}
-
-/** Encode an array of PNG Buffers (with per-frame delays in ms) into an APNG file. */
-async function encodeApng(
-  frames: { png: Buffer; delayMs: number }[],
-  outputPath: string,
-): Promise<void> {
-  // Decode each PNG to raw RGBA so UPNG can re-encode them together.
-  const rgbaFrames: ArrayBuffer[] = [];
-  let width = 0;
-  let height = 0;
-  for (const { png } of frames) {
-    const img = UPNG.decode(png.buffer as ArrayBuffer);
-    width = img.width;
-    height = img.height;
-    rgbaFrames.push(UPNG.toRGBA8(img)[0]);
-  }
-  const delays = frames.map(f => f.delayMs);
-  const apng = UPNG.encode(rgbaFrames, width, height, 0, delays);
-  fs.writeFileSync(outputPath, Buffer.from(apng));
-}
-
-export async function captureQuickstartAnimation(
-  opts: Omit<LaunchOptions, 'filePath'>,
-  outputPath: string,
-): Promise<void> {
-  // Open VS Code with the timer fixture — includes TON, PulseTimer, and CONFIGURATION.
-  // The animation shows: file open with code → Run Program clicked → Variables History updating.
-  const app = await launchVSCode({ ...opts, filePath: QUICKSTART_TIMER_ST });
-  const frames: { png: Buffer; delayMs: number }[] = [];
-
-  try {
-    const page = await app.firstWindow();
-    await setWindowSize(page);
-    await waitForEditor(page);
-    await dismissNotifications(page);
-    await hideSideBar(page);
-
-    // Frame 1 — editor open, code visible, syntax highlighted, no errors.
-    // Hold for 2 s so the viewer can read the code.
-    await page.waitForTimeout(1000);
-    frames.push({ png: await page.screenshot({ type: 'png' }), delayMs: 2000 });
-
-    // Frame 2 — just before clicking Run Program; code lens visible.
-    try {
-      await page.waitForSelector('.codelens-decoration a', { timeout: 15000 });
+    const current = await takeWindow(page);
+    if (current.equals(previous)) {
+      return current;
     }
-    catch {
-      console.warn('Warning: Run Program code lens did not appear within timeout');
-    }
-    await page.waitForTimeout(500);
-    frames.push({ png: await page.screenshot({ type: 'png' }), delayMs: 1500 });
-
-    // Click Run Program.
-    try {
-      const runLens = page.locator('.codelens-decoration a', { hasText: 'Run Program' }).first();
-      await runLens.click();
-    }
-    catch {
-      console.warn('Warning: could not click Run Program code lens');
-    }
-
-    // Frame 3 — Variables History opening / first values.
-    await waitForValues(page);
-    await page.waitForTimeout(600);
-    frames.push({ png: await page.screenshot({ type: 'png' }), delayMs: 1000 });
-
-    // Frame 4 — a few more scan cycles have elapsed.
-    await page.waitForTimeout(1500);
-    frames.push({ png: await page.screenshot({ type: 'png' }), delayMs: 1000 });
-
-    // Frame 5 — pause briefly then show Stop/Pause code lenses.
-    await page.waitForTimeout(1500);
-    frames.push({ png: await page.screenshot({ type: 'png' }), delayMs: 3000 });
-
-    console.log(`Encoding APNG with ${frames.length} frames...`);
-    await encodeApng(frames, outputPath);
-    console.log(`Captured: ${outputPath}`);
+    previous = current;
   }
-  finally {
-    await app.close();
+  throw new Error('The window keeps changing');
+}
+
+/** The window once the compiler has added to a program what it knows: the code
+ *  lenses, and after them the colors. */
+async function takeSource(page: Page): Promise<Buffer> {
+  await codeLens(page, 'Run Program').waitFor();
+  return takeSettled(page);
+}
+
+/** Runs the program for five seconds, which is enough for the timer of the
+ *  quickstart and for graphs of a visible length. */
+async function takeRunning(page: Page): Promise<Buffer> {
+  await runUntilScan(page, 50);
+  return takeWindow(page);
+}
+
+async function runUntilScan(page: Page, scan: number): Promise<void> {
+  await codeLens(page, 'Run Program').click();
+  await waitForScan(page, scan);
+}
+
+/** Waits until the graphs of Variables History cover `count` scans. */
+async function waitForScan(page: Page, count: number): Promise<void> {
+  const coverage = webview(page).locator('#coverage');
+  const deadline = Date.now() + TIMEOUT_MS;
+  while (!(parseInt(await coverage.innerText(), 10) >= count)) {
+    if (Date.now() > deadline) {
+      throw new Error(`Variables History does not reach ${count} scans: "${await coverage.innerText()}"`);
+    }
+    await page.waitForTimeout(100);
   }
+}
+
+function codeLens(page: Page, title: string): Locator {
+  return page.locator('.codelens-decoration a', { hasText: title }).first();
+}
+
+/** The page inside of the one webview that is open. */
+function webview(page: Page): FrameLocator {
+  return page.frameLocator('iframe.webview').frameLocator('iframe#active-frame');
+}
+
+interface Frame {
+  png: Buffer;
+  delayMs: number;
+}
+
+/** Makes an animated PNG of pictures with the same size. */
+function encodeApng(frames: Frame[]): Buffer {
+  const images = frames.map(({ png }) => UPNG.decode(png.buffer as ArrayBuffer));
+  const [{ width, height }] = images;
+  const pixels = images.map(image => UPNG.toRGBA8(image)[0]);
+  return Buffer.from(UPNG.encode(pixels, width, height, 0, frames.map(({ delayMs }) => delayMs)));
 }
