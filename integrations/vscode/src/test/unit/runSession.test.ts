@@ -1,264 +1,276 @@
 import * as assert from 'assert';
 import { mock } from 'node:test';
-import { RunSession, RunState, RunSessionCallbacks, RunResult, VariableInfo } from '../../runSession';
-import { LanguageClientLike } from '../../iplcEditorLogic';
+import { RunResult, RunSession, RunState } from '../../runSession';
+import { VariableHistoryModel, ViewUpdate } from '../../variableHistoryModel';
+import { FakeServer } from './fakeServer';
 
-/** Creates a mock client that records sent requests and returns configurable results. */
-function createRunMockClient(overrides?: {
-  runResult?: RunResult;
-  stepResult?: RunResult;
-}): { client: LanguageClientLike; requests: { method: string; params: unknown }[] } {
-  const requests: { method: string; params: unknown }[] = [];
+const SOURCE = 'PROGRAM main END_PROGRAM';
+const FAULT: RunResult = { ok: false, error: 'VM trap: divide by zero' };
 
-  const defaultOk: RunResult = { ok: true, variables: [], totalScans: 0 };
-
-  const client: LanguageClientLike = {
-    isRunning: () => true,
-    sendRequest: (method: string, params: unknown) => {
-      requests.push({ method, params });
-      if (method === 'ironplc/run') {
-        return Promise.resolve(overrides?.runResult ?? defaultOk);
-      }
-      if (method === 'ironplc/step') {
-        return Promise.resolve(overrides?.stepResult ?? { ...defaultOk, totalScans: 1, variables: [{ index: 0, value: '42', name: 'x', typeName: 'DINT' }] });
-      }
-      if (method === 'ironplc/stop') {
-        return Promise.resolve(defaultOk);
-      }
-      return Promise.resolve(defaultOk);
+/** A session with a server, and what it tells a person. */
+function createSession() {
+  const server = new FakeServer();
+  const model = new VariableHistoryModel(() => {});
+  const reveals: { preserveFocus: boolean }[] = [];
+  const display = {
+    model,
+    follow: async (...program: Parameters<typeof model.follow>) => model.follow(...program),
+    reveal: async (options: { preserveFocus: boolean }) => {
+      reveals.push(options);
     },
-    onDidChangeState: () => ({ dispose: () => {} }),
   };
-
-  return { client, requests };
-}
-
-function createTrackingCallbacks(): { callbacks: RunSessionCallbacks; states: RunState[]; errors: string[] } {
   const states: RunState[] = [];
-  const errors: string[] = [];
-  const callbacks: RunSessionCallbacks = {
-    onStateChange: state => states.push(state),
-    onVariablesUpdate: () => {},
-    onError: msg => errors.push(msg),
-  };
-  return { callbacks, states, errors };
+  const errors: (string | undefined)[] = [];
+  const session = new RunSession(server, display, (state, error) => {
+    states.push(state);
+    errors.push(error);
+  });
+  return { session, server, model, reveals, states, errors };
 }
 
-/** Runs `count` step intervals, and the answers that arrive during them. */
-async function passStepIntervals(count: number): Promise<void> {
-  for (let i = 0; i < count; i++) {
+/** A session whose program runs, with the row of `n` on screen. */
+async function startSession() {
+  const started = createSession();
+  await started.session.start('main.st', SOURCE);
+  await started.model.setOnScreen(['n']);
+  return started;
+}
+
+/** Lets time pass, and the answers arrive that are due in it. */
+async function pass(milliseconds: number): Promise<void> {
+  for (let i = 0; i < milliseconds; i += 100) {
     mock.timers.tick(100);
     await new Promise(resolve => setImmediate(resolve));
   }
 }
 
-/** A session that has started, and whose steps wait until they are answered. */
-async function startWithHeldSteps() {
-  const answers: ((result: RunResult) => void)[] = [];
-  const { client: answering } = createRunMockClient();
-  const client: LanguageClientLike = {
-    ...answering,
-    sendRequest: (method: string, params: unknown) => method === 'ironplc/step'
-      ? new Promise(resolve => answers.push(resolve))
-      : answering.sendRequest(method, params),
-  };
-  const { callbacks, errors } = createTrackingCallbacks();
-  const updates: { variables: VariableInfo[]; totalScans: number }[] = [];
-  const session = new RunSession(client, {
-    ...callbacks,
-    onVariablesUpdate: (variables, totalScans) => updates.push({ variables, totalScans }),
-  });
-  await session.start('PROGRAM main END_PROGRAM');
-  return { session, answers, errors, updates };
+function value({ values }: ViewUpdate, name: string): string | undefined {
+  return values.find(({ evaluateName }) => evaluateName === name)?.value;
 }
 
 suite('RunSession', () => {
-  test('start_when_valid_source_then_transitions_to_running', async () => {
-    const { client } = createRunMockClient();
-    const { callbacks, states } = createTrackingCallbacks();
-    const session = new RunSession(client, callbacks);
-
-    await session.start('PROGRAM main END_PROGRAM');
-
-    assert.strictEqual(session.getState(), 'running');
-    assert.ok(states.includes('running'));
-    session.dispose();
-  });
-
-  test('start_when_compile_error_then_transitions_to_error', async () => {
-    const { client } = createRunMockClient({
-      runResult: { ok: false, variables: [], totalScans: 0, error: 'Syntax error' },
-    });
-    const { callbacks, states, errors } = createTrackingCallbacks();
-    const session = new RunSession(client, callbacks);
-
-    await session.start('INVALID');
-
-    assert.strictEqual(session.getState(), 'error');
-    assert.ok(states.includes('error'));
-    assert.ok(errors.some(e => e.includes('Syntax error')));
-    session.dispose();
-  });
-
-  test('start_when_called_sends_run_request', async () => {
-    const { client, requests } = createRunMockClient();
-    const { callbacks } = createTrackingCallbacks();
-    const session = new RunSession(client, callbacks);
-
-    await session.start('PROGRAM main END_PROGRAM');
-
-    const runReqs = requests.filter(r => r.method === 'ironplc/run');
-    assert.strictEqual(runReqs.length, 1);
-    assert.deepStrictEqual((runReqs[0].params as Record<string, unknown>).source, 'PROGRAM main END_PROGRAM');
-    session.dispose();
-  });
-
-  test('pause_when_running_then_transitions_to_paused', async () => {
-    const { client } = createRunMockClient();
-    const { callbacks } = createTrackingCallbacks();
-    const session = new RunSession(client, callbacks);
-
-    await session.start('PROGRAM main END_PROGRAM');
-    session.pause();
-
-    assert.strictEqual(session.getState(), 'paused');
-    session.dispose();
-  });
-
-  test('pause_when_idle_then_stays_idle', () => {
-    const { client } = createRunMockClient();
-    const { callbacks } = createTrackingCallbacks();
-    const session = new RunSession(client, callbacks);
-
-    session.pause();
-
-    assert.strictEqual(session.getState(), 'idle');
-    session.dispose();
-  });
-
-  test('resume_when_paused_then_transitions_to_running', async () => {
-    const { client } = createRunMockClient();
-    const { callbacks } = createTrackingCallbacks();
-    const session = new RunSession(client, callbacks);
-
-    await session.start('PROGRAM main END_PROGRAM');
-    session.pause();
-    session.resume();
-
-    assert.strictEqual(session.getState(), 'running');
-    session.dispose();
-  });
-
-  test('resume_when_idle_then_stays_idle', () => {
-    const { client } = createRunMockClient();
-    const { callbacks } = createTrackingCallbacks();
-    const session = new RunSession(client, callbacks);
-
-    session.resume();
-
-    assert.strictEqual(session.getState(), 'idle');
-    session.dispose();
-  });
-
-  test('stop_when_running_then_sends_stop_and_transitions_to_idle', async () => {
-    const { client, requests } = createRunMockClient();
-    const { callbacks } = createTrackingCallbacks();
-    const session = new RunSession(client, callbacks);
-
-    await session.start('PROGRAM main END_PROGRAM');
-    await session.stop();
-
-    assert.strictEqual(session.getState(), 'idle');
-    const stopReqs = requests.filter(r => r.method === 'ironplc/stop');
-    assert.strictEqual(stopReqs.length, 1);
-    session.dispose();
-  });
-
-  test('stop_when_idle_then_stays_idle', async () => {
-    const { client, requests } = createRunMockClient();
-    const { callbacks } = createTrackingCallbacks();
-    const session = new RunSession(client, callbacks);
-
-    await session.stop();
-
-    assert.strictEqual(session.getState(), 'idle');
-    const stopReqs = requests.filter(r => r.method === 'ironplc/stop');
-    assert.strictEqual(stopReqs.length, 0);
-    session.dispose();
-  });
-
-  test('getState_when_initial_then_returns_idle', () => {
-    const { client } = createRunMockClient();
-    const { callbacks } = createTrackingCallbacks();
-    const session = new RunSession(client, callbacks);
-
-    assert.strictEqual(session.getState(), 'idle');
-    session.dispose();
-  });
-
-  test('start_when_already_running_then_stops_previous_and_starts_new', async () => {
-    const { client, requests } = createRunMockClient();
-    const { callbacks } = createTrackingCallbacks();
-    const session = new RunSession(client, callbacks);
-
-    await session.start('PROGRAM first END_PROGRAM');
-    await session.start('PROGRAM second END_PROGRAM');
-
-    const runReqs = requests.filter(r => r.method === 'ironplc/run');
-    assert.strictEqual(runReqs.length, 2);
-    assert.strictEqual(session.getState(), 'running');
-    session.dispose();
-  });
-});
-
-suite('RunSession steps', () => {
-  const x: VariableInfo = { index: 0, value: '7', name: 'x', typeName: 'DINT' };
-
   setup(() => mock.timers.enable({ apis: ['setInterval'] }));
   teardown(() => mock.timers.reset());
 
+  test('getState_when_no_program_started_then_idle', () => {
+    assert.strictEqual(createSession().session.getState(), 'idle');
+  });
+
+  test('start_when_program_compiles_then_runs_it', async () => {
+    const { session, server, states } = createSession();
+
+    await session.start('main.st', SOURCE);
+    await pass(300);
+
+    assert.deepStrictEqual(server.requests[0], {
+      method: 'ironplc/run',
+      params: { source: SOURCE, cycleTimeUs: 100_000 },
+    });
+    assert.strictEqual(session.getState(), 'running');
+    assert.deepStrictEqual(states, ['running']);
+    assert.strictEqual(server.count('ironplc/step'), 3);
+  });
+
+  test('start_when_program_compiles_then_shows_it_and_leaves_focus_alone', async () => {
+    const { session, model, reveals } = createSession();
+
+    await session.start('main.st', SOURCE);
+
+    const shown = model.everything()!;
+    assert.strictEqual(shown.program, 'main.st');
+    assert.strictEqual(shown.state, 'Running');
+    assert.deepStrictEqual(shown.variables!.map(v => v.name), ['n', 'on']);
+    assert.deepStrictEqual(reveals, [{ preserveFocus: true }]);
+  });
+
+  test('start_when_program_does_not_compile_then_shows_why_and_runs_nothing', async () => {
+    const { session, server, model, reveals, errors } = createSession();
+    server.runResult = { ok: false, error: 'Syntax error' };
+
+    await session.start('main.st', SOURCE);
+    await pass(1000);
+
+    assert.strictEqual(session.getState(), 'notStarted');
+    assert.deepStrictEqual(errors, ['Syntax error']);
+    const shown = model.everything()!;
+    assert.strictEqual(shown.program, 'main.st');
+    assert.strictEqual(shown.state, 'Did not start');
+    assert.strictEqual(shown.error, 'Syntax error');
+    assert.deepStrictEqual(shown.values, []);
+    assert.strictEqual(reveals.length, 1);
+    assert.strictEqual(server.requests.length, 1);
+  });
+
+  test('start_when_other_program_runs_then_ends_that_first', async () => {
+    const { session, server, model } = await startSession();
+
+    await session.start('other.st', SOURCE);
+
+    const programs = server.requests.map(r => r.method).filter(m => /run|stop/.test(m));
+    assert.deepStrictEqual(programs, ['ironplc/run', 'ironplc/stop', 'ironplc/run']);
+    assert.strictEqual(session.getState(), 'running');
+    assert.strictEqual(model.everything()!.program, 'other.st');
+  });
+
+  test('start_when_called_twice_at_once_then_runs_one_scan_at_a_time', async () => {
+    const { session, server } = createSession();
+
+    await Promise.all([session.start('main.st', SOURCE), session.start('main.st', SOURCE)]);
+    await pass(300);
+
+    assert.strictEqual(server.count('ironplc/step'), 3);
+  });
+
+  test('step_when_program_runs_then_shows_values_every_500_ms', async () => {
+    const { server, model } = await startSession();
+    const asked = server.asked.length;
+
+    await pass(400);
+    assert.strictEqual(server.asked.length, asked);
+    await pass(600);
+
+    assert.strictEqual(server.asked.length, asked + 2);
+    assert.strictEqual(value(model.everything()!, 'n'), '10');
+  });
+
   test('step_when_last_not_answered_then_sends_no_other', async () => {
-    const { session, answers } = await startWithHeldSteps();
+    const { server } = await startSession();
+    server.holdSteps = true;
 
-    await passStepIntervals(5);
+    await pass(500);
 
-    assert.strictEqual(answers.length, 1);
-    session.dispose();
+    assert.strictEqual(server.count('ironplc/step'), 1);
   });
 
   test('step_when_last_answered_then_sends_next', async () => {
-    const { session, answers } = await startWithHeldSteps();
+    const { server } = await startSession();
+    server.holdSteps = true;
 
-    await passStepIntervals(3);
-    answers[0]({ ok: true, variables: [x], totalScans: 1 });
-    await passStepIntervals(3);
+    await pass(300);
+    server.answerStep({ ok: true });
+    await pass(300);
 
-    assert.strictEqual(answers.length, 2);
-    session.dispose();
+    assert.strictEqual(server.count('ironplc/step'), 2);
   });
 
-  test('step_when_slow_step_faults_then_one_error_and_values_at_fault', async () => {
-    const { session, answers, errors, updates } = await startWithHeldSteps();
+  test('step_when_scan_faults_then_shows_why_and_values_at_fault', async () => {
+    const { session, server, model, errors } = await startSession();
+    server.holdSteps = true;
 
-    await passStepIntervals(3);
-    answers[0]({ ok: false, variables: [x], totalScans: 4, error: 'VM trap' });
-    await passStepIntervals(6);
+    await pass(300);
+    server.answerStep(FAULT);
+    await pass(1000);
 
-    assert.strictEqual(session.getState(), 'error');
-    assert.strictEqual(answers.length, 1);
-    assert.deepStrictEqual(errors, ['VM trap']);
-    assert.deepStrictEqual(updates, [{ variables: [x], totalScans: 4 }]);
-    session.dispose();
+    assert.strictEqual(session.getState(), 'fault');
+    assert.strictEqual(server.count('ironplc/step'), 1);
+    assert.deepStrictEqual(errors, [undefined, 'VM trap: divide by zero']);
+    const shown = model.everything()!;
+    assert.strictEqual(shown.state, 'Stopped at a fault');
+    assert.strictEqual(shown.error, 'VM trap: divide by zero');
+    assert.strictEqual(value(shown, 'n'), '1');
   });
 
-  test('step_when_answer_has_no_variables_then_shows_none', async () => {
-    const { session, answers, updates } = await startWithHeldSteps();
+  test('pause_when_running_then_shows_values_and_runs_no_scan', async () => {
+    const { session, server, model } = await startSession();
+    await pass(300);
 
-    await passStepIntervals(1);
-    answers[0]({ ok: true, totalScans: 1 });
-    await passStepIntervals(4);
+    await session.pause();
+    await pass(1000);
 
-    assert.deepStrictEqual(updates, [{ variables: [], totalScans: 1 }]);
+    assert.strictEqual(session.getState(), 'paused');
+    assert.strictEqual(server.count('ironplc/step'), 3);
+    assert.strictEqual(model.everything()!.state, 'Paused');
+    assert.strictEqual(value(model.everything()!, 'n'), '3');
+  });
+
+  test('pause_when_idle_then_stays_idle', async () => {
+    const { session, states } = createSession();
+
+    await session.pause();
+
+    assert.deepStrictEqual(states, []);
+  });
+
+  test('resume_when_paused_then_runs_on', async () => {
+    const { session, server } = await startSession();
+    await session.pause();
+
+    session.resume();
+    await pass(200);
+
+    assert.strictEqual(session.getState(), 'running');
+    assert.strictEqual(server.count('ironplc/step'), 2);
+  });
+
+  test('resume_when_idle_then_stays_idle', () => {
+    const { session, states } = createSession();
+
+    session.resume();
+
+    assert.deepStrictEqual(states, []);
+  });
+
+  test('stop_when_running_then_keeps_the_value_of_every_variable', async () => {
+    const { session, server, model } = await startSession();
+    await pass(300);
+
+    const stopped = session.stop();
+    await pass(1000);
+    await stopped;
+
+    assert.strictEqual(session.getState(), 'ended');
+    assert.deepStrictEqual(server.requests.slice(-2).map(r => r.method), [
+      'ironplc/variableHistory',
+      'ironplc/stop',
+    ]);
+    assert.strictEqual(server.count('ironplc/step'), 3);
+    const shown = model.everything()!;
+    assert.strictEqual(shown.state, 'Ended');
+    assert.strictEqual(value(shown, 'n'), '3');
+    assert.strictEqual(value(shown, 'on'), 'TRUE');
+    assert.deepStrictEqual(shown.values[0].points.map(point => point.scan), [0, 1, 2, 3]);
+  });
+
+  test('stop_when_paused_then_ends_program', async () => {
+    const { session, server } = await startSession();
+    await session.pause();
+
+    await session.stop();
+
+    assert.strictEqual(session.getState(), 'ended');
+    assert.strictEqual(server.count('ironplc/stop'), 1);
+  });
+
+  test('stop_when_no_program_runs_then_sends_nothing', async () => {
+    const { session, server, states } = createSession();
+
+    await session.stop();
+
+    assert.deepStrictEqual(server.requests, []);
+    assert.deepStrictEqual(states, []);
+  });
+
+  test('stop_when_last_step_faults_then_fault_stays_on_display', async () => {
+    const { session, server, model } = await startSession();
+    server.holdSteps = true;
+    await pass(100);
+
+    const stopped = session.stop();
+    server.answerStep(FAULT);
+    await stopped;
+
+    assert.strictEqual(session.getState(), 'fault');
+    assert.strictEqual(server.count('ironplc/stop'), 0);
+    assert.strictEqual(model.everything()!.error, 'VM trap: divide by zero');
+  });
+
+  test('dispose_when_running_then_sends_nothing_more', async () => {
+    const { session, server } = await startSession();
+    const sent = server.requests.length;
+
     session.dispose();
+    await pass(1000);
+
+    assert.strictEqual(server.requests.length, sent);
   });
 });

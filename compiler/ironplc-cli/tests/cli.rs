@@ -860,8 +860,10 @@ fn check_when_twincat_solution_declares_interface_then_ok() -> Result<(), Box<dy
 }
 
 /// `Tc2_Utilities` activation from the project file alone: a realistic
-/// TwinCAT solution whose `.plcproj` declares a `<PlaceholderReference>` to
-/// `Tc2_Utilities`, whose `MAIN` calls `LREAL_TO_FMTSTR`. The check passes
+/// TwinCAT solution whose `.plcproj` declares `<PlaceholderReference>`s to
+/// `Tc2_Standard`, `Tc2_System` and `Tc2_Utilities`, whose `MAIN` calls
+/// `LREAL_TO_FMTSTR`, the four `*_TO_HEXSTR` functions, `F_LTrim` and
+/// `F_RTrim` by name, as TcUnit does. The check passes
 /// with no `--library` flag — activation comes from the reference, matching
 /// how real TwinCAT projects state their `Tc2_Utilities` dependency.
 #[test]
@@ -879,9 +881,9 @@ fn check_when_twincat_solution_references_tc2_utilities_then_ok(
 }
 
 /// Negative control for the test above: the identical solution with the
-/// `<PlaceholderReference>` removed must fail — `Tc2_Utilities` is
-/// reference-activated only (dormant by default, never implicit), so
-/// `LREAL_TO_FMTSTR` no longer resolves.
+/// `Tc2_Utilities` `<PlaceholderReference>` removed (the other references
+/// stay) must fail — `Tc2_Utilities` is reference-activated only (dormant
+/// by default, never implicit), so its functions no longer resolve.
 #[test]
 fn check_when_twincat_solution_tc2_utilities_reference_removed_then_undefined(
 ) -> Result<(), Box<dyn std::error::Error>> {
@@ -898,12 +900,13 @@ fn check_when_twincat_solution_tc2_utilities_reference_removed_then_undefined(
         .join("PlcFormat.plcproj");
     let content = std::fs::read_to_string(&plcproj)?;
     let start = content
-        .find("<PlaceholderReference")
-        .expect("fixture .plcproj must contain a PlaceholderReference element");
+        .find("<PlaceholderReference Include=\"Tc2_Utilities\">")
+        .expect("fixture .plcproj must reference Tc2_Utilities");
     let end_tag = "</PlaceholderReference>";
-    let end = content
-        .find(end_tag)
-        .expect("fixture .plcproj must close the PlaceholderReference element")
+    let end = start
+        + content[start..]
+            .find(end_tag)
+            .expect("fixture .plcproj must close the Tc2_Utilities reference")
         + end_tag.len();
     std::fs::write(
         &plcproj,
@@ -916,7 +919,11 @@ fn check_when_twincat_solution_tc2_utilities_reference_removed_then_undefined(
         .arg("--profile")
         .arg("twincat")
         .arg(temp.path());
-    cmd.assert().failure();
+    cmd.assert()
+        .failure()
+        .stderr(predicate::str::contains("P4017"))
+        .stderr(predicate::str::contains("function=LREAL_TO_FMTSTR"))
+        .stderr(predicate::str::contains("function=BYTE_TO_HEXSTR"));
 
     Ok(())
 }

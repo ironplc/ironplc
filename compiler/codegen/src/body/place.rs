@@ -21,7 +21,7 @@ use ironplc_ir::{Id, SourceSpan};
 
 use super::expr::emit_expr;
 use super::instance_path::through_instances;
-use super::{constant, instance_field, op_type, stored_field, stored_variable};
+use super::{constant, op_type, stored_variable};
 use crate::access::{Access, Field, Index, Named};
 use crate::compile::{CompileContext, OpWidth, Signedness, VarTypeInfo};
 use crate::compile_element_region::{element_region, ElementRegion};
@@ -30,6 +30,7 @@ use crate::compile_string_place::StringPlace;
 use crate::compile_struct::walk_struct_chain;
 use crate::compile_subscript::Subscript;
 use crate::emit::Emitter;
+use crate::field_access::{body_instance_field, stored_field, FieldOf};
 use crate::held_instances::layout_of_type;
 use ironplc_container::SlotIndex;
 
@@ -340,13 +341,13 @@ pub(super) fn instance_slot<'l>(
 /// The field of an instance this backend reaches as a variable, other than
 /// the current instance, that `place` is (`f.p`), when the field holds a
 /// structure or an array in a run of the data region of its own
-/// (`held_instances.rs`): the field's slot, which holds the run's offset,
-/// and the descriptor that sizes the run. `None` for any other place.
+/// (`held_instances.rs`): the field, which holds the run's offset, and the
+/// descriptor that sizes the run. `None` for any other place.
 pub(super) fn instance_region<'l>(
     lowering: &'l Program,
     ctx: &CompileContext,
     place: &'l LoweredPlace,
-) -> Option<(Place<LoweredSubscript<'l>>, u16)> {
+) -> Option<(FieldOf<LoweredSubscript<'l>>, u16)> {
     let Access::Field(field) = access(lowering, ctx, place)? else {
         return None;
     };
@@ -359,7 +360,8 @@ pub(super) fn instance_region<'l>(
         .iter()
         .find(|region| region.field == field.idx && !region.string)?
         .desc_index;
-    Some((Place::fb_field(ctx, &field).ok()??, desc_index))
+    let (field, _) = FieldOf::resolve(ctx, &field).ok()??;
+    Some((field, desc_index))
 }
 
 /// Where codegen's layout stores the string `place`: a string variable, an
@@ -411,11 +413,12 @@ fn instance_string<'l>(
     }) else {
         return Ok(None);
     };
-    let (Some(slot), Some(scratch)) = (Place::fb_field(ctx, field)?, ctx.region_scratch()) else {
+    let (Some((held, _)), Some(scratch)) = (FieldOf::resolve(ctx, field)?, ctx.region_scratch())
+    else {
         return Err(no_storage(span));
     };
     Ok(Some(StringPlace::instance_field(
-        slot,
+        held,
         scratch,
         desc_index,
         span.clone(),
@@ -436,7 +439,7 @@ fn access<'l>(
 ) -> Option<LoweredAccess<'l>> {
     let types = lowering.types();
     let root = lowering.variables().get(place.root())?;
-    let (mut access, mut ty, path) = match instance_field(lowering, root.ty(), place.path()) {
+    let (mut access, mut ty, path) = match body_instance_field(lowering, root.ty(), place.path()) {
         // A field of the program instance, as `init` reaches it: through the
         // copy slots of the instances it holds (`instance_path.rs`).
         Some((instance, field, rest))

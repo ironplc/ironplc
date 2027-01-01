@@ -15,6 +15,7 @@ use crate::compile::{CompileContext, VarTypeInfo};
 use crate::compile_expr::emit_truncation;
 use crate::compile_subscript::Subscript;
 use crate::emit::Emitter;
+use crate::field_access::InstanceField;
 use crate::held_instances::reached_access;
 
 /// A call of a function block instance, whose instance is on the stack
@@ -68,7 +69,7 @@ impl FbCallSite {
         if let Some(field_type) = self.field_types.get(&field) {
             emit_truncation(emitter, *field_type);
         }
-        emitter.emit_fb_store_param(*index);
+        InstanceField::at(*index).emit_store_keeping(emitter);
         Ok(())
     }
 

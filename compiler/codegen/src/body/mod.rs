@@ -13,9 +13,8 @@
 
 use ironplc_ir::lowered::Program;
 use ironplc_ir::lowered::{
-    Arg, Callee, Const, Expr, ExprKind, FieldIdx, NarrowWidth, Nullability, Place as LoweredPlace,
-    PouId, Projection, ScalarType, Signedness as LoweredSignedness, Stmt, StmtKind, TypeId,
-    TypeKind, VarId,
+    Arg, Callee, Const, Expr, ExprKind, NarrowWidth, Place as LoweredPlace, PouId, Projection,
+    ScalarType, Signedness as LoweredSignedness, Stmt, StmtKind, VarId,
 };
 use ironplc_ir::SourceSpan;
 use ironplc_ir::{Diagnostic, Label};
@@ -25,6 +24,7 @@ use crate::compile::{CompileContext, OpType, OpWidth, Signedness, UserFunctionIn
 use crate::compile_subscript::subscript_check;
 use crate::compile_user_call::passes_by_reference;
 use crate::emit::Emitter;
+use crate::field_access::{body_instance_field, stored_field};
 use crate::layout::names::ScopeId;
 
 mod aggregate;
@@ -344,7 +344,7 @@ pub(super) fn stored(
     if place.path().is_empty() {
         return stored_variable(lowering, ctx, place.root());
     }
-    let (instance, field, rest) = instance_field(lowering, root.ty(), place.path())?;
+    let (instance, field, rest) = body_instance_field(lowering, root.ty(), place.path())?;
     if !rest.is_empty() {
         return None;
     }
@@ -358,46 +358,6 @@ pub(super) fn stored_variable(
     var: VarId,
 ) -> Option<Named> {
     crate::layout::pous::named(lowering, var).filter(|named| ctx.has_slot(named))
-}
-
-/// The field `field` of an instance of `instance`, when the layout keeps a
-/// slot for it while the instance's body runs.
-pub(super) fn stored_field(
-    lowering: &Program,
-    ctx: &CompileContext,
-    instance: TypeId,
-    field: FieldIdx,
-) -> Option<Named> {
-    let declared = lowering
-        .types()
-        .fields(instance)?
-        .get(field.index() as usize)?;
-    let named = crate::layout::pous::named_field(instance, field, declared);
-    ctx.has_slot(&named).then_some(named)
-}
-
-/// When `path` starts by reaching a field of an instance: of the current
-/// instance through the instance parameter, of type `root`, or of a program
-/// instance through the instance itself, as `init` reaches it, running in no
-/// body. Gives the instance's type, that field, and the projections after
-/// it; `None` for any other path.
-pub(super) fn instance_field<'p>(
-    lowering: &Program,
-    root: TypeId,
-    path: &'p [Projection],
-) -> Option<(TypeId, FieldIdx, &'p [Projection])> {
-    match path {
-        [Projection::Deref, Projection::Field(field), rest @ ..] if is_instance(lowering, root) => {
-            let (instance, _) = lowering.types().reference(root)?;
-            Some((instance, *field, rest))
-        }
-        [Projection::Field(field), rest @ ..]
-            if matches!(lowering.types().kind(root), Some(TypeKind::Program { .. })) =>
-        {
-            Some((root, *field, rest))
-        }
-        _ => None,
-    }
 }
 
 /// The POU whose body is compiled in the current scope; `None` outside any
@@ -496,21 +456,6 @@ pub(super) fn read(expr: &Expr) -> Option<&LoweredPlace> {
         | ExprKind::RefTo(_)
         | ExprKind::Null => None,
     }
-}
-
-/// Whether a variable of type `ty` is the instance parameter of a body, the
-/// non-null reference to a program or function block through which the body
-/// reaches its own fields. A `REF_TO` is nullable, and lowering binds no
-/// other non-null reference yet, so no other variable is one.
-fn is_instance(lowering: &Program, ty: TypeId) -> bool {
-    let types = lowering.types();
-    types.reference(ty).is_some_and(|(target, nullability)| {
-        nullability == Nullability::NonNull
-            && matches!(
-                types.kind(target),
-                Some(TypeKind::Program { .. } | TypeKind::FunctionBlock { .. })
-            )
-    })
 }
 
 /// The operation type this backend computes a value of `ty` at. A `BOOL` is

@@ -24,6 +24,8 @@ The level is reported when:
 
 - it is the first level and names no library or project the build knows
   (``Nonsense.SysTypes.RTS_IEC_HANDLE``)
+- it is the first level and names a library by its name, and the project
+  references that library by a different ``<Namespace>``
 - it is a later level and the library before it references nothing by that
   namespace (``SysFile.CmpErrors.RTS_IEC_HANDLE``, since ``SysFile`` does not
   reference ``CmpErrors``)

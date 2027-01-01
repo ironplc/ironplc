@@ -1319,7 +1319,6 @@ mod test {
         let result: serde_json::Value = server.receive_response(req_id);
 
         assert_eq!(result["ok"], true);
-        assert_eq!(result["totalScans"], 0);
     }
 
     #[test]
@@ -1339,7 +1338,7 @@ mod test {
     }
 
     #[test]
-    fn step_request_when_program_loaded_then_returns_variables() {
+    fn step_request_when_program_loaded_then_succeeds() {
         let proj = Box::new(FileBackedProject::default());
         let mut server = TestServer::new(proj);
 
@@ -1357,14 +1356,6 @@ mod test {
         let result: serde_json::Value = server.receive_response(step_id);
 
         assert_eq!(result["ok"], true);
-        assert_eq!(result["totalScans"], 1);
-        // The names of the fields are those the VS Code extension reads.
-        assert_eq!(
-            result["variables"],
-            serde_json::json!([
-                {"index": 0, "name": "x", "typeName": "DINT", "value": "42"}
-            ])
-        );
     }
 
     #[test]

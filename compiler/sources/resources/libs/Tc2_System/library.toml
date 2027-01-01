@@ -1,15 +1,18 @@
 name = "Tc2_System"
 vendor = "Beckhoff Automation GmbH"
 default_version = "1.0.0"
-# Two global constants and one data type mirroring the TwinCAT Tc2_System
-# PLC library interface. `PI` is the mathematical constant pi -- a Tier A,
-# math-dictated fact rather than a copied expression -- authored to LREAL
-# precision. `MAX_STRING_LENGTH` (UDINT, 255) and `T_MaxString`, a string of
-# that length, are authored per specs/steering/compatibility-library-authoring.md
-# from the clean-room spec at specs/design/library-interfaces/tc2-system.md,
-# which is the sole input to these declarations. Reference-activated only (a
-# .plcproj reference or --library Tc2_System). No bindings table.
+# Global constants, a data type and a function mirroring the TwinCAT
+# Tc2_System PLC library interface. `PI` is the mathematical constant pi -- a
+# Tier A, math-dictated fact rather than a copied expression -- authored to
+# LREAL precision. `MAX_STRING_LENGTH` (UDINT, 255), `T_MaxString`, a string
+# of that length, the seven `ADSLOG_MSGTYPE_*` message types (DWORD) and
+# `ADSLOGSTR`, which logs nothing in IronPLC and returns 0, are authored per
+# specs/steering/compatibility-library-authoring.md from the clean-room spec
+# at specs/design/library-interfaces/tc2-system.md, which is the sole input
+# to these declarations. Reference-activated only (a .plcproj reference or
+# --library Tc2_System). No bindings table.
 references = [
-  "https://infosys.beckhoff.com/english.php?content=../content/1033/tcplclib_tc2_system/31084171.html&id= -- TwinCAT Tc2_System PLC library: global constants (PI, MAX_STRING_LENGTH)",
+  "https://infosys.beckhoff.com/english.php?content=../content/1033/tcplclib_tc2_system/31084171.html&id= -- TwinCAT Tc2_System PLC library: global constants (PI, MAX_STRING_LENGTH, ADSLOG_MSGTYPE_*)",
   "https://infosys.beckhoff.com/content/1033/tcplclib_tc2_system/31062795.html -- TwinCAT Tc2_System PLC library: T_MaxString data type",
+  "https://infosys.beckhoff.com/content/1033/tcplclib_tc2_system/31033611.html -- TwinCAT Tc2_System PLC library: ADSLOGSTR function",
 ]

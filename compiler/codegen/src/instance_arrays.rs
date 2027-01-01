@@ -2,10 +2,10 @@
 //!
 //! The layout keeps an array of instances as one run of the data region:
 //! each element an instance, its fields then what they hold, one after
-//! another at a fixed stride (`Region::instances`). The array's slot holds
-//! the data offset of its first element, and the setup stores the offset of
-//! what each element's fields hold in those fields, as it does for an
-//! instance variable (REQ-LOW-codegen-231).
+//! another at a fixed stride (`layout/instance_run.rs`). The array's slot
+//! holds the data offset of its first element, and the setup stores the
+//! offset of what each element's fields hold in those fields, as it does
+//! for an instance variable (REQ-LOW-codegen-231).
 //!
 //! An element, `timers[i]`, is the instance at the array's offset plus the
 //! position its subscripts give, checked against the array
@@ -27,6 +27,7 @@ use crate::compile_element_region::{emit_offset_in, IndexedArray};
 use crate::compile_subscript::Subscript;
 use crate::emit::Emitter;
 use crate::held_instances::{InstanceAt, InstanceBlock, Reached};
+use crate::layout::array_slots;
 
 /// The layout of an array of function block instances.
 #[derive(Clone, Debug, PartialEq)]
@@ -50,7 +51,7 @@ impl FbArrayInfo {
     /// How many slots the elements and what they hold take, one after
     /// another from the first element's data offset on.
     pub(crate) fn slots(&self) -> Option<u32> {
-        self.elements.checked_mul(self.first.bytes)?.checked_div(8)
+        array_slots(self.first.bytes, self.elements)
     }
 }
 

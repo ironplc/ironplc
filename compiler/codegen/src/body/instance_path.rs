@@ -15,13 +15,12 @@
 //! A copy slot only holds what a call gave it while the block's body runs,
 //! and `init` runs before any body, so filling it in disturbs no call.
 
-use ironplc_container::VarIndex;
 use ironplc_ir::lowered::{FieldIdx, Place, Program, Projection, TypeId, TypeKind};
 
-use super::{instance_field, stored_field};
 use crate::access::Named;
 use crate::compile::CompileContext;
 use crate::emit::Emitter;
+use crate::field_access::{body_instance_field, stored_field, BodyField};
 use crate::held_instances::{block_of, held_at, layout_of_type, slot_of, DataOffset};
 
 /// The variable a place inside a field of the program instance starts at, as
@@ -45,7 +44,7 @@ pub(super) struct InstancePath<'p> {
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Step {
     data_offset: DataOffset,
-    slot: VarIndex,
+    field: BodyField,
 }
 
 /// The variable the place `field` of the program instance of type `program`,
@@ -102,7 +101,7 @@ pub(super) fn through_instances<'p>(
         };
         path.steps.push(Step {
             data_offset: offset,
-            slot,
+            field: BodyField::in_slot(slot),
         });
         path.ty = types.fields(path.ty)?.get(inner.index() as usize)?.ty;
         path.name = name;
@@ -119,7 +118,7 @@ pub(super) fn steps(lowering: &Program, ctx: &CompileContext, place: &Place) -> 
     let Some(root) = lowering.variables().get(place.root()) else {
         return Vec::new();
     };
-    match instance_field(lowering, root.ty(), place.path()) {
+    match body_instance_field(lowering, root.ty(), place.path()) {
         Some((program, field, rest))
             if matches!(types.kind(root.ty()), Some(TypeKind::Program { .. })) =>
         {
@@ -136,6 +135,6 @@ pub(super) fn emit_steps(emitter: &mut Emitter, ctx: &mut CompileContext, steps:
     for step in steps {
         let data_offset = ctx.add_i32_constant(step.data_offset as i32);
         emitter.emit_load_const_i32(data_offset);
-        emitter.emit_store_var_i32(step.slot);
+        step.field.emit_hold(emitter);
     }
 }

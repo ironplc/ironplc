@@ -23,11 +23,11 @@ const PROGRAM_RE = /^\s*PROGRAM\s+(\w+)/i;
  * Find PROGRAM declarations in the given source text and return code lens
  * descriptors for each one, reflecting the current run session state.
  *
- * When the session is `idle` or `error`, each PROGRAM line gets a single
- * "Run Program" lens. When `running`, the line gets "Pause" and "Stop"
- * lenses. When `paused`, the line gets "Resume" and "Stop" lenses. Pause and
- * stop lenses take no arguments; the run lens carries the program name so
- * it can be surfaced to the run command.
+ * When `running`, each PROGRAM line gets "Pause" and "Stop" lenses. When
+ * `paused`, it gets "Resume" and "Stop" lenses. In every other state no program
+ * runs, and it gets a single "Run Program" lens. Pause and stop lenses take no
+ * arguments; the run lens carries the program name so it can be surfaced to
+ * the run command.
  *
  * Returning two lenses at the same range is deliberate, not a layout
  * accident: VS Code renders multiple CodeLens objects sharing a range as

@@ -1,0 +1,103 @@
+/* Every colour is one of VS Code's own, so that all themes work. */
+
+@import "uplot/dist/uPlot.min.css";
+
+body {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: 100vh;
+  margin: 0;
+  padding: 0;
+}
+
+#hint,
+header {
+  margin: 0;
+  padding: 6px 12px;
+}
+
+#program {
+  font-weight: bold;
+}
+
+#state,
+#coverage,
+.type {
+  color: var(--vscode-descriptionForeground);
+}
+
+#coverage {
+  margin-left: 12px;
+}
+
+#error {
+  margin: 4px 0 0;
+  color: var(--vscode-errorForeground);
+}
+
+#error:empty {
+  display: none;
+}
+
+/* The rows scroll below the header, which keeps a fault in sight. */
+main {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* Fixed, so that the columns do not move when a value gets longer. */
+table {
+  table-layout: fixed;
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: 3px 12px;
+  border-bottom: 1px solid var(--vscode-panel-border);
+  overflow-wrap: anywhere;
+  text-align: left;
+  vertical-align: top;
+}
+
+tbody th {
+  font-weight: normal;
+}
+
+.value {
+  font-family: var(--vscode-editor-font-family);
+  white-space: pre-wrap;
+}
+
+#historyColumn {
+  width: 45%;
+}
+
+/* A sparkline is no higher than a line of text. */
+.history {
+  padding-top: 1px;
+  padding-bottom: 1px;
+}
+
+.u-hz .u-cursor-x {
+  border-right-style: solid;
+  border-color: var(--vscode-descriptionForeground);
+}
+
+/* Placed in the window, in front of the rows. */
+.hover {
+  position: fixed;
+  z-index: 1;
+  box-sizing: border-box;
+  /* As wide as its text, also where little room is left beside it. */
+  width: max-content;
+  max-width: 300px;
+  padding: 4px 8px;
+  border: 1px solid var(--vscode-editorHoverWidget-border);
+  background: var(--vscode-editorHoverWidget-background);
+  color: var(--vscode-editorHoverWidget-foreground);
+  pointer-events: none;
+}

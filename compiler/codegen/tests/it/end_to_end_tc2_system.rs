@@ -138,3 +138,75 @@ END_PROGRAM",
     assert_eq!(snapshot.read("s"), text("qualified"));
     assert_eq!(snapshot.read_as::<u32>("size"), 256);
 }
+
+/// IronPLC's `ADSLOGSTR` logs nothing and returns 0, the documented result
+/// on success, for every message type (`MSGBOX` included). The call is
+/// written as TcUnit writes it, with named arguments and the result kept.
+#[test]
+fn end_to_end_when_adslogstr_called_then_returns_zero_and_changes_nothing() {
+    let snapshot = run_with_tc2_system(
+        "PROGRAM main
+VAR
+    format : T_MaxString := 'Test %s finished';
+    argument : T_MaxString := 'A';
+    error_result : DINT := -1;
+    box_result : DINT := -1;
+    positional_result : DINT := -1;
+END_VAR
+error_result := ADSLOGSTR(msgCtrlMask := ADSLOG_MSGTYPE_ERROR,
+                          msgFmtStr := format,
+                          strArg := argument);
+box_result := ADSLOGSTR(msgCtrlMask := ADSLOG_MSGTYPE_ERROR OR ADSLOG_MSGTYPE_MSGBOX,
+                        msgFmtStr := 'Message box: %s',
+                        strArg := 'B');
+positional_result := ADSLOGSTR(ADSLOG_MSGTYPE_HINT, 'Hint', '');
+END_PROGRAM",
+    );
+
+    assert_eq!(snapshot.read_as::<i32>("error_result"), 0);
+    assert_eq!(snapshot.read_as::<i32>("box_result"), 0);
+    assert_eq!(snapshot.read_as::<i32>("positional_result"), 0);
+    assert_eq!(snapshot.read("format"), text("Test %s finished"));
+    assert_eq!(snapshot.read("argument"), text("A"));
+}
+
+/// The seven message types have the documented values, are `DWORD`s that OR
+/// together, and compare with a `DWORD` as TcUnit's message queue does.
+#[test]
+fn end_to_end_when_adslog_msgtype_constants_read_then_documented_values() {
+    let snapshot = run_with_tc2_system(
+        "PROGRAM main
+VAR
+    hint : DWORD;
+    warn : DWORD;
+    error : DWORD;
+    log : DWORD;
+    msgbox : DWORD;
+    resource_type : DWORD;
+    string_type : DWORD;
+    combined : DWORD;
+    mask : DWORD := 16#04;
+    is_error : BOOL;
+END_VAR
+hint := ADSLOG_MSGTYPE_HINT;
+warn := ADSLOG_MSGTYPE_WARN;
+error := ADSLOG_MSGTYPE_ERROR;
+log := ADSLOG_MSGTYPE_LOG;
+msgbox := ADSLOG_MSGTYPE_MSGBOX;
+resource_type := ADSLOG_MSGTYPE_RESOURCE;
+string_type := ADSLOG_MSGTYPE_STRING;
+combined := ADSLOG_MSGTYPE_ERROR OR ADSLOG_MSGTYPE_MSGBOX;
+is_error := mask = ADSLOG_MSGTYPE_ERROR;
+END_PROGRAM",
+    );
+
+    assert_eq!(snapshot.read_as::<u32>("hint"), 0x01);
+    assert_eq!(snapshot.read_as::<u32>("warn"), 0x02);
+    assert_eq!(snapshot.read_as::<u32>("error"), 0x04);
+    assert_eq!(snapshot.read_as::<u32>("log"), 0x10);
+    assert_eq!(snapshot.read_as::<u32>("msgbox"), 0x20);
+    assert_eq!(snapshot.read_as::<u32>("resource_type"), 0x40);
+    assert_eq!(snapshot.read_as::<u32>("string_type"), 0x80);
+    assert_eq!(snapshot.read_as::<u32>("combined"), 0x24);
+    assert_eq!(snapshot.read("is_error"), Value::Bool(true));
+}

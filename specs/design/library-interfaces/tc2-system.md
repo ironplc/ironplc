@@ -72,18 +72,21 @@ fact.
 | Name | Type | Value |
 |---|---|---|
 | `MAX_STRING_LENGTH` | `UDINT` | `255` |
-| `ADSLOG_MSGTYPE_HINT` | not documented | `16#01` |
-| `ADSLOG_MSGTYPE_WARN` | not documented | `16#02` |
-| `ADSLOG_MSGTYPE_ERROR` | not documented | `16#04` |
-| `ADSLOG_MSGTYPE_LOG` | not documented | `16#10` |
-| `ADSLOG_MSGTYPE_MSGBOX` | not documented | `16#20` |
-| `ADSLOG_MSGTYPE_RESOURCE` | not documented | `16#40` |
-| `ADSLOG_MSGTYPE_STRING` | not documented | `16#80` |
+| `ADSLOG_MSGTYPE_HINT` | `DWORD` (IronPLC's choice) | `16#01` |
+| `ADSLOG_MSGTYPE_WARN` | `DWORD` (IronPLC's choice) | `16#02` |
+| `ADSLOG_MSGTYPE_ERROR` | `DWORD` (IronPLC's choice) | `16#04` |
+| `ADSLOG_MSGTYPE_LOG` | `DWORD` (IronPLC's choice) | `16#10` |
+| `ADSLOG_MSGTYPE_MSGBOX` | `DWORD` (IronPLC's choice) | `16#20` |
+| `ADSLOG_MSGTYPE_RESOURCE` | `DWORD` (IronPLC's choice) | `16#40` |
+| `ADSLOG_MSGTYPE_STRING` | `DWORD` (IronPLC's choice) | `16#80` |
 
 `MAX_STRING_LENGTH`'s type is given on the `T_MaxString` page. The constants
 page gives the `ADSLOG_MSGTYPE_*` values but not their type. They are masks
 that a program ORs together and passes as `ADSLOGSTR`'s `msgCtrlMask`, which
-is a `DWORD`; see *Open questions*.
+is a `DWORD`. IronPLC declares them `DWORD` for that reason: an OR of two of
+them, a comparison with a `DWORD` variable and an argument to `msgCtrlMask`
+then need no conversion. The type is not a documented fact; see *Open
+questions*.
 
 ### Functions
 
@@ -137,7 +140,7 @@ uses in TcUnit 1.3.1 and its Verifier together.
 | `MEMCPY` | 82 | `MEMCPY(ADR(a), ADR(b), SIZEOF(a))` between byte buffers; from an `ANY` input's `pValue` into a string or scalar; into the members of a union |
 | `MEMSET` | 2 | `MEMSET(ADR(Buffer), 0, SIZEOF(Buffer))` |
 | `ADSLOG_MSGTYPE_ERROR`, `_HINT`, `_WARN` | 37 | `msgCtrlMask` values |
-| `ADSLOGSTR` | 5 | Called from TcUnit's message queue, its result kept |
+| `ADSLOGSTR` | 5 | Called once, from TcUnit's message queue (`FB_AdsLogStringMessageFifoQueue`); the other uses are comments. The result goes to a `VAR_TEMP` that nothing reads |
 | `GETCPUCOUNTER` | 4 | Durations of tests and suites |
 | `GETCURTASKINDEX` | 4 | An index into `TwinCAT_SystemInfoVarList._TaskInfo`, which TwinCAT generates and is not part of `Tc2_System` |
 
@@ -159,6 +162,19 @@ declaring library, as it does any prefix through a library's own references
 ([base-sets-and-library-definitions.md](../base-sets-and-library-definitions.md),
 *Non-goals*).
 
+## What IronPLC implements
+
+IronPLC has no TwinCAT logger and no message box. Its `ADSLOGSTR` does
+nothing a program or a user can see, for every `msgCtrlMask`, `ADSLOG_MSGTYPE_MSGBOX`
+included, and returns `0`, the documented result on success. A program sees
+what it sees on a controller where the call succeeds: the result `0` and no
+variable changed. Only the logger entry or the dialog, which are outside the
+program, are missing. No diagnostic reports the call.
+
+[Using TcUnit with IronPLC](../tcunit-support.md) proposes that a future test
+command write each logged message to standard output. That would change the
+body, not the interface above.
+
 ## Inconsistencies in the documentation
 
 - **`MEMSET`'s declaration** is written `MEMSET FUNCTION: UDINT` on its
@@ -177,8 +193,8 @@ declares the type as `STRING(MAX_STRING_LENGTH)`. That spec now refers here.
 ## Open questions
 
 - **The type of the `ADSLOG_MSGTYPE_*` constants.** The documentation does
-  not give it. `DWORD` matches `msgCtrlMask`, the only input they are passed
-  to. A declaration in TwinCAT XAE settles it.
+  not give it. IronPLC declares `DWORD`, which matches `msgCtrlMask`, the only
+  input they are passed to. A declaration in TwinCAT XAE settles it.
 
 ## Non-affiliation
 

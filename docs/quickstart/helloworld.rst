@@ -91,24 +91,27 @@ Look for the :guilabel:`Run Program` link that appears above the
 IronPLC extension.
 
 #. Click :guilabel:`Run Program`.
-#. The :guilabel:`IronPLC Run` output panel opens automatically. It shows
-   the current scan cycle number and the value of every variable, updating
-   as the program runs. You should see output like:
+#. The :guilabel:`Variables History` view opens automatically. It shows
+   the value of every variable and a graph of its recent values, updating
+   as the program runs. You should see:
 
-   .. code-block:: text
+   .. list-table::
+      :header-rows: 1
 
-      Scan cycle: 1
-      ---
-        Button : BOOL = FALSE
-        Buzzer : BOOL = TRUE
+      * - Variable
+        - Value
+      * - Button BOOL
+        - FALSE
+      * - Buzzer BOOL
+        - TRUE
 
 #. Click :guilabel:`Stop` above the ``PROGRAM`` line to end execution.
 
 .. figure:: /images/screenshots/quickstart-run-output.png
-   :alt: VS Code editor showing the Run Program code lens and the IronPLC Run output panel with scan cycle results
+   :alt: VS Code editor with the running program above the Variables History view, which lists Button and Buzzer with their values
    :width: 600px
 
-   The IronPLC Run panel showing scan cycle output with variable values.
+   The Variables History view showing the variables of the running program.
 
 ``Button`` starts as ``FALSE`` (the default for :code:`BOOL`), so
 ``NOT Button`` evaluates to ``TRUE``, and the buzzer sounds. This is

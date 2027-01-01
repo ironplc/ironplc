@@ -17,6 +17,8 @@ files declare it.
 The prefix is reported when:
 
 - it names no library the build knows (``Nonsense.LTRUNC(x)``)
+- it names a library by its name, and the project references that library by
+  a different ``<Namespace>``
 - it names a library that does not declare the function
   (``Tc2_System.LTRUNC(x)`` when ``LTRUNC`` is in ``Tc2_Math``)
 - no library declares the function: a function IronPLC provides itself, such

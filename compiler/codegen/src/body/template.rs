@@ -34,6 +34,7 @@ use crate::access::{Named, Stored};
 use crate::compile::{finalize_function, CompileContext, FinalizedFunction, StringVarInfo};
 use crate::emit::Emitter;
 use crate::held_instances::{emit_held_offsets, headers_shifted, DataOffset};
+use crate::layout::run_slots;
 
 /// The templates of a program, and the instances that start from each.
 #[derive(Default)]
@@ -174,7 +175,7 @@ pub(crate) fn plan(
                     templates.push(Template {
                         function_id: FunctionId::new(next_function_id),
                         start: at,
-                        desc_index: add_descriptor(FieldType::I64 as u8, bytes / 8),
+                        desc_index: add_descriptor(FieldType::I64 as u8, run_slots(bytes)),
                         headers,
                         stores,
                     });

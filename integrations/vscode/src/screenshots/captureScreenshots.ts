@@ -302,7 +302,18 @@ export async function captureBytecodeViewer(
   }
 }
 
-async function clickRunProgramAndWaitForOutput(page: Page): Promise<void> {
+/** Waits until the Variables History view shows the value of a variable. */
+async function waitForValues(page: Page): Promise<void> {
+  try {
+    const view = page.frameLocator('iframe.webview').frameLocator('iframe#active-frame');
+    await view.locator('td:not(:empty)').first().waitFor({ timeout: 15000 });
+  }
+  catch {
+    console.warn('Warning: Variables History did not show a value within timeout');
+  }
+}
+
+async function clickRunProgramAndWaitForValues(page: Page): Promise<void> {
   try {
     const runLens = page.locator('.codelens-decoration a', { hasText: 'Run Program' }).first();
     await runLens.waitFor({ timeout: 15000 });
@@ -311,13 +322,7 @@ async function clickRunProgramAndWaitForOutput(page: Page): Promise<void> {
   catch {
     console.warn('Warning: Run Program code lens did not appear or could not be clicked');
   }
-  try {
-    // Wait for the IronPLC Run output panel to show scan cycle output.
-    await page.waitForSelector('.output-view-container .view-line', { timeout: 15000 });
-  }
-  catch {
-    console.warn('Warning: IronPLC Run output did not appear within timeout');
-  }
+  await waitForValues(page);
   // Allow a few render cycles so variable values stabilise.
   await page.waitForTimeout(1500);
 }
@@ -347,7 +352,7 @@ export async function captureQuickstartRunOutput(
   outputPath: string,
 ): Promise<void> {
   // Use the helloworld fixture (no CONFIGURATION — runs with defaults).
-  // The run output panel opens automatically when Run Program is clicked.
+  // Variables History opens by itself when Run Program is clicked.
   const app = await launchVSCode({ ...opts, filePath: QUICKSTART_HELLOWORLD_ST });
   try {
     const page = await app.firstWindow();
@@ -355,7 +360,7 @@ export async function captureQuickstartRunOutput(
     await waitForEditor(page);
     await dismissNotifications(page);
     await hideSideBar(page);
-    await clickRunProgramAndWaitForOutput(page);
+    await clickRunProgramAndWaitForValues(page);
     await page.screenshot({ path: outputPath, type: 'png' });
     console.log(`Captured: ${outputPath}`);
   }
@@ -376,7 +381,7 @@ export async function captureQuickstartTimerOutput(
     await waitForEditor(page);
     await dismissNotifications(page);
     await hideSideBar(page);
-    await clickRunProgramAndWaitForOutput(page);
+    await clickRunProgramAndWaitForValues(page);
     // Wait long enough for the TON timer to fire (PT = 500 ms, scan = 100 ms → ~5 scans).
     await page.waitForTimeout(2000);
     await page.screenshot({ path: outputPath, type: 'png' });
@@ -412,7 +417,7 @@ export async function captureQuickstartAnimation(
   outputPath: string,
 ): Promise<void> {
   // Open VS Code with the timer fixture — includes TON, PulseTimer, and CONFIGURATION.
-  // The animation shows: file open with code → Run Program clicked → output updating with timer variables.
+  // The animation shows: file open with code → Run Program clicked → Variables History updating.
   const app = await launchVSCode({ ...opts, filePath: QUICKSTART_TIMER_ST });
   const frames: { png: Buffer; delayMs: number }[] = [];
 
@@ -447,13 +452,8 @@ export async function captureQuickstartAnimation(
       console.warn('Warning: could not click Run Program code lens');
     }
 
-    // Frame 3 — output panel opening / first scan cycle.
-    try {
-      await page.waitForSelector('.output-view-container .view-line', { timeout: 15000 });
-    }
-    catch {
-      console.warn('Warning: IronPLC Run output did not appear within timeout');
-    }
+    // Frame 3 — Variables History opening / first values.
+    await waitForValues(page);
     await page.waitForTimeout(600);
     frames.push({ png: await page.screenshot({ type: 'png' }), delayMs: 1000 });
 

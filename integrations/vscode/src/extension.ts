@@ -25,6 +25,7 @@ import { buildInitializationOptions } from './initializationOptions';
 import { registerFileStatusItem } from './fileStatusItem';
 import { MANIFEST_LANGUAGE_IDS } from './projectManifests';
 import { registerProfileStatusItem } from './profileStatusItem';
+import { VariableHistoryView } from './variableHistoryView';
 
 /**
  * Reactive code lens provider for PROGRAM declarations. Shows "Run Program"
@@ -106,8 +107,14 @@ function showProblem(code: ProblemCode, context?: string) {
     });
 }
 
+/** What the extension gives to its own functional tests, which run in a VS Code
+ *  without a compiler and so cannot run a program. */
+export interface ExtensionExports {
+  variableHistory: VariableHistoryView;
+}
+
 // This method is called when this extension is activated.
-export function activate(context: vscode.ExtensionContext) {
+export function activate(context: vscode.ExtensionContext): ExtensionExports {
   console.debug('Extension "ironplc" is activating!');
 
   extensionVersion = context.extension.packageJSON?.version ?? '';
@@ -118,9 +125,12 @@ export function activate(context: vscode.ExtensionContext) {
     });
   }));
 
+  const variableHistory = VariableHistoryView.register(context);
+  const extensionExports = { variableHistory };
+
   // Register run commands unconditionally so they exist even without a
   // compiler (the commands gracefully no-op when no client is available).
-  registerRunSupport(context);
+  registerRunSupport(context, variableHistory);
 
   // Scan-cycle custom-request commands are always available; they no-op when
   // no IronPLC debug session is active.
@@ -147,7 +157,7 @@ export function activate(context: vscode.ExtensionContext) {
     ).then(() => {
       openProblemInBrowser(ProblemCode.NoCompiler);
     });
-    return;
+    return extensionExports;
   }
 
   context.subscriptions.push(
@@ -171,13 +181,10 @@ export function activate(context: vscode.ExtensionContext) {
   });
   context.subscriptions.push(IplcEditorProvider.register(context, client));
   console.debug('Extension "ironplc" is active!');
+  return extensionExports;
 }
 
-function registerRunSupport(context: vscode.ExtensionContext) {
-  // Output channel for variable display
-  const outputChannel = vscode.window.createOutputChannel('IronPLC Run');
-  context.subscriptions.push(outputChannel);
-
+function registerRunSupport(context: vscode.ExtensionContext, variableHistory: VariableHistoryView) {
   // Status bar items
   const pauseItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
   pauseItem.command = 'ironplc.pauseProgram';
@@ -246,44 +253,24 @@ function registerRunSupport(context: vscode.ExtensionContext) {
         return;
       }
 
-      const source = editor.document.getText();
-
-      // Dispose previous session
-      if (runSession) {
-        runSession.dispose();
-      }
-
-      runSession = new RunSession(client, {
-        onStateChange: updateStatusBar,
-        onVariablesUpdate(variables, totalScans) {
-          outputChannel.clear();
-          outputChannel.appendLine(`Scan cycle: ${totalScans}`);
-          outputChannel.appendLine('---');
-          for (const v of variables) {
-            const label = v.name || `var[${v.index}]`;
-            const typeSuffix = v.typeName ? ` : ${v.typeName}` : '';
-            outputChannel.appendLine(`  ${label}${typeSuffix} = ${v.value}`);
-          }
-        },
-        onError(message) {
-          vscode.window.showErrorMessage(`IronPLC Run: ${message}`);
-          outputChannel.appendLine(`ERROR: ${message}`);
-        },
+      runSession ??= new RunSession(client, variableHistory, (state, error) => {
+        updateStatusBar(state);
+        if (error !== undefined) {
+          vscode.window.showErrorMessage(`IronPLC Run: ${error}`);
+        }
       });
-
-      outputChannel.show(true);
-      await runSession.start(source);
+      await runSession.start(path.basename(editor.document.fileName), editor.document.getText());
     }),
   );
 
   // Pause/resume command
   context.subscriptions.push(
-    vscode.commands.registerCommand('ironplc.pauseProgram', () => {
+    vscode.commands.registerCommand('ironplc.pauseProgram', async () => {
       if (!runSession) {
         return;
       }
       if (runSession.getState() === 'running') {
-        runSession.pause();
+        await runSession.pause();
       }
       else if (runSession.getState() === 'paused') {
         runSession.resume();

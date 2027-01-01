@@ -487,12 +487,27 @@ mod tests {
     }
 
     #[test]
-    fn load_when_tc2_utilities_then_provides_lreal_to_fmtstr() {
+    fn load_when_tc2_utilities_then_provides_formatting_functions() {
         let registry = LibraryRegistry::bundled();
         let loaded = registry.load(&LibraryName::from("Tc2_Utilities")).unwrap();
         assert_eq!(loaded.manifest.name, "Tc2_Utilities");
         assert_eq!(loaded.manifest.default_version, "1.0.0");
-        assert_eq!(function_names(&loaded.library), ["LREAL_TO_FMTSTR"]);
+        let mut names = function_names(&loaded.library);
+        names.sort();
+        assert_eq!(
+            names,
+            [
+                "BYTE_TO_HEXSTR",
+                "DWORD_TO_HEXSTR",
+                "F_LTrim",
+                "F_RTrim",
+                "F_ToLCase",
+                "F_ToUCase",
+                "LREAL_TO_FMTSTR",
+                "LWORD_TO_HEXSTR",
+                "WORD_TO_HEXSTR"
+            ]
+        );
     }
 
     /// The names of the data type declarations in a library, as written.
@@ -537,6 +552,27 @@ mod tests {
             "Tc2_System must declare the global constant MAX_STRING_LENGTH"
         );
         assert_eq!(data_type_names(&loaded.library), ["T_MaxString"]);
+    }
+
+    #[test]
+    fn load_when_tc2_system_then_provides_adslogstr_and_message_types() {
+        let registry = LibraryRegistry::bundled();
+        let loaded = registry.load(&LibraryName::from("Tc2_System")).unwrap();
+        assert_eq!(function_names(&loaded.library), ["ADSLOGSTR"]);
+        for name in [
+            "ADSLOG_MSGTYPE_HINT",
+            "ADSLOG_MSGTYPE_WARN",
+            "ADSLOG_MSGTYPE_ERROR",
+            "ADSLOG_MSGTYPE_LOG",
+            "ADSLOG_MSGTYPE_MSGBOX",
+            "ADSLOG_MSGTYPE_RESOURCE",
+            "ADSLOG_MSGTYPE_STRING",
+        ] {
+            assert!(
+                library_declares_global(&loaded.library, name),
+                "Tc2_System must declare the global constant {name}"
+            );
+        }
     }
 
     #[test]

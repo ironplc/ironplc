@@ -1,0 +1,21 @@
+{
+	/* The scripts of webview pages run in a browser, so they are checked with
+	   its types and not with those of Node.js. esbuild builds them. */
+	"extends": "../../tsconfig.json",
+	"compilerOptions": {
+		"module": "esnext",
+		"moduleResolution": "bundler",
+		"lib": [
+			"ES2020",
+			"DOM",
+			"DOM.Iterable"
+		],
+		"types": [],
+		"rootDir": "..",
+		"noEmit": true
+	},
+	"include": [
+		"."
+	],
+	"exclude": []
+}
