@@ -73,6 +73,12 @@ impl FbCallSite {
         Ok(())
     }
 
+    /// Whether [`FbCallSite::store_input`] narrows a value to the declared
+    /// type of the input `field`.
+    pub(crate) fn narrows(&self, field: FieldIdx) -> bool {
+        self.field_types.contains_key(&field)
+    }
+
     /// Calls the block and pops the instance. A call of a user-defined block
     /// is an edge of the call graph; a standard block runs in the VM and
     /// adds no frame.

@@ -235,17 +235,7 @@ pub fn compile(
         }
     }
 
-    // Build a SourceLookup that hands codegen the exact bytes the parser saw
-    // for each FileId. The container's debug section SOURCE_FILE_TABLE (tag 6)
-    // records a BLAKE3 hash over these so a debugger can detect drift between
-    // the .iplc and the user's working copy.
-    let source_lookup = HashMapSourceLookup::from_project(&project);
-
-    // The pipeline (parse, analysis, codegen) is owned by `ironplc-project`.
-    // Handing it the diagnostics collected so far is what makes a
-    // discovery-time problem suppress the container while still letting
-    // analysis run against the files that did resolve.
-    let mut output_result = ironplc_project::compile(&mut project, &source_lookup, diagnostics);
+    let mut output_result = compile_project(&mut project, diagnostics);
 
     if let Some(container) = output_result.container {
         match format {
@@ -292,6 +282,26 @@ pub fn compile(
         Some(&project),
         suppress_output,
     )
+}
+
+/// Compiles `project` to a bytecode container, on top of the `diagnostics`
+/// collected so far. The result holds a container only when there is no
+/// diagnostic.
+fn compile_project(
+    project: &mut FileBackedProject,
+    diagnostics: Vec<Diagnostic>,
+) -> ironplc_project::CompileOutput {
+    // Build a SourceLookup that hands codegen the exact bytes the parser saw
+    // for each FileId. The container's debug section SOURCE_FILE_TABLE (tag 6)
+    // records a BLAKE3 hash over these so a debugger can detect drift between
+    // the .iplc and the user's working copy.
+    let source_lookup = HashMapSourceLookup::from_project(project);
+
+    // The pipeline (parse, analysis, codegen) is owned by `ironplc-project`.
+    // Handing it the diagnostics collected so far is what makes a
+    // discovery-time problem suppress the container while still letting
+    // analysis run against the files that did resolve.
+    ironplc_project::compile(project, &source_lookup, diagnostics)
 }
 
 /// Codegen [`SourceLookup`](ironplc_codegen::SourceLookup) backed by an
