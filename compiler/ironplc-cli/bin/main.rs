@@ -5,6 +5,7 @@ use clap::Parser;
 use ironplc_cli::cli;
 use ironplc_cli::logger;
 use ironplc_cli::lsp;
+use ironplc_cli_support::problem_report::ErrorArgs;
 use ironplc_parser::options::{
     describe_dialects, describe_profiles, BaseSetName, BcdInvalidDigit, BcdOverflow,
     BehaviorPolicy, CompilerOptions, Dialect, EnEno, FTrigFirstCall, LibraryGlobalConflict,
@@ -773,16 +774,6 @@ impl FileArgs {
         options.allow_at_as_name |= self.allow_at_as_name;
         options
     }
-}
-
-/// The options of the commands that report problems in the user's program.
-#[derive(clap::Args, Debug)]
-struct ErrorArgs {
-    /// How to report problems: as text on standard error (`text`), or as a
-    /// SARIF 2.1.0 log, a standard JSON format, on standard output (`sarif`).
-    /// With `sarif`, a run with no problems writes nothing.
-    #[arg(long = "error-format", value_enum, default_value_t = cli::ErrorFormat::Text)]
-    error_format: cli::ErrorFormat,
 }
 
 #[derive(clap::Subcommand, Debug)]

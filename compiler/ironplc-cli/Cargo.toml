@@ -46,16 +46,13 @@ ironplc-spec-requirements-gen = { path = "../spec_requirements_gen" }
 
 [dev-dependencies]
 spec_test_macro = { path = "../spec_test_macro" }
-ironplc-test = { path = "../test", version = "0.267.0" }
+ironplc-test = { path = "../test", version = "0.267.0", features = ["sarif"] }
 # For the lowered program a test `Project` reports it has none of.
 ironplc-ir = { path = "../ir", version = "0.267.0" }
 assert_cmd = { version = "2.2" }
 predicates = { version = "3.1" }
 rstest = "0.29"
 tempfile = "3"
-# Validates SARIF output against the published schema. Without the default
-# features, which fetch schemas over the network.
-jsonschema = { version = "0.68", default-features = false }
 ctor = "1.0"
 
 [[bin]]

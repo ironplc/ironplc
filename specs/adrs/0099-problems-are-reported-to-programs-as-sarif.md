@@ -14,8 +14,11 @@ layout comes from a library and is not promised to stay the same.
 1.0, so an output format for programs, and the option that selects it, are long
 commitments.
 
+`ironplcvm` reports an error as one line of text, which has the same problem on
+a smaller scale.
+
 The question this ADR settles: **in what format, by what option and on which
-stream does `ironplcc` report problems to another program?**
+stream do the command line programs report problems to another program?**
 
 ## Decision Drivers
 
@@ -24,6 +27,8 @@ stream does `ironplcc` report problems to another program?**
 * **Nothing lost** — a problem has a code, a message, a position, related
   positions and a documentation page.
 * **Size** — an agent pays for every byte it reads.
+* **One behavior** — a caller of `ironplcc` and `ironplcvm` handles both the same
+  way.
 * **Parses without cleaning** — nothing else may be mixed into the output.
 
 ## Considered Options
@@ -37,16 +42,21 @@ stream does `ironplcc` report problems to another program?**
 Chosen option: **A — SARIF**, because it is the only one that is a standard and
 loses nothing, and it is smaller than the text it replaces.
 
-* `check` and `compile` take `--error-format`, with the values `text` (the
+* `ironplcc check` and `compile`, and `ironplcvm run` and `benchmark`, take
+  `--error-format`, with the values `text` (the
   default) and `sarif`. The name is the one `rustc` uses, and is distinct from
   `compile --output-format`, which selects what `compile` builds.
-* The log goes to standard output, which both commands otherwise leave empty.
-  Verbose logging and the closing line that counts the problems stay on
-  standard error.
+* The log goes to standard output, which these commands otherwise leave empty
+  when they fail. Verbose logging, and the closing line in which `ironplcc`
+  counts the problems, stay on standard error.
 * A run with no problems writes nothing, as it does with text.
 * Exit codes do not depend on the format.
-* `echo` and `tokenize` do not take the option: they write their result to
-  standard output.
+* `ironplcc echo` and `tokenize` do not take the option: they write their result
+  to standard output. For the same reason, `ironplcvm run` refuses it together
+  with a `--dump-vars` that writes to standard output.
+* The option and the log are in `ironplc-cli-support`, which takes problems as
+  plain data. `ironplcvm` must not depend on the compiler's diagnostics, so each
+  program converts its own errors.
 
 The project owner chose the format, the name, the stream and that a run with no
 problems writes nothing.
@@ -57,16 +67,18 @@ problems writes nothing.
 * Good, because a program gets the end of a problem as well as its start, and
   can tell a problem with no position from one at line 1.
 * Neutral, because GitHub code scanning shows only results that have a
-  location. A problem about no file is in the log but not shown there.
+  location. A problem about no file is in the log but not shown there, nor is
+  any error of `ironplcvm`, which does not say which source line raised it.
 * Bad, because a caller has to treat empty output as "no problems", and a CI
   step that uploads the log has no log to upload after a clean run.
 * Bad, because SARIF is nested deeper than a format of our own would be.
 
 ### Confirmation
 
-`compiler/ironplc-cli/tests/error_format.rs` validates the output of the real
-program against the schema OASIS publishes, and checks the streams and the exit
-code.
+`compiler/ironplc-cli/tests/error_format.rs` and the conformance tests of
+`REQ-VC-vm-cli-018` to `REQ-VC-vm-cli-020` validate the output of the real
+programs against the schema OASIS publishes, and check the streams and the exit
+codes.
 
 ## Pros and Cons of the Options
 

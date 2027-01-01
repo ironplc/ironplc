@@ -2,7 +2,7 @@
 
 use assert_cmd::cargo;
 use assert_cmd::prelude::*;
-use ironplc_test::shared_resource_path;
+use ironplc_test::{assert_valid_sarif, shared_resource_path};
 use rstest::rstest;
 use serde_json::Value;
 use std::path::PathBuf;
@@ -16,19 +16,6 @@ fn run_sarif(args: &[&str], file: PathBuf) -> Output {
         .arg(file)
         .output()
         .unwrap()
-}
-
-/// Asserts that `log` is valid by the schema OASIS publishes at
-/// <https://github.com/oasis-tcs/sarif-spec/blob/main/sarif-2.1/schema/sarif-schema-2.1.0.json>.
-fn assert_valid_sarif(log: &Value) {
-    let schema = include_str!("../resources/test/sarif/sarif-schema-2.1.0.json");
-    let schema: Value = serde_json::from_str(schema).unwrap();
-    let validator = jsonschema::options()
-        .should_validate_formats(true)
-        .build(&schema)
-        .unwrap();
-    let errors: Vec<String> = validator.iter_errors(log).map(|e| e.to_string()).collect();
-    assert!(errors.is_empty(), "{errors:#?}");
 }
 
 #[rstest]

@@ -377,6 +377,79 @@ fn run_when_divide_by_zero_then_exit_1_and_v4001() -> Result<(), Box<dyn std::er
     Ok(())
 }
 
+/// Runs `ironplcvm <command> <container> <args> --error-format sarif`.
+fn run_sarif(command: &str, container: &Path, args: &[&str]) -> std::process::Output {
+    Command::new(cargo::cargo_bin!("ironplcvm"))
+        .arg(command)
+        .arg(container)
+        .args(args)
+        .args(["--error-format", "sarif"])
+        .output()
+        .unwrap()
+}
+
+/// Asserts that `output` is an exit with `exit_code` and, on standard output
+/// only, a SARIF log of one result for `v_code`.
+fn assert_sarif_error(output: &std::process::Output, exit_code: i32, v_code: &str) {
+    assert_eq!(output.status.code(), Some(exit_code));
+    assert!(output.stderr.is_empty());
+    let log: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    ironplc_test::assert_valid_sarif(&log);
+    let results = log["runs"][0]["results"].as_array().unwrap();
+    assert_eq!(results.len(), 1);
+    assert_eq!(results[0]["ruleId"], v_code);
+    let rule = &log["runs"][0]["tool"]["driver"]["rules"][0];
+    let page = format!("/reference/runtime/problems/{v_code}.html");
+    assert!(rule["helpUri"].as_str().unwrap().contains(&page));
+}
+
+#[spec_test(REQ_VC_vm_cli_018)]
+fn run_when_sarif_and_trap_then_log_on_stdout_and_exit_1() {
+    let dir = TempDir::new().unwrap();
+    let container_path = dir.path().join("div_zero.iplc");
+    write_divide_by_zero_container(&container_path);
+
+    let output = run_sarif("run", &container_path, &["--scans", "1"]);
+    assert_sarif_error(&output, 1, "V4001");
+}
+
+#[spec_test(REQ_VC_vm_cli_018)]
+fn run_when_sarif_and_file_not_found_then_log_on_stdout_and_exit_2() {
+    let output = run_sarif("run", Path::new("does/not/exist.iplc"), &[]);
+    assert_sarif_error(&output, 2, "V6001");
+}
+
+#[spec_test(REQ_VC_vm_cli_018)]
+fn benchmark_when_sarif_and_trap_then_log_on_stdout_and_exit_1() {
+    let dir = TempDir::new().unwrap();
+    let container_path = dir.path().join("div_zero.iplc");
+    write_divide_by_zero_container(&container_path);
+
+    let output = run_sarif("benchmark", &container_path, &["--cycles", "1"]);
+    assert_sarif_error(&output, 1, "V4001");
+}
+
+#[spec_test(REQ_VC_vm_cli_019)]
+fn run_when_sarif_and_no_error_then_no_output() {
+    let dir = TempDir::new().unwrap();
+    let container_path = dir.path().join("test.iplc");
+    write_steel_thread_container(&container_path);
+
+    let output = run_sarif("run", &container_path, &["--scans", "1"]);
+    assert!(output.status.success());
+    assert!(output.stdout.is_empty() && output.stderr.is_empty());
+}
+
+#[spec_test(REQ_VC_vm_cli_020)]
+fn run_when_sarif_and_dump_to_stdout_then_usage_error() {
+    let output = run_sarif("run", Path::new("any.iplc"), &["--dump-vars"]);
+
+    assert_eq!(output.status.code(), Some(2));
+    assert!(output.stdout.is_empty());
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert!(stderr.contains("--dump-vars"));
+}
+
 #[test]
 fn version_then_ok() -> Result<(), Box<dyn std::error::Error>> {
     let mut cmd = Command::new(cargo::cargo_bin!("ironplcvm"));

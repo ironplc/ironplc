@@ -54,6 +54,7 @@ ironplc-lowering = { path = "../lowering", version = "0.267.0" }
 ironplc-dsl = { path = "../dsl", version = "0.267.0" }
 ironplc-parser = { path = "../parser", version = "0.267.0" }
 blake3 = "1"
+ironplc-test = { path = "../test", version = "0.267.0", features = ["sarif"] }
 predicates = { version = "3.1" }
 tempfile = "3"
 ctor = "1.0"

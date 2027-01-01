@@ -9,6 +9,7 @@ use codespan_reporting::{
     },
 };
 use ironplc_analyzer::value_type::spelling;
+use ironplc_cli_support::problem_report::{ErrorFormat, Reporter};
 use ironplc_dsl::{
     common::{Library, LibraryElementKind},
     core::{FileId, Located},
@@ -21,7 +22,6 @@ use log::{error, trace};
 use std::{
     collections::{HashMap, HashSet},
     fs::{canonicalize, metadata},
-    io::{stdout, Write},
     ops::Range,
     path::{Path, PathBuf},
 };
@@ -34,18 +34,14 @@ use ironplc_sources::LibraryName;
 use ironplc_project::tokenizer;
 use ironplc_project::{FileBackedProject, Project};
 
-mod sarif;
+mod problem_report;
 
-/// How `check` and `compile` report problems.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, clap::ValueEnum)]
-pub enum ErrorFormat {
-    /// Text for a person, on standard error.
-    #[default]
-    Text,
-    /// A SARIF 2.1.0 log (JSON) for a program, on standard output. Nothing is
-    /// written when there are no problems.
-    Sarif,
-}
+/// How `ironplcc` names itself to a program that reads its problems.
+const REPORTER: Reporter = Reporter {
+    name: "ironplcc",
+    version: env!("CARGO_PKG_VERSION"),
+    channel: "cli",
+};
 
 /// Checks specified files, reporting problems in `error_format`, or only in
 /// the result if that is `None`.
@@ -347,12 +343,12 @@ fn finish(
         None => {}
         Some(ErrorFormat::Text) => handle_diagnostics(&diagnostics, Some(project), false),
         Some(ErrorFormat::Sarif) => {
-            let log = sarif::log(&diagnostics, |file_id| {
-                project.get(file_id).map(|source| source.as_string())
-            });
-            if let Err(err) = writeln!(stdout(), "{log}") {
-                error!("Failed writing to standard output: {err}");
-            }
+            let source = |file_id: &FileId| project.get(file_id).map(|s| s.as_string());
+            let problems: Vec<_> = diagnostics
+                .iter()
+                .map(|diagnostic| problem_report::problem(diagnostic, source))
+                .collect();
+            REPORTER.write_sarif(&problems);
         }
     }
     Err(format!(

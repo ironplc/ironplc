@@ -85,6 +85,15 @@ Options
 
 .. include:: /includes/logging-options.rst
 
+``--error-format`` *FORMAT*
+   Select how the ``run`` and ``benchmark`` commands report an error:
+
+   .. include:: /includes/error-format.rst
+
+   An error has no ``locations`` in a SARIF log, because it does not say
+   which source line raised it. ``--error-format sarif`` needs standard output
+   for the log, so with it ``--dump-vars`` must name a file.
+
 Examples
 ========
 
@@ -105,6 +114,12 @@ Examples
    .. code-block:: shell
 
       ironplcvm -vv run main.iplc
+
+4. Write an error as a SARIF log for another program to read:
+
+   .. code-block:: shell
+
+      ironplcvm run main.iplc --scans 100 --error-format sarif > errors.sarif
 
 See Also
 ========
