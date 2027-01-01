@@ -33,6 +33,7 @@ mod expr;
 mod fb_call;
 mod fn_call;
 mod init;
+mod instance;
 mod instance_copy;
 mod instance_path;
 mod method;
