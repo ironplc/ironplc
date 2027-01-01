@@ -12,20 +12,22 @@ use lsp_types::InitializeParams;
 const PROFILE_KEY: &str = "profile";
 
 /// The profile for the project of `paths`: the one the initialization options
-/// name, else the one the paths' projects are written for
+/// name, else `configured`, the one the configuration file names, else the one
+/// the paths' projects are written for
 /// (`REQ-TPD-cli-006`).
 pub(crate) fn selected_profile(
     initialize_params: &InitializeParams,
+    configured: Option<Profile>,
     paths: &[&Path],
 ) -> SelectedProfile {
-    let selected = select_profile(given_profile(initialize_params), paths);
+    let selected = select_profile(given_profile(initialize_params), configured, paths);
     debug!("Selected profile {selected:?}");
     selected
 }
 
 /// The profile the initialization options name. An unknown one is logged and
 /// ignored, as an unknown dialect is.
-fn given_profile(initialize_params: &InitializeParams) -> Option<Profile> {
+pub(crate) fn given_profile(initialize_params: &InitializeParams) -> Option<Profile> {
     let name = initialize_params
         .initialization_options
         .as_ref()?
@@ -50,7 +52,7 @@ mod tests {
     use spec_test_macro::spec_test;
 
     fn selected(options: serde_json::Value, paths: &[&Path]) -> SelectedProfile {
-        selected_profile(&params_with(options), paths)
+        selected_profile(&params_with(options), None, paths)
     }
 
     /// REQ-TPD-cli-006: The language server selects `twincat` for a workspace
@@ -92,6 +94,9 @@ mod tests {
     fn selected_profile_when_no_folders_then_default() {
         let params = params_with(serde_json::json!({}));
 
-        assert_eq!(selected_profile(&params, &[]), SelectedProfile::default());
+        assert_eq!(
+            selected_profile(&params, None, &[]),
+            SelectedProfile::default()
+        );
     }
 }

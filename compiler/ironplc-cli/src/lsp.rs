@@ -3,6 +3,7 @@
 
 use crossbeam_channel::{Receiver, Sender};
 use ironplc_parser::options::{BaseSetName, CompilerOptions, Dialect, Profile};
+use ironplc_sources::configuration::{self, Configuration};
 use log::{debug, trace};
 use lsp_server::{Connection, ErrorCode, ExtractError, Message, RequestId};
 use lsp_types::{
@@ -61,12 +62,14 @@ fn to_lower_camel_case(snake: &str) -> String {
 
 /// Extract parse options from LSP initialization options.
 ///
-/// Starts from `profile`, which [`lsp_profile::selected_profile`] chose, then
+/// Starts from `profile`, which [`lsp_profile::selected_profile`] chose, and
+/// what `configuration` names, which these options replace. Then
 /// reads `"dialect"`, which when present replaces the profile's dialect
 /// flags. Then overlays individual `--allow-*` flags, `--policy-*` selections
 /// and `"baseSet"`. An unknown or empty dialect or base set is ignored.
 fn extract_compiler_options(
     initialize_params: &InitializeParams,
+    configuration: &Configuration,
     profile: Profile,
 ) -> CompilerOptions {
     if let Some(ref opts) = initialize_params.initialization_options {
@@ -82,7 +85,7 @@ fn extract_compiler_options(
             dialect.map_or("its", |d| d.display_name())
         );
 
-        let mut options = CompilerOptions::from_selection(profile, dialect);
+        let mut options = configuration.compiler_options(profile, dialect);
 
         if let Some(name) = named("baseSet") {
             match name.parse::<BaseSetName>() {
@@ -129,22 +132,37 @@ fn extract_compiler_options(
         }
         options
     } else {
-        CompilerOptions::from_profile(profile)
+        configuration.compiler_options(profile, None)
     }
 }
 
-/// The empty project to load `paths` into, with the options that
-/// `initialize_params` and the paths select.
+/// The empty project to load `paths` into, with the options that their
+/// configuration file, `initialize_params` and the paths select.
+///
+/// A TwinCAT project with no configuration file gets one first, unless the
+/// client names a profile (`REQ-PC-cli-002`).
 fn new_project(initialize_params: &InitializeParams, paths: &[&Path]) -> NewProject {
-    let selected_profile = lsp_profile::selected_profile(initialize_params, paths);
-    let compiler_options = extract_compiler_options(initialize_params, selected_profile.profile);
+    if lsp_profile::given_profile(initialize_params).is_none() {
+        configuration::create_for_projects(paths);
+    }
+    let (configuration, diagnostics) = match Configuration::for_paths(paths) {
+        Ok(configuration) => (configuration, vec![]),
+        Err(diagnostic) => (Configuration::default(), vec![diagnostic]),
+    };
+    let selected_profile =
+        lsp_profile::selected_profile(initialize_params, configuration.selection.profile, paths);
+    let compiler_options =
+        extract_compiler_options(initialize_params, &configuration, selected_profile.profile);
     NewProject {
         project: Box::new(lsp_libraries::file_backed_project(
             initialize_params,
+            &configuration,
             compiler_options,
         )),
         compiler_options,
         selected_profile,
+        configuration_file: configuration.file,
+        diagnostics,
     }
 }
 
@@ -790,8 +808,12 @@ mod test {
     fn extract_compiler_options(
         params: &InitializeParams,
     ) -> ironplc_parser::options::CompilerOptions {
-        let selected = crate::lsp_profile::selected_profile(params, &[]);
-        super::extract_compiler_options(params, selected.profile)
+        let selected = crate::lsp_profile::selected_profile(params, None, &[]);
+        super::extract_compiler_options(
+            params,
+            &ironplc_sources::configuration::Configuration::default(),
+            selected.profile,
+        )
     }
 
     /// Builds `InitializeParams` carrying the given `initializationOptions`.

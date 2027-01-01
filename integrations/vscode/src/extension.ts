@@ -21,7 +21,6 @@ import {
 } from './debugAdapter';
 import { registerCustomRequests } from './customRequests';
 import { sourceExtensionsFromLanguages } from './debugAdapterLogic';
-import { buildInitializationOptions } from './initializationOptions';
 import { registerFileStatusItem } from './fileStatusItem';
 import { MANIFEST_LANGUAGE_IDS } from './projectManifests';
 import { registerProfileStatusItem } from './profileStatusItem';
@@ -360,9 +359,6 @@ function createClient(compilerFilePath: string, config: vscode.WorkspaceConfigur
       // Opening a project file loads the project it names.
       ...MANIFEST_LANGUAGE_IDS.map(language => ({ scheme: 'file', language })),
     ],
-    initializationOptions: buildInitializationOptions(
-      <T>(key: string, defaultValue: T) => config.get<T>(key, defaultValue),
-    ),
   };
 
   // Create the language client and start the client.

@@ -55,11 +55,16 @@ Check with the VS Code Extension
    panel, without a source file being opened first.
 2. Open any TwinCAT source file the project lists. The extension highlights
    errors in the editor as you type.
-3. Check that the status bar shows ``IronPLC: twincat (auto)``. IronPLC
-   chose the ``twincat`` profile because the folder is a TwinCAT project.
+3. Check that the status bar shows ``IronPLC: twincat``.
 
-If the status bar shows another profile, ``ironplc.profile`` is set or no
-TwinCAT project is loaded. See :doc:`/reference/editor/settings`.
+Opening the project creates an :file:`ironplc.toml` file beside the
+:file:`.sln` or :file:`.plcproj`. It names the ``twincat`` profile, and none of
+your project's own files change. Commit it, so that the editor and your
+pipeline read the project the same way. To change an option, select the profile
+in the status bar. See :doc:`/reference/compiler/project-configuration`.
+
+If the status bar shows another profile, :file:`ironplc.toml` names it, or no
+TwinCAT project is loaded.
 
 If the project does not load, the Problems panel says why, on the project file
 that has the problem. Reload the window after correcting it: IronPLC reads the

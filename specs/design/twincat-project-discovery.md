@@ -161,14 +161,15 @@ the file has no problem, and TwinCAT does not report one either.
 
 A TwinCAT manifest says which product a project is written for, so a compilation
 that reads one uses the `twincat` profile when the user names none
-([ADR-0095](../adrs/0095-a-twincat-project-selects-the-twincat-profile.md)).
+([ADR-0095](../adrs/0095-a-projects-options-are-in-a-file-every-tool-reads.md)).
 
-- **REQ-TPD-sources-011** A compilation given no profile uses the `twincat`
+- **REQ-TPD-sources-011** A compilation that no one named a profile for uses the `twincat`
   profile when at least one path it reads is a TwinCAT project: a `.sln` or
   `.plcproj` that resolves, or a folder holding exactly one. With no such path
   it uses the default profile. A `.sln` that names no TwinCAT project is not
   one.
-- **REQ-TPD-sources-012** A profile the user names is used whatever the paths
+- **REQ-TPD-sources-012** A profile that the user names, or else the project's
+  [configuration file](project-configuration.md), is used whatever the paths
   are, the default profile included.
 - **REQ-TPD-cli-006** The language server applies this to the workspace folders
   together, and again when it loads the project of an opened manifest
@@ -176,7 +177,9 @@ that reads one uses the `twincat` profile when the user names none
   missing, empty or unknown one names none.
 - **REQ-TPD-cli-007** The language server's `ironplc/profile` request answers
   with the profile's name (`profile`), its human-readable name (`displayName`)
-  and what chose it (`source`): `given`, `project` or `default`.
+  and what chose it (`source`): `given`, `configuration`,
+  `project` or `default`. It also answers with the URI of the configuration file
+  (`configurationFile`), or null when there is none.
 - **REQ-TPD-cli-008** `ironplcc` applies this to the paths of every command that
   takes `--profile`. A `--dialect`, `--allow-*`, `--policy-*` or `--base-set`
   option names no profile: it changes its own part of the one selected.

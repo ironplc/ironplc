@@ -73,3 +73,53 @@ fn check_when_not_twincat_project_and_no_profile_then_default_profile() {
         .failure()
         .stderr(predicate::str::contains("BOOL_TO_STRING"));
 }
+
+const CALLS_BOOL_TO_STRING: &str =
+    "PROGRAM main VAR s : STRING; END_VAR // comment\n s := BOOL_TO_STRING(TRUE); END_PROGRAM";
+
+/// REQ-PC-cli-001: `check` and `compile` read the project's `ironplc.toml`,
+/// also for one file below it, and the command line replaces what it names.
+#[spec_test(REQ_PC_cli_001)]
+fn cli_spec_req_pc_001_commands_read_configuration_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let pous = dir.path().join("POUs");
+    std::fs::create_dir(&pous).unwrap();
+    let main = pous.join("main.st");
+    std::fs::write(&main, CALLS_BOOL_TO_STRING).unwrap();
+    let configuration = dir.path().join("ironplc.toml");
+    std::fs::write(&configuration, "profile = \"twincat\"").unwrap();
+    let output = dir.path().join("main.iplc");
+    let output = output.to_str().unwrap();
+    let run = |args: &[&str], path: &std::path::Path| {
+        Command::new(cargo::cargo_bin!("ironplcc"))
+            .args(args)
+            .arg(path)
+            .assert()
+    };
+
+    for path in [dir.path(), main.as_path()] {
+        run(&["check"], path).success();
+        run(&["compile", "--output", output], path).success();
+        run(&["check", "--profile", "iec61131-3-ed2"], path).failure();
+        // Only the base set is replaced, so the comment is still accepted.
+        run(&["check", "--base-set", "iec61131-3-ed2"], path)
+            .failure()
+            .stderr(predicate::str::contains("P0004").not())
+            .stderr(predicate::str::contains("BOOL_TO_STRING"));
+    }
+
+    std::fs::write(&configuration, "profile = \"beckhoff\"").unwrap();
+    for args in [&["check"][..], &["compile", "--output", output]] {
+        run(args, dir.path())
+            .failure()
+            .stderr(predicate::str::contains("P6014"));
+    }
+}
+
+/// `ironplcc` reads a TwinCAT project without writing to it.
+#[test]
+fn check_when_twincat_project_has_no_configuration_then_none_created() {
+    ironplcc(&["check"]).success();
+
+    assert!(!solution().join("ironplc.toml").exists());
+}

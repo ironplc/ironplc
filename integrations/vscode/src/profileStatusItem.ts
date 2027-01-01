@@ -4,7 +4,8 @@ import { ActiveProfile, describeProfile } from './profileStatus';
 
 /**
  * Shows the profile the language server checks the project with in the status
- * bar while the server runs. Selecting it opens the setting.
+ * bar while the server runs. Selecting it opens the project's configuration
+ * file, when it has one.
  *
  * Opening a manifest can load a project, and with it another profile, so the
  * item asks again when the active editor changes.
@@ -19,11 +20,6 @@ export function registerProfileStatusItem(
     99
   );
   item.name = 'IronPLC Profile';
-  item.command = {
-    title: 'Open the IronPLC profile setting',
-    command: 'workbench.action.openSettings',
-    arguments: ['ironplc.profile'],
-  };
   context.subscriptions.push(item);
 
   const update = () => {
@@ -35,6 +31,13 @@ export function registerProfileStatusItem(
       const status = describeProfile(active);
       item.text = status.text;
       item.tooltip = status.tooltip;
+      item.command = active.configurationFile
+        ? {
+            title: 'Open the project\'s IronPLC configuration',
+            command: 'vscode.open',
+            arguments: [vscode.Uri.parse(active.configurationFile)],
+          }
+        : undefined;
       item.show();
     }, (err) => {
       console.error('Extension "ironplc" cannot read the active profile:', err);

@@ -8,6 +8,7 @@
 use std::str::FromStr;
 
 use ironplc_cli_support::variable_history::VariableHistoryArguments;
+use ironplc_dsl::core::FileId;
 use ironplc_project::disassemble::disassemble_file;
 use lsp_server::{ErrorCode, Request, RequestId, Response};
 use lsp_types::Uri;
@@ -16,7 +17,7 @@ use serde_json::{json, Value};
 
 use crate::lsp_project::LspProject;
 use crate::lsp_runner::{RunResult, VmRunner, NO_PROGRAM};
-use crate::lsp_uri::to_path_buf;
+use crate::lsp_uri::{to_path_buf, UriKey};
 
 /// Answers `request`, or returns `None` when it is not one of the language
 /// server's own.
@@ -62,10 +63,15 @@ fn file_status(project: &LspProject, params: &Value) -> Value {
 /// (`REQ-TPD-cli-007`).
 fn profile(project: &LspProject) -> Value {
     let selected = project.selected_profile();
+    let configuration_file = project
+        .configuration_file()
+        .and_then(|file| UriKey::from_file_id(&FileId::from_path(file)))
+        .map(|key| key.to_uri().as_str().to_string());
     json!({
         "profile": selected.profile.cli_name(),
         "displayName": selected.profile.display_name(),
         "source": selected.source.as_str(),
+        "configurationFile": configuration_file,
     })
 }
 
@@ -105,6 +111,7 @@ mod tests {
     use ironplc_test::read_shared_resource;
     use rstest::rstest;
     use spec_test_macro::spec_test;
+    use std::path::PathBuf;
 
     /// Divides by zero in its third scan.
     const FAULTING_PROGRAM: &str = "
@@ -197,6 +204,7 @@ END_PROGRAM
     fn cli_spec_req_tpd_007_profile_request_answers_profile_and_source() {
         for (source, name) in [
             (ProfileSource::Given, "given"),
+            (ProfileSource::Configuration, "configuration"),
             (ProfileSource::Project, "project"),
             (ProfileSource::Default, "default"),
         ] {
@@ -207,6 +215,8 @@ END_PROGRAM
                     profile: Profile::TwinCat,
                     source,
                 },
+                configuration_file: Some(PathBuf::from("/plc/ironplc.toml")),
+                diagnostics: vec![],
             }));
             let request = Request::new(1.into(), "ironplc/profile".to_string(), json!({}));
 
@@ -218,6 +228,7 @@ END_PROGRAM
                     "profile": "twincat",
                     "displayName": "Beckhoff TwinCAT 3",
                     "source": name,
+                    "configurationFile": "file:///plc/ironplc.toml",
                 })
             );
         }

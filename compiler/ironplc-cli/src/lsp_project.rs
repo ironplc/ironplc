@@ -1,7 +1,7 @@
 //! Adapts data types between what is required by the compiler
 //! and the language server protocol.
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 use ironplc_analyzer::extractors::TypeSymbolKind;
@@ -31,6 +31,10 @@ pub(crate) struct NewProject {
     pub compiler_options: CompilerOptions,
     /// The profile `compiler_options` started from, and what chose it.
     pub selected_profile: SelectedProfile,
+    /// The configuration file the options came from, if there is one.
+    pub configuration_file: Option<PathBuf>,
+    /// Problems found in the configuration file.
+    pub diagnostics: Vec<ironplc_dsl::diagnostic::Diagnostic>,
 }
 
 /// Makes the project that the given paths are loaded into.
@@ -53,6 +57,8 @@ pub struct LspProject {
     last_changed_uri_key: Option<UriKey>,
     /// The profile `compiler_options` started from, and what chose it.
     selected_profile: SelectedProfile,
+    /// The configuration file the options came from, if there is one.
+    configuration_file: Option<PathBuf>,
     /// Problems found while loading the project from disk: a manifest that
     /// does not resolve, a library that is not bundled, a listed file that
     /// is missing. Analysis cannot find these again, so they are kept and
@@ -73,6 +79,7 @@ impl LspProject {
             compiler_options: CompilerOptions::default(),
             last_changed_uri_key: None,
             selected_profile: SelectedProfile::default(),
+            configuration_file: None,
             load_diagnostics: Vec::new(),
             factory: None,
         }
@@ -86,6 +93,7 @@ impl LspProject {
             compiler_options: options,
             last_changed_uri_key: None,
             selected_profile: SelectedProfile::default(),
+            configuration_file: None,
             load_diagnostics: Vec::new(),
             factory: None,
         }
@@ -97,6 +105,7 @@ impl LspProject {
         let new = factory(&[]);
         Self {
             selected_profile: new.selected_profile,
+            configuration_file: new.configuration_file,
             factory: Some(factory),
             ..Self::with_options(new.project, new.compiler_options)
         }
@@ -105,6 +114,11 @@ impl LspProject {
     /// The profile the project's options started from, and what chose it.
     pub(crate) fn selected_profile(&self) -> SelectedProfile {
         self.selected_profile
+    }
+
+    /// The configuration file the options came from, if there is one.
+    pub(crate) fn configuration_file(&self) -> Option<&Path> {
+        self.configuration_file.as_deref()
     }
 
     /// Records the editor's text for the document at `uri`.

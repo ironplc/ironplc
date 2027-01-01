@@ -906,7 +906,7 @@ fn sources_spec_req_tpd_011_twincat_project_selects_twincat_profile() {
             discovery_tree("plcproj_only"),
         ],
     ] {
-        assert_eq!(select_profile(None, &paths), twincat, "{paths:?}");
+        assert_eq!(select_profile(None, None, &paths), twincat, "{paths:?}");
     }
 
     for name in [
@@ -920,13 +920,16 @@ fn sources_spec_req_tpd_011_twincat_project_selects_twincat_profile() {
         "sln_names_no_plcproj",
     ] {
         assert_eq!(
-            select_profile(None, &[discovery_tree(name)]),
+            select_profile(None, None, &[discovery_tree(name)]),
             SelectedProfile::default(),
             "{name}"
         );
     }
     let no_paths: [&std::path::Path; 0] = [];
-    assert_eq!(select_profile(None, &no_paths), SelectedProfile::default());
+    assert_eq!(
+        select_profile(None, None, &no_paths),
+        SelectedProfile::default()
+    );
 }
 
 /// REQ-TPD-sources-012: A profile the user names always wins, even when it
@@ -937,7 +940,7 @@ fn sources_spec_req_tpd_012_given_profile_wins_over_project() {
 
     for profile in Profile::ALL {
         assert_eq!(
-            select_profile(Some(*profile), &project),
+            select_profile(Some(*profile), Some(Profile::Codesys), &project),
             SelectedProfile {
                 profile: *profile,
                 source: ProfileSource::Given,

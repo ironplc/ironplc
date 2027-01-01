@@ -19,8 +19,8 @@ Get real-time error checking, syntax highlighting, and build tools for PLC
 programs — no proprietary IDE required.
 
 IronPLC is built to work with the code you already have. Open a TwinCAT
-project, or set `ironplc.profile` to `twincat`, `codesys`, `rusty`, or strict
-IEC 61131-3, and IronPLC follows that platform's syntax, standard functions,
+project, or name the `twincat`, `codesys`, `rusty` or strict IEC 61131-3 profile
+in the project's `ironplc.toml`, and IronPLC follows that platform's syntax, standard functions,
 and behavior where they differ. You can check and run that code on Windows, macOS, or
 Linux, with no vendor license or PLC required. Coverage is growing; see
 [what a profile covers](https://www.ironplc.com/explanation/why-profiles.html).

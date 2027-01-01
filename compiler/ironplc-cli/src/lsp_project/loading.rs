@@ -76,8 +76,13 @@ impl LspProject {
             self.wrapped = new.project;
             self.compiler_options = new.compiler_options;
             self.selected_profile = new.selected_profile;
+            self.configuration_file = new.configuration_file;
+            self.load_diagnostics = new.diagnostics;
+        } else {
+            self.load_diagnostics.clear();
         }
-        self.load_diagnostics = self.wrapped.initialize_many(paths);
+        self.load_diagnostics
+            .extend(self.wrapped.initialize_many(paths));
     }
 
     /// Records that the editor opened the document at `uri`.

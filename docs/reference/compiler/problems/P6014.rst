@@ -1,0 +1,50 @@
+=====
+P6014
+=====
+
+.. problem-summary:: P6014
+
+This error occurs when IronPLC cannot use a project's :file:`ironplc.toml`
+file. The message says why:
+
+- the file cannot be read, or is not valid TOML;
+- a key is not an option;
+- an option has a value it does not take; or
+- two folders that are read together have files with different options.
+
+The file decides what a program means, such as which syntax it may use and which
+standard functions it has. IronPLC stops here rather than read the project
+without the file, because the problems it would then report would not be the
+project's.
+
+Example
+-------
+
+The following :file:`ironplc.toml` generates error P6014, because no profile has
+that name:
+
+.. code-block:: toml
+
+   profile = "beckhoff"
+
+To fix this error, use a value the option takes:
+
+.. code-block:: toml
+
+   profile = "twincat"
+
+An ``allow-*`` option takes only ``true``, because it enables a feature and never
+disables one. The following also generates error P6014:
+
+.. code-block:: toml
+
+   allow-pointer-to = false
+
+To fix this error, remove the line. The dialect then decides.
+
+See Also
+--------
+
+- :doc:`/reference/compiler/project-configuration` — the options and their
+  values
+- :doc:`/explanation/enabling-dialects-and-features` — what a profile selects

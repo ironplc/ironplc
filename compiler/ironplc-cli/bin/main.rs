@@ -10,6 +10,7 @@ use ironplc_parser::options::{
     BehaviorPolicy, CompilerOptions, Dialect, EnEno, FTrigFirstCall, LibraryGlobalConflict,
     LtimeStorage, Profile, ShrNegative, StringToNumFailure, StringToNumNonNumeric, TimeStorage,
 };
+use ironplc_sources::configuration::Configuration;
 use ironplc_sources::discovery::select_profile;
 use ironplc_sources::LibraryName;
 
@@ -124,9 +125,10 @@ struct FileArgs {
     files: Vec<PathBuf>,
 
     /// Select the target: its language dialect, behavior policies and base
-    /// set. Defaults to twincat when a path is a TwinCAT project (.sln or
-    /// .plcproj), and otherwise to iec61131-3-ed2. --dialect, --allow-*,
-    /// --policy-* and --base-set then change what it selected.
+    /// set. Defaults to what the project's ironplc.toml names, then to twincat
+    /// for a TwinCAT project (.sln or .plcproj), and otherwise to
+    /// iec61131-3-ed2. --dialect, --allow-*, --policy-* and --base-set then
+    /// change what it selected.
     #[arg(long)]
     profile: Option<ClapProfile>,
 
@@ -656,10 +658,16 @@ struct FileArgs {
 }
 
 impl FileArgs {
-    fn compiler_options(&self) -> CompilerOptions {
-        let selected = select_profile(self.profile.map(|profile| profile.0), &self.files);
+    /// The options these arguments and the project's configuration file
+    /// select. An argument replaces what the file names.
+    fn compiler_options(&self, configuration: &Configuration) -> CompilerOptions {
+        let selected = select_profile(
+            self.profile.map(|profile| profile.0),
+            configuration.selection.profile,
+            &self.files,
+        );
         let mut options =
-            CompilerOptions::from_selection(selected.profile, self.dialect.map(Dialect::from));
+            configuration.compiler_options(selected.profile, self.dialect.map(Dialect::from));
         if let Some(base_set) = self.base_set {
             options.base_set = base_set;
         }
@@ -894,13 +902,16 @@ pub fn main() -> Result<(), String> {
             file_args,
             libraries,
             ignored_libraries,
-        } => cli::check(
-            &file_args.files,
-            file_args.compiler_options(),
-            &libraries,
-            &ignored_libraries,
-            false,
-        ),
+        } => {
+            let configuration = cli::configuration(&file_args.files)?;
+            cli::check(
+                &file_args.files,
+                file_args.compiler_options(&configuration),
+                &libraries,
+                &configuration.ignored_libraries(ignored_libraries),
+                false,
+            )
+        }
         Action::Compile {
             file_args,
             output,
@@ -908,33 +919,49 @@ pub fn main() -> Result<(), String> {
             oip_fuel_per_scan,
             libraries,
             ignored_libraries,
-        } => cli::compile(
-            &file_args.files,
-            &output,
-            cli::OutputOptions {
-                format: output_format,
-                oip_fuel_per_scan,
-            },
-            file_args.compiler_options(),
-            &libraries,
-            &ignored_libraries,
-            false,
-        ),
+        } => {
+            let configuration = cli::configuration(&file_args.files)?;
+            cli::compile(
+                &file_args.files,
+                &output,
+                cli::OutputOptions {
+                    format: output_format,
+                    oip_fuel_per_scan,
+                },
+                file_args.compiler_options(&configuration),
+                &libraries,
+                &configuration.ignored_libraries(ignored_libraries),
+                false,
+            )
+        }
         Action::Echo {
             file_args,
             types: true,
             libraries,
-        } => cli::echo_types(
-            &file_args.files,
-            file_args.compiler_options(),
-            &libraries,
-            false,
-        ),
+        } => {
+            let configuration = cli::configuration(&file_args.files)?;
+            cli::echo_types(
+                &file_args.files,
+                file_args.compiler_options(&configuration),
+                &libraries,
+                false,
+            )
+        }
         Action::Echo { file_args, .. } => {
-            cli::echo(&file_args.files, file_args.compiler_options(), false)
+            let configuration = cli::configuration(&file_args.files)?;
+            cli::echo(
+                &file_args.files,
+                file_args.compiler_options(&configuration),
+                false,
+            )
         }
         Action::Tokenize { file_args } => {
-            cli::tokenize(&file_args.files, file_args.compiler_options(), false)
+            let configuration = cli::configuration(&file_args.files)?;
+            cli::tokenize(
+                &file_args.files,
+                file_args.compiler_options(&configuration),
+                false,
+            )
         }
         Action::Profiles => {
             print!("{}", describe_profiles());

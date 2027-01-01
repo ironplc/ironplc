@@ -110,7 +110,8 @@ every surface that builds compiler options can set it:
 | Surface | How the user selects it |
 |---|---|
 | `ironplcc` | `--base-set`, on every command that takes `--profile` |
-| Language server and VS Code | the `ironplc.baseSet` setting, beside `ironplc.profile` |
+| Project configuration | `base-set` in `ironplc.toml`, beside `profile` |
+| Language server | `baseSet` in the initialization options, beside `profile` |
 | MCP server | `base_set` in the options object of a tool |
 | Playground | a selector beside the profile |
 
@@ -798,9 +799,8 @@ in the compiler, so the playground serves no file for one.
   its caller names, or the one its profile selects, and activates
   `Tc2_Standard` when its caller names it.
 
-The language server reads `ironplc.baseSet` as it reads
-`ironplc.profile`, and the VS Code extension declares the setting with the
-base sets' names.
+A project's `ironplc.toml` names a base set as it names a profile
+([Project Configuration](project-configuration.md)).
 
 ## Documentation
 

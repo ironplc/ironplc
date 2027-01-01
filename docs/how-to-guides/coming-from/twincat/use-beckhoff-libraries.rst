@@ -65,9 +65,13 @@ name it with ``--ignore-library``:
    ironplcc check --ignore-library Tc3_Module MySolution
 
 The option is repeatable: pass ``--ignore-library`` once per library. Every
-reference you do not name is handled as before. In the editor, list the
-names in the ``ironplc.ignoredLibraries`` setting
-(:doc:`/reference/editor/settings`).
+reference you do not name is handled as before. To give the names once for the
+editor and every command, list them in the project's :file:`ironplc.toml`
+(:doc:`/reference/compiler/project-configuration`):
+
+.. code-block:: toml
+
+   ignore-library = ["Tc3_Module"]
 
 .. include:: ../../../includes/ignore-library-risk.rst
 
