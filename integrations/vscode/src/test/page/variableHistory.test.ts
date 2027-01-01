@@ -146,6 +146,17 @@ function paintedParts(columns: Column[]): [number, number][] {
   return parts.map(([from, to]) => [Number(from.toFixed(1)), Number(to.toFixed(1))]);
 }
 
+/** Moves the mouse to a part, from 0 to 1, of the first sparkline. */
+async function pointAt(page: Page, part: number): Promise<void> {
+  const { x, y, width, height } = (await page.locator('canvas').first().boundingBox())!;
+  await page.mouse.move(x + part * width, y + height / 2);
+}
+
+/** What the box beside the mouse pointer says, or nothing if there is none. */
+async function hoverTexts(page: Page): Promise<string[]> {
+  return page.locator('.hover:visible div').allTextContents();
+}
+
 function rowTexts(page: Page): Promise<string[][]> {
   return page.locator('tbody tr').all()
     .then(rows => Promise.all(rows.map(row => row.locator('th, td').allTextContents())));
@@ -181,7 +192,7 @@ suite('Variable History page', () => {
       values: [recent('on', 'TRUE'), recent('n', '7')],
     });
 
-    assert.strictEqual(await page.locator('header').innerText(), 'main.st Running');
+    assert.strictEqual(await page.locator('header').innerText(), 'main.st Running 1 scan (0 ms)');
     assert.deepStrictEqual(await rowTexts(page), [['n DINT', '7', ''], ['on BOOL', 'TRUE', '']]);
     assert.strictEqual(await page.locator('#hint').isVisible(), false);
   });
@@ -225,7 +236,7 @@ suite('Variable History page', () => {
 
     await send(page, { program: 'next.st', variables: [variable('new')] });
 
-    assert.strictEqual(await page.locator('header').innerText(), 'next.st Running');
+    assert.strictEqual(await page.locator('header').innerText(), 'next.st Running 1 scan (0 ms)');
     assert.deepStrictEqual(await rowTexts(page), [['new DINT', '', '']]);
   });
 
@@ -273,6 +284,22 @@ suite('Variable History page', () => {
     await waitForOnScreen(page, shown => shown.join() === 'b,c');
   });
 
+  test('page_when_scans_arrive_then_header_says_what_they_cover', async () => {
+    await send(page, { state: 'Did not start', scans: [] });
+    assert.strictEqual(await page.locator('#coverage').textContent(), '');
+
+    await send(page, { scans: scans(200) });
+    assert.strictEqual(await page.locator('#coverage').textContent(), '200 scans (20 s)');
+  });
+
+  test('page_when_sparkline_then_says_what_it_shows', async () => {
+    await send(page, history([1, 2, 3]));
+    await page.getByRole('img', { name: '2 changes in 3 scans, from 1 to 3, last changed in the newest scan' }).waitFor();
+
+    await send(page, { ...history([1, 2, 1]), variables: undefined });
+    await page.getByRole('img', { name: '2 changes in 3 scans, from 1 to 2, last changed in the newest scan' }).waitFor();
+  });
+
   test('page_when_type_has_no_number_then_draws_nothing', async () => {
     await send(page, {
       variables: [variable('n'), { evaluateName: 't', name: 't', typeName: 'TON' }],
@@ -282,6 +309,7 @@ suite('Variable History page', () => {
 
     assert.strictEqual(await page.locator('tbody tr').first().locator('canvas').count(), 1);
     assert.strictEqual(await page.locator('canvas').count(), 1);
+    assert.strictEqual(await page.getByRole('img').count(), 1);
   });
 
   test('page_when_values_change_then_redraws_same_canvas', async () => {
@@ -341,7 +369,7 @@ suite('Variable History page', () => {
 
   for (const chart of ['stepped', 'line'] as const) {
     test(`page_when_${chart}_pulse_lasts_one_scan_then_shows_at_60_pixels`, async () => {
-      await page.setViewportSize({ width: 133, height: 200 });
+      await page.setViewportSize({ width: 133, height: 400 });
       const pulseAt = (at: number) => Array.from({ length: 200 }, (_, i) => i === at ? 1 : 0);
 
       for (const at of [0, 1, 50, 77, 100, 123, 198, 199]) {
@@ -394,12 +422,121 @@ suite('Variable History page', () => {
     await page.locator('tbody tr').last().scrollIntoViewIfNeeded();
     await waitForOnScreen(page, shown => shown.includes('v99') && !shown.includes('v0'));
 
-    assert.strictEqual(await page.locator('tbody tr').first().locator('canvas').count(), 0);
+    assert.strictEqual(await page.locator('tbody tr').first().locator('canvas, .hover').count(), 0);
     assert.strictEqual(await page.locator('tbody tr').last().locator('canvas').count(), 1);
 
     await page.locator('tbody tr').first().scrollIntoViewIfNeeded();
     await waitForOnScreen(page, shown => shown.includes('v0'));
 
     assert.strictEqual(await page.locator('tbody tr').first().locator('canvas').count(), 1);
+  });
+
+  test('page_when_mouse_on_sparkline_then_says_scan_time_and_value', async () => {
+    await send(page, history([5, 6, 7]));
+    await painted(page);
+    assert.deepStrictEqual(await hoverTexts(page), []);
+
+    await pointAt(page, 0.1);
+    assert.deepStrictEqual(await hoverTexts(page), ['Scan 0 (0 s)', '5']);
+    await pointAt(page, 0.5);
+    assert.deepStrictEqual(await hoverTexts(page), ['Scan 1 (0.1 s)', '6']);
+
+    await page.mouse.move(1, 1);
+    assert.deepStrictEqual(await hoverTexts(page), []);
+  });
+
+  test('page_when_mouse_on_sparkline_then_marks_point_and_box_is_below', async () => {
+    await send(page, history([5, 6]));
+    await pointAt(page, 0.5);
+
+    const sparkline = (await page.locator('canvas').boundingBox())!;
+    const box = (await page.locator('.hover').boundingBox())!;
+    assert.strictEqual(box.y, sparkline.y + sparkline.height - 2);
+    assert.ok(await page.locator('.u-cursor-pt').isVisible());
+    assert.ok(await page.locator('.u-cursor-x').isVisible());
+    assert.strictEqual(await page.locator('.u-cursor-y').isVisible(), false);
+  });
+
+  test('page_when_mouse_drags_over_sparkline_then_selects_nothing', async () => {
+    await send(page, history([5, 6]));
+    await pointAt(page, 0.2);
+
+    await page.mouse.down();
+    await pointAt(page, 0.6);
+
+    assert.strictEqual(await page.evaluate('document.querySelector(".u-select").offsetWidth'), 0);
+  });
+
+  test('page_when_values_change_under_mouse_then_says_new_value', async () => {
+    await send(page, history([5, 6, 7]));
+    await pointAt(page, 0.5);
+
+    await send(page, { ...history([5, 8, 7]), variables: undefined });
+    await painted(page);
+
+    assert.deepStrictEqual(await hoverTexts(page), ['Scan 1 (0.1 s)', '8']);
+  });
+
+  test('page_when_mouse_right_of_newest_scan_then_says_nothing', async () => {
+    await send(page, { ...history([5, 6, 7]), capacity: 5 });
+
+    await pointAt(page, 0.45);
+    assert.deepStrictEqual(await hoverTexts(page), ['Scan 2 (0.2 s)', '7']);
+    await pointAt(page, 0.6);
+    assert.deepStrictEqual(await hoverTexts(page), []);
+  });
+
+  test('page_when_mouse_on_gap_then_says_value_without_mark', async () => {
+    await send(page, history([5, undefined, 7]));
+
+    await pointAt(page, 0.1);
+    assert.strictEqual(await page.locator('.u-cursor-pt').isVisible(), true);
+    await pointAt(page, 0.5);
+
+    assert.deepStrictEqual(await hoverTexts(page), ['Scan 1 (0.1 s)', 'undefined']);
+    assert.strictEqual(await page.locator('.u-cursor-pt').isVisible(), false);
+  });
+
+  test('page_when_mouse_near_edges_then_box_is_inside_window', async () => {
+    await page.setViewportSize({ width: 600, height: 75 });
+    const holding = (text: string): Partial<ViewUpdate> =>
+      ({ ...history([5, 6]), values: [{ evaluateName: 'x', value: '', points: [{ scan: 0, number: 5, text }] }] });
+
+    await send(page, holding('a value of one line'));
+    await pointAt(page, 0.95);
+    const box = (await page.locator('.hover').boundingBox())!;
+    const sparkline = (await page.locator('canvas').boundingBox())!;
+    assert.strictEqual(Math.round(box.x + box.width), 600);
+    assert.ok(box.y > 0);
+    assert.strictEqual(Math.round(box.y + box.height), sparkline.y + 2);
+
+    await send(page, holding('a long value '.repeat(20)));
+    await pointAt(page, 0.9);
+    assert.strictEqual((await page.locator('.hover').boundingBox())!.y, 0);
+  });
+
+  test('page_when_sparkline_goes_then_box_goes_too', async () => {
+    await send(page, history([5, 6]));
+    await pointAt(page, 0.5);
+
+    await send(page, { variables: [variable('y')] });
+
+    assert.strictEqual(await page.locator('.hover').count(), 0);
+  });
+
+  test('page_when_scan_did_not_complete_then_dot_after_line', async () => {
+    const complete = history([0, 0, 0]);
+    await send(page, complete);
+    const line = (await painted(page)).columns;
+    assert.strictEqual(line[line.length - 2], null);
+
+    await send(page, { ...complete, values: [{ ...complete.values![0], value: '1', current: 1 }] });
+    const { columns } = await painted(page);
+
+    const dot = columns.slice(-4).filter(column => column !== null);
+    assert.ok(dot.length >= 3);
+    assert.ok(dot.every(({ bottom }) => bottom < 7), 'The dot is not at the top');
+    assert.strictEqual(columns[columns.length - 5], null);
+    assert.ok(columns[columns.length - 8]!.top > 13, 'The line is not at the bottom');
   });
 });

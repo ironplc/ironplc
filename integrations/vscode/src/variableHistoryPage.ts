@@ -36,6 +36,7 @@ export function variableHistoryPage({ scriptUri, styleUri, styleSource, nonce }:
   <header hidden>
     <span id="program"></span>
     <span id="state"></span>
+    <span id="coverage"></span>
     <p id="error"></p>
   </header>
   <main>

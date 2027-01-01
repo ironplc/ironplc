@@ -92,8 +92,8 @@ IronPLC extension.
 
 #. Click :guilabel:`Run Program`.
 #. The :guilabel:`Variables History` view opens automatically. It shows
-   the value of every variable, updating as the program runs. You should
-   see:
+   the value of every variable and a graph of its recent values, updating
+   as the program runs. You should see:
 
    .. list-table::
       :header-rows: 1

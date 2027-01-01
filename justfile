@@ -23,16 +23,13 @@ _devenv-smoke-unix:
   cd docs && just ci
   @echo "SMOKE PASSED"
 
-# Capture screenshots of the VS Code extension for documentation.
-# Requires ironplcc to be installed and a display available (macOS or Linux with Xvfb).
-# Compiles the extension, captures screenshots, then copies PNGs to docs/images/screenshots/.
-screenshots:
+# Take the pictures of VS Code in the documentation, all of them or only the named
+# ones. See docs/CONTRIBUTING.md.
+screenshots *names:
+  cd compiler && cargo build --bin ironplcc
+  cd integrations/vscode && just setup
   cd integrations/vscode && just compile
-  cd integrations/vscode && just screenshots
-  mkdir -p docs/images/screenshots
-  cp integrations/vscode/out/screenshots/output/*.png docs/images/screenshots/
-  cp integrations/vscode/out/screenshots/output/quickstart-animation.png images/quickstart-animation.png
-  cp integrations/vscode/out/screenshots/output/quickstart-animation.png integrations/vscode/images/quickstart-animation.png
+  cd integrations/vscode && just screenshots {{names}}
 
 # Simulate the workflow that runs to validate a commit (as best as is possible via Docker)
 ci-commit-workflow:

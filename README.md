@@ -51,7 +51,8 @@ to write your first PLC program.
 * [**Runtime**](https://www.ironplc.com/reference/runtime/index.html) —
   executes compiled bytecode with task scheduling
 * [**VS Code extension**](https://www.ironplc.com/reference/editor/overview.html) —
-  syntax highlighting, real-time diagnostics, build tasks, and a bytecode viewer
+  syntax highlighting, real-time diagnostics, build tasks, a graph of each
+  variable of a running program, and a bytecode viewer
 * [**Multiple source formats**](https://www.ironplc.com/reference/compiler/source-formats/index.html) —
   Structured Text (`.st`, `.iec`), PLCopen XML (`.xml`), and TwinCAT
   (`.TcPOU`, `.TcGVL`, `.TcDUT`, `.TcTTO`)

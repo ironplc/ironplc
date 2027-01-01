@@ -124,21 +124,19 @@ publish-openvsx vsixfilename:
   # OVSX_PAT: The personal access token for Open VSX publishing (read from environment)
   npx ovsx publish {{vsixfilename}} -p $OVSX_PAT
 
-# Capture VS Code extension screenshots for documentation.
-# Requires `just compile` first. macOS runs natively; Linux uses Xvfb.
-# Screenshots are written to out/screenshots/output/.
-# Run `just screenshots` from the repository root to also copy them into docs.
-screenshots:
-  just _screenshots-{{os()}}
+# The last step of `just screenshots` in the repository root, which builds what
+# this one needs.
+screenshots *names:
+  just _screenshots-{{os()}} {{names}}
 
-_screenshots-macos:
-  node ./out/screenshots/run.js
+_screenshots-macos *names:
+  node ./out/screenshots/run.js {{names}}
 
-_screenshots-linux:
-  xvfb-run -a --server-args="-screen 0 1920x1080x24" node ./out/screenshots/run.js
+_screenshots-linux *names:
+  xvfb-run -a --server-args="-screen 0 1920x1080x24" node ./out/screenshots/run.js {{names}}
 
-_screenshots-windows:
-  node ./out/screenshots/run.js
+_screenshots-windows *names:
+  node ./out/screenshots/run.js {{names}}
 
 # Remove build artifacts
 clean:
