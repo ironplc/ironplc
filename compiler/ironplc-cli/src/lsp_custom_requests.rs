@@ -88,6 +88,7 @@ mod tests {
     use ironplc_project::FileBackedProject;
     use ironplc_test::read_shared_resource;
     use rstest::rstest;
+    use spec_test_macro::spec_test;
 
     /// Divides by zero in its third scan.
     const FAULTING_PROGRAM: &str = "
@@ -178,8 +179,10 @@ END_PROGRAM
         serde_json::from_str(&read_shared_resource("variable_history.json")).unwrap()
     }
 
-    /// REQ-VH-cli-001 and REQ-VH-cli-006: the examples have the values of
-    /// every scan, and ask for a variable that the program does not have.
+    /// The examples have the values of every scan, and ask for a variable that
+    /// the program does not have.
+    #[spec_test(REQ_VH_cli_001)]
+    #[spec_test(REQ_VH_cli_006)]
     #[rstest]
     #[case::one_request(&[5])]
     #[case::several_requests(&[1, 3, 1])]
@@ -194,9 +197,9 @@ END_PROGRAM
         assert_eq!(history, examples["variableHistory"]);
     }
 
-    /// REQ-VH-cli-002: a scan that faults is not recorded, and the values are
-    /// those at the fault.
-    #[test]
+    /// A scan that faults is not recorded, and the values are those at the
+    /// fault.
+    #[spec_test(REQ_VH_cli_002)]
     fn respond_when_program_faulted_then_values_at_fault() {
         let mut project = run_and_step(FAULTING_PROGRAM, &[3]);
 
@@ -214,8 +217,7 @@ END_PROGRAM
         );
     }
 
-    /// REQ-VH-cli-002.
-    #[test]
+    #[spec_test(REQ_VH_cli_002)]
     fn respond_when_no_program_loaded_then_error() {
         let no_program = (ErrorCode::RequestFailed as i32, NO_PROGRAM.to_string());
         let arguments = json!({ "evaluateNames": [] });
@@ -230,8 +232,7 @@ END_PROGRAM
         assert_eq!(history, no_program);
     }
 
-    /// REQ-VH-cli-003.
-    #[test]
+    #[spec_test(REQ_VH_cli_003)]
     fn respond_when_run_again_then_new_history_with_initial_values() {
         let mut project = run_and_step(FAULTING_PROGRAM, &[2]);
         let source = json!({ "source": FAULTING_PROGRAM });
@@ -246,8 +247,7 @@ END_PROGRAM
         );
     }
 
-    /// REQ-VH-cli-007.
-    #[test]
+    #[spec_test(REQ_VH_cli_007)]
     fn respond_when_run_step_and_stop_then_answers_hold_no_variables() {
         let mut project = empty_project();
         let source = json!({ "source": FAULTING_PROGRAM });

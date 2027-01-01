@@ -9,6 +9,7 @@ use ironplc_container::Container;
 use ironplc_parser::options::{CompilerOptions, Dialect};
 use ironplc_vm::VmRunning;
 use ironplc_vm_variables::{History, ScanNumber, Value};
+use spec_test_macro::spec_test;
 
 use crate::common::{var_index, variable, with_running};
 
@@ -92,8 +93,8 @@ fn longest_strings(count: usize) -> String {
     format!("PROGRAM main\nVAR\n{declarations}END_VAR\n;\nEND_PROGRAM")
 }
 
-/// REQ-VH-vm-variables-003: the text `VariableRenderer` gives.
-#[test]
+/// The text `VariableRenderer` gives.
+#[spec_test(REQ_VH_vm_variables_003)]
 fn changes_when_string_then_text_is_that_of_renderer() {
     with_recording(PROGRAM, 5, |mut recording| {
         for (name, text) in [("name", "it's"), ("wide", "5 € \"")] {
@@ -111,8 +112,8 @@ fn changes_when_string_then_text_is_that_of_renderer() {
     });
 }
 
-/// REQ-VH-vm-variables-016 and REQ-VH-vm-variables-018.
-#[test]
+#[spec_test(REQ_VH_vm_variables_016)]
+#[spec_test(REQ_VH_vm_variables_018)]
 fn number_when_strings_change_then_order_first_seen_for_each_variable() {
     with_recording(PROGRAM, 10, |mut recording| {
         let contents = [("run", "x"), ("stop", "x"), ("run", "stop"), ("wait", "x")];
@@ -142,8 +143,7 @@ fn number_when_strings_change_then_order_first_seen_for_each_variable() {
     });
 }
 
-/// REQ-VH-vm-variables-019.
-#[test]
+#[spec_test(REQ_VH_vm_variables_019)]
 fn number_when_no_recorded_scan_holds_content_then_forgotten() {
     with_recording(PROGRAM, 2, |mut recording| {
         // At scan 3 the content is that of the oldest recorded scan, scan 1,
@@ -168,8 +168,8 @@ fn number_when_no_recorded_scan_holds_content_then_forgotten() {
     });
 }
 
-/// REQ-VH-vm-variables-007: the number the content has, or is about to take.
-#[test]
+/// The number the content has, or is about to take.
+#[spec_test(REQ_VH_vm_variables_007)]
 fn current_when_string_then_number_the_next_scan_gives_it() {
     // Keeping one scan, each recorded scan forgets the content of the last.
     with_recording(PROGRAM, 1, |mut recording| {
@@ -204,17 +204,17 @@ fn record_when_scan_not_later_than_newest_then_string_left_out() {
     });
 }
 
-/// REQ-VH-vm-variables-021: the number of a string takes 8 bytes, as a slot
-/// does, so 16 MiB holds this many scans of three strings.
-#[test]
+/// The number of a string takes 8 bytes, as a slot does, so 16 MiB holds this
+/// many scans of three strings.
+#[spec_test(REQ_VH_vm_variables_021)]
 fn capacity_when_strings_then_counts_their_numbers() {
     with_recording(PROGRAM, 1_000_000, |recording| {
         assert_eq!(recording.history.capacity().get(), 699_050);
     });
 }
 
-/// REQ-VH-vm-variables-022: 16 MiB holds 128 of the contents, and not 129.
-#[test]
+/// 16 MiB holds 128 of the contents, and not 129.
+#[spec_test(REQ_VH_vm_variables_022)]
 fn record_when_contents_do_not_fit_then_drops_oldest_scans() {
     with_recording(&longest_strings(1), 1_000, |mut recording| {
         let content = |scan: u64| format!("{scan:0LONGEST$}");
@@ -232,8 +232,8 @@ fn record_when_contents_do_not_fit_then_drops_oldest_scans() {
     });
 }
 
-/// REQ-VH-vm-variables-022: as many scans as it takes, but never the newest.
-#[test]
+/// As many scans as it takes, but never the newest.
+#[spec_test(REQ_VH_vm_variables_022)]
 fn record_when_contents_need_room_of_several_scans_then_drops_each() {
     with_recording(&longest_strings(129), 5, |mut recording| {
         // Scan 2 still holds the contents of scan 1. Scan 4 is over the limit
