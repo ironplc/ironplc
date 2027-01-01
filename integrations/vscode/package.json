@@ -512,7 +512,7 @@
     "test-compile": "tsc -p ./",
     "precompile": "npm run generate-problems",
     "compile": "tsc -p ./ && tsc -p ./src/webview",
-    "postcompile": "npm run esbuild-page && cp src/screenshots/settings.json out/screenshots/settings.json && cp -r src/screenshots/fixtures out/screenshots/fixtures",
+    "postcompile": "npm run esbuild-page",
     "watch": "tsc -watch -p ./",
     "pretest": "npm run compile && npm run lint",
     "validate-grammars": "node scripts/validate-grammars.js",
