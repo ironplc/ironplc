@@ -3,7 +3,7 @@
 //!
 //! The trait enables easy testing of the language server protocol integration.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use ironplc_analyzer::{
     stages::analyze_with_library_files, CleanAnalysis, LibraryFiles, SemanticContext,
@@ -323,8 +323,22 @@ impl FileBackedProject {
         }
     }
 
-    pub fn push(&mut self, file_id: FileId) -> Result<(), Diagnostic> {
-        self.source_project.add_file(file_id)
+    /// Loads the project `paths` name, with the libraries its project files
+    /// reference and those in `libraries` active. Returns it with every
+    /// diagnostic loading produced (see [`ironplc_sources::loading::load`]).
+    pub fn load(
+        paths: &[PathBuf],
+        compiler_options: CompilerOptions,
+        libraries: &[LibraryName],
+        ignored_libraries: &[LibraryName],
+    ) -> (Self, Vec<Diagnostic>) {
+        let (source_project, diagnostics) =
+            ironplc_sources::loading::load(paths, compiler_options, libraries, ignored_libraries);
+        let project = FileBackedProject {
+            source_project,
+            ..Self::with_options(compiler_options)
+        };
+        (project, diagnostics)
     }
 
     pub fn get(&self, file_id: &FileId) -> Option<&Source> {
@@ -358,12 +372,6 @@ impl FileBackedProject {
     /// `project`, a project loaded alongside the others (`REQ-CL-sources-009`).
     pub fn set_file_project(&mut self, file_id: FileId, project: &str) {
         self.source_project.set_file_project(file_id, project);
-    }
-
-    /// Records that the project named `project` came from the manifest
-    /// `manifest`, such as its `.plcproj`.
-    pub fn set_project_manifest(&mut self, project: &str, manifest: FileId) {
-        self.source_project.set_project_manifest(project, manifest);
     }
 }
 
