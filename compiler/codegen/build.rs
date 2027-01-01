@@ -46,5 +46,8 @@ fn main() {
         "bit-shift-operands.md",
         // Base sets and library definitions (`REQ-BSD-codegen-*`).
         "base-sets-and-library-definitions.md",
+        // The test command (`REQ-TC-codegen-*`): logging with no host that
+        // reads the messages.
+        "ironplcc-test.md",
     ]);
 }

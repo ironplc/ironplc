@@ -1,16 +1,22 @@
 use std::path::PathBuf;
+use std::process::ExitCode;
 
 use clap::Parser;
 
 use ironplc_cli::cli;
 use ironplc_cli::logger;
 use ironplc_cli::lsp;
+use ironplc_cli::test_command;
 use ironplc_parser::options::{
     describe_dialects, describe_profiles, BaseSetName, BcdInvalidDigit, BcdOverflow,
     BehaviorPolicy, CompilerOptions, Dialect, EnEno, FTrigFirstCall, LibraryGlobalConflict,
     LtimeStorage, Profile, ShrNegative, StringToNumFailure, StringToNumNonNumeric, TimeStorage,
 };
 use ironplc_sources::LibraryName;
+
+mod run_args;
+
+use run_args::RunArgs;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -836,6 +842,23 @@ enum Action {
         #[command(flatten)]
         library_args: LibraryArgs,
     },
+    /// Compiles source files and runs the program on simulated time, printing
+    /// the messages it logs.
+    ///
+    /// The exit status says whether the program ran: 0 when it ran for the
+    /// whole duration, 1 when it did not compile or trapped, and 2 for an
+    /// input or output error. It does not say whether the program's tests
+    /// passed: read the messages for that.
+    Test {
+        #[command(flatten)]
+        file_args: FileArgs,
+
+        #[command(flatten)]
+        library_args: LibraryArgs,
+
+        #[command(flatten)]
+        run_args: RunArgs,
+    },
     /// The echo action reads (parses) the libraries and writes the context to the
     /// standard output.
     ///
@@ -879,13 +902,13 @@ enum Action {
     Version,
 }
 
-pub fn main() -> Result<(), String> {
+pub fn main() -> Result<ExitCode, String> {
     // The Err variant is a String so that the command line shows a nice message.
     let args = Args::parse();
 
     logger::configure(args.verbose, args.log_file)?;
 
-    match args.action {
+    let result = match args.action {
         Action::Lsp { stdio: _ } => lsp::start(),
         Action::Check {
             file_args,
@@ -915,6 +938,22 @@ pub fn main() -> Result<(), String> {
             &library_args.ignored_libraries,
             false,
         ),
+        Action::Test {
+            file_args,
+            library_args,
+            run_args,
+        } => {
+            return run_args.exit_code(|options, out| {
+                test_command::test(
+                    &file_args.files,
+                    file_args.compiler_options(),
+                    &library_args.libraries,
+                    &library_args.ignored_libraries,
+                    options,
+                    out,
+                )
+            })
+        }
         Action::Echo {
             file_args,
             types: true,
@@ -943,7 +982,8 @@ pub fn main() -> Result<(), String> {
             println!("ironplcc version {VERSION}");
             Ok(())
         }
-    }
+    };
+    result.map(|()| ExitCode::SUCCESS)
 }
 
 #[cfg(test)]

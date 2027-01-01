@@ -84,11 +84,17 @@ Functions
      - Description
    * - ``ADSLOGSTR``
      - ``ADSLOGSTR(msgCtrlMask : DWORD, msgFmtStr : T_MaxString, strArg : T_MaxString) : DINT``.
-       On TwinCAT, it logs ``msgFmtStr`` with ``strArg`` in place of
-       ``%s``, as the message type ``msgCtrlMask`` says, and can show a
-       message box. IronPLC has no logger and no message box, so the call
-       does nothing visible, whatever ``msgCtrlMask`` holds. It returns
-       ``0``, the result TwinCAT documents for success.
+       Logs ``msgFmtStr`` with ``strArg`` in place of ``%s``, as the message
+       type ``msgCtrlMask`` says. :program:`ironplcc test` prints the
+       message (see :doc:`/reference/compiler/ironplcc`). When another tool
+       runs the program, the call does nothing visible. IronPLC shows no
+       message box. The function returns ``0``, the result TwinCAT documents
+       for success.
+
+A program that uses this library also has four global variables that hold its
+latest messages: ``__LOG_COUNT``, ``__LOG_SEVERITY``, ``__LOG_TEXT`` and
+``__LOG_ARGUMENT``. They are not part of TwinCAT's library. Do not use them in
+your program. They appear where a tool lists the variables of a program.
 
 Examples
 --------

@@ -2,11 +2,17 @@
 
 use ironplc_container::debug_format::{DecodeError, EncodeError, Encoded, Value, ValueType};
 use ironplc_container::debug_section::{iec_type_tag, var_section, EnumDefEntry, VarNameEntry};
-use ironplc_container::{CharWidth, Slot, StoredString, StringLayoutEntry, VarIndex};
+use ironplc_container::{
+    string_region_size, CharWidth, Slot, StoredString, StringLayoutEntry, VarIndex,
+};
 use ironplc_vm::error::Trap;
 use ironplc_vm::{VariableView, VmRunning};
 
 use crate::error::{AccessError, ReadOnlyReason};
+
+/// The type names the debug section gives an array of strings.
+const ARRAY_OF_STRING: &str = "ARRAY OF STRING";
+const ARRAY_OF_WSTRING: &str = "ARRAY OF WSTRING";
 
 /// A program variable or global, found by [`Variables::find`].
 ///
@@ -217,6 +223,43 @@ impl Variable {
                     .map_err(|error| self.decode_error(error))
             }
             Storage::Unsupported => Err(self.unsupported()),
+        }
+    }
+
+    /// Reads the string at position `index`, counting from 0, of an
+    /// `ARRAY OF STRING` or `ARRAY OF WSTRING` variable
+    /// (REQ-VA-vm-variables-080). [`AccessError::Unsupported`] for a variable
+    /// of any other type (REQ-VA-vm-variables-081).
+    ///
+    /// The caller keeps `index` within the declared bounds: the container
+    /// records no bounds for a variable. A position whose storage is not a
+    /// string of the array's element type is
+    /// [`AccessError::ContainerMismatch`] (REQ-VA-vm-variables-082).
+    pub fn read_string_element(
+        &self,
+        vm: &impl VariableView,
+        index: u32,
+    ) -> Result<String, AccessError> {
+        if !matches!(self.type_name.as_str(), ARRAY_OF_STRING | ARRAY_OF_WSTRING) {
+            return Err(self.unsupported());
+        }
+        let mismatch = || AccessError::ContainerMismatch {
+            variable: self.name.clone(),
+        };
+        // The slot holds where the array starts. Every element has the
+        // layout of the first, whose header gives its capacity and encoding.
+        let start = u32::try_from(self.read_slot(vm)?.as_u64()).map_err(|_| mismatch())?;
+        let first = StoredString::read(vm.data_region(), start).map_err(|_| mismatch())?;
+        let offset = index
+            .checked_mul(string_region_size(first.max_length, first.char_width))
+            .and_then(|distance| start.checked_add(distance))
+            .ok_or_else(mismatch)?;
+        let element =
+            self.stored_string(vm.data_region(), offset, first.max_length, first.char_width)?;
+        match Value::decode_string(element.char_width, element.content) {
+            Ok(Value::String(text)) => Ok(text),
+            Ok(_) => Err(mismatch()),
+            Err(error) => Err(self.decode_error(error)),
         }
     }
 

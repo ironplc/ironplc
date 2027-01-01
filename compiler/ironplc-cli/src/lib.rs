@@ -5,6 +5,7 @@ extern crate ironplc_dsl;
 extern crate ironplc_parser;
 
 pub mod cli;
+mod log_messages;
 pub mod logger;
 pub mod lsp;
 mod lsp_custom_requests;
@@ -13,6 +14,7 @@ pub mod lsp_project;
 pub mod lsp_runner;
 mod lsp_uri;
 mod semantic_tokens;
+pub mod test_command;
 
 #[cfg(test)]
 mod test_helpers;

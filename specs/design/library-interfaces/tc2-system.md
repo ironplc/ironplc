@@ -164,16 +164,15 @@ declaring library, as it does any prefix through a library's own references
 
 ## What IronPLC implements
 
-IronPLC has no TwinCAT logger and no message box. Its `ADSLOGSTR` does
-nothing a program or a user can see, for every `msgCtrlMask`, `ADSLOG_MSGTYPE_MSGBOX`
-included, and returns `0`, the documented result on success. A program sees
-what it sees on a controller where the call succeeds: the result `0` and no
-variable changed. Only the logger entry or the dialog, which are outside the
-program, are missing. No diagnostic reports the call.
+IronPLC has no TwinCAT logger and no message box. Its `ADSLOGSTR` writes the
+message to a buffer in the program's memory and returns `0`, the documented
+result on success, for every `msgCtrlMask`, `ADSLOG_MSGTYPE_MSGBOX` included.
+`ironplcc test` prints the buffer's messages. With any other host the message
+goes nowhere a user can see, and no diagnostic reports the call.
 
-[Using TcUnit with IronPLC](../tcunit-support.md) proposes that a future test
-command write each logged message to standard output. That would change the
-body, not the interface above.
+The buffer is four global variables whose names start with `__LOG_`. They are
+IronPLC's own, not part of the interface above, and are specified in
+[The Test Command](../ironplcc-test.md), *The Message Buffer*.
 
 ## Inconsistencies in the documentation
 

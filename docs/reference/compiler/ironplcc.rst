@@ -52,6 +52,10 @@ Build Commands
       generation does not yet support produces a code generation error
       rather than incorrect bytecode.
 
+:program:`ironplcc test` [*FILES*...] ``--duration`` *DURATION*
+   Compile source files and run the program on simulated time, without
+   writing a file. See `Test Command`_.
+
 Diagnostic Commands
 -------------------
 
@@ -137,8 +141,8 @@ Options
 ``--library`` *NAME*
    Activate a :doc:`compatibility library </reference/compatibility-libraries/index>`
    by name (for example ``--library Tc2_System``). Repeat the option to
-   activate several libraries. Applies to the ``check`` and ``compile``
-   commands, and to ``echo`` with ``--types``. Libraries referenced by a discovered project file are
+   activate several libraries. Applies to the ``check``, ``compile`` and
+   ``test`` commands, and to ``echo`` with ``--types``. Libraries referenced by a discovered project file are
    activated automatically and do not need this option.
 
 ``--ignore-library`` *NAME*
@@ -147,7 +151,7 @@ Options
    reference activates no library and does not report
    :doc:`P6011 </reference/compiler/problems/P6011>`, even when IronPLC bundles
    a library of that name. Repeat the option to ignore several libraries.
-   Applies to the ``check`` and ``compile`` commands. It does not affect
+   Applies to the ``check``, ``compile`` and ``test`` commands. It does not affect
    ``--library`` or what the base set declares.
 
    .. include:: /includes/ignore-library-risk.rst
@@ -242,6 +246,80 @@ Options
    and this flag replaces it. See
    :doc:`/reference/language/data-types/elementary/time`.
 
+Test Command
+============
+
+:program:`ironplcc test` compiles a program as ``compile`` does, runs it for
+the time ``--duration`` gives, and prints the messages it logs.
+
+.. include:: /includes/test-exit-status.rst
+
+Test Options
+------------
+
+``--duration`` *DURATION*
+   The simulated time to run for. Required.
+
+``--freewheeling-interval`` *DURATION*
+   The time between the scans of a task that declares no ``INTERVAL``. The
+   command requires it for a program with such a task, and for a program with
+   no ``CONFIGURATION``. A task that declares an ``INTERVAL`` keeps it.
+
+``--fuel-per-scan`` *COUNT*
+   The most jumps and calls one scan may make. Defaults to 100000000. A scan
+   that makes more, such as one in an endless loop, ends the run with
+   :doc:`V4010 </reference/runtime/problems/V4010>`.
+
+A *DURATION* is a whole number and a unit: ``us``, ``ms``, ``s``, ``m`` or
+``h``. Combine several, as in ``1m30s``.
+
+Time
+----
+
+Time is simulated. Each scan's time is the time its task is due, and the
+command does not wait for it, so a run usually takes far less time than
+``--duration``. Two runs of the same program print the same output.
+
+A task runs at 0 and at each multiple of its ``INTERVAL`` before the duration
+ends. The task watchdog does not act, and the time of day starts at midnight.
+
+Output
+------
+
+The command prints each message that the program logs as one line on standard
+output, with its severity: ``[error]``, ``[warning]``, ``[hint]`` or ``[log]``.
+``ADSLOGSTR`` of the :doc:`Tc2_System </reference/compatibility-libraries/tc2-system>`
+library logs a message.
+
+Messages appear in the order the program logged them. The command keeps the
+latest 128 messages of one scan. When a scan logs more, a line says how many
+messages are lost. A control character in a message, such as a line break,
+appears as an escape.
+
+The last line says how the run ended and how much simulated time passed:
+
+.. code-block:: text
+
+   [hint] PASSED: the timer ended on time
+   Ran for 360 s of simulated time
+
+Test Exit Status
+----------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 15 85
+
+   * - Status
+     - Meaning
+   * - 0
+     - The program ran for the whole duration.
+   * - 1
+     - The program did not compile, or it stopped with a
+       :doc:`runtime problem </reference/runtime/problems/index>`.
+   * - 2
+     - An input or output error, or an option that is missing or not valid.
+
 Examples
 ========
 
@@ -293,7 +371,13 @@ Examples
 
       ironplcc check --profile twincat main.st
 
-9. Show the profiles and base sets:
+9. Run a program for five minutes of simulated time:
+
+   .. code-block:: shell
+
+      ironplcc test --freewheeling-interval 10ms --duration 5m main.st
+
+10. Show the profiles and base sets:
 
    .. code-block:: shell
 
@@ -302,6 +386,8 @@ Examples
 See Also
 ========
 
+* :doc:`/how-to-guides/getting-started/test-a-program` --- Test a program from
+  the command line and in CI
 * :doc:`/reference/runtime/ironplcvm` --- IronPLC virtual machine runtime
 * :doc:`overview` --- Getting started tutorial
 * :doc:`source-formats/index` --- Supported source file formats

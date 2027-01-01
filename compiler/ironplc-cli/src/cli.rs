@@ -269,6 +269,23 @@ pub fn compile(
     )
 }
 
+/// Compiles the files at `paths` to a bytecode container to run, reporting
+/// problems as [`compile`] does.
+pub(crate) fn compile_to_container(
+    paths: &[PathBuf],
+    compiler_options: CompilerOptions,
+    libraries: &[LibraryName],
+    ignored_libraries: &[LibraryName],
+) -> Result<ironplc_container::Container, String> {
+    let (mut project, diagnostics) =
+        create_project(paths, compiler_options, libraries, ignored_libraries);
+    let output = compile_project(&mut project, diagnostics);
+    finish("Compile", output.diagnostics, Some(&project), false)?;
+    output
+        .container
+        .ok_or_else(|| String::from("Compile failed: the compiler produced no program"))
+}
+
 /// Compiles `project` to a bytecode container, on top of the `diagnostics`
 /// collected so far. The result holds a container only when there is no
 /// diagnostic.
