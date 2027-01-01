@@ -5,10 +5,11 @@ use codespan_reporting::{
     files::SimpleFiles,
     term::{
         self,
-        termcolor::{ColorChoice, StandardStream},
+        termcolor::{ColorChoice, StandardStream, WriteColor},
     },
 };
 use ironplc_analyzer::value_type::spelling;
+use ironplc_cli_support::color::use_color_on_stderr;
 use ironplc_dsl::{
     common::{Library, LibraryElementKind},
     core::{FileId, Located},
@@ -349,57 +350,73 @@ fn create_project(
     FileBackedProject::load(paths, compiler_options, libraries, ignored_libraries)
 }
 
-/// Converts an IronPLC diagnostic into the
+/// Prints the diagnostics to standard error unless output is suppressed.
 fn handle_diagnostics(
     diagnostics: &[Diagnostic],
     project: Option<&FileBackedProject>,
     suppress_output: bool,
 ) {
     if !suppress_output {
-        let writer = StandardStream::stderr(ColorChoice::Always);
-        let config = codespan_reporting::term::Config::default();
+        let choice = if use_color_on_stderr() {
+            ColorChoice::Always
+        } else {
+            ColorChoice::Never
+        };
+        write_diagnostics(
+            &mut StandardStream::stderr(choice).lock(),
+            diagnostics,
+            project,
+        );
+    }
+}
 
-        let mut files: SimpleFiles<String, &str> = SimpleFiles::new();
+/// Writes the diagnostics, with the source each one refers to, to `writer`.
+fn write_diagnostics(
+    writer: &mut impl WriteColor,
+    diagnostics: &[Diagnostic],
+    project: Option<&FileBackedProject>,
+) {
+    let config = codespan_reporting::term::Config::default();
 
-        let mut unique_files: HashSet<&FileId> = HashSet::new();
-        for diagnostic in diagnostics {
-            for file_id in diagnostic.file_ids() {
-                unique_files.insert(file_id);
-            }
+    let mut files: SimpleFiles<String, &str> = SimpleFiles::new();
+
+    let mut unique_files: HashSet<&FileId> = HashSet::new();
+    for diagnostic in diagnostics {
+        for file_id in diagnostic.file_ids() {
+            unique_files.insert(file_id);
         }
+    }
 
-        let mut files_to_ids: HashMap<&FileId, usize> = HashMap::new();
-        let empty_source = &"".to_owned();
-        match project {
-            Some(set) => {
-                for file_id in unique_files {
-                    if let Some(content) = set.get(file_id) {
-                        let id = files.add(file_id.to_string(), content.as_string());
-                        files_to_ids.insert(file_id, id);
-                    } else {
-                        let id = files.add(file_id.to_string(), empty_source);
-                        files_to_ids.insert(file_id, id);
-                    }
-                }
-            }
-            None => {
-                for file_id in unique_files {
+    let mut files_to_ids: HashMap<&FileId, usize> = HashMap::new();
+    let empty_source = &"".to_owned();
+    match project {
+        Some(set) => {
+            for file_id in unique_files {
+                if let Some(content) = set.get(file_id) {
+                    let id = files.add(file_id.to_string(), content.as_string());
+                    files_to_ids.insert(file_id, id);
+                } else {
                     let id = files.add(file_id.to_string(), empty_source);
                     files_to_ids.insert(file_id, id);
                 }
             }
         }
-
-        diagnostics.iter().for_each(|d| {
-            let diagnostic = map_diagnostic(d, &files_to_ids);
-
-            let _ = term::emit_to_write_style(&mut writer.lock(), &config, &files, &diagnostic)
-                .map_err(|err| {
-                    error!("Failed writing to terminal: {err}");
-                    1usize
-                });
-        });
+        None => {
+            for file_id in unique_files {
+                let id = files.add(file_id.to_string(), empty_source);
+                files_to_ids.insert(file_id, id);
+            }
+        }
     }
+
+    diagnostics.iter().for_each(|d| {
+        let diagnostic = map_diagnostic(d, &files_to_ids);
+
+        let _ = term::emit_to_write_style(writer, &config, &files, &diagnostic).map_err(|err| {
+            error!("Failed writing to terminal: {err}");
+            1usize
+        });
+    });
 }
 
 /// Builds the documentation URL for a diagnostic surfaced on the command line.
