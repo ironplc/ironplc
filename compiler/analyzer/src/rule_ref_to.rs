@@ -80,14 +80,6 @@ impl DiagnosticVisitor for RuleRefTo<'_> {
     }
 }
 
-/// Extracts a span from a Variable, falling back to default.
-fn variable_span(var: &Variable) -> SourceSpan {
-    match var {
-        Variable::Symbolic(sym) => sym.span(),
-        Variable::Direct(_) => SourceSpan::default(),
-    }
-}
-
 impl RuleRefTo<'_> {
     /// Returns the symbol of the variable `name` names from the current
     /// scope.
@@ -212,7 +204,7 @@ impl RuleRefTo<'_> {
 
     /// P2028: REF() operand must be a simple named variable
     fn check_ref_operand(&mut self, var: &Variable) {
-        let span = variable_span(var);
+        let span = var.span();
         match var {
             Variable::Symbolic(SymbolicVariableKind::Named(_)) => {
                 // Simple named variable — OK, check for ephemeral below
@@ -297,9 +289,9 @@ impl RuleRefTo<'_> {
         let right_ref = self.is_expr_reference(&expr.right);
         if left_ref || right_ref {
             let span = if left_ref {
-                expr_span(&expr.left)
+                expr.left.span()
             } else {
-                expr_span(&expr.right)
+                expr.right.span()
             };
             self.diagnostics.push(Diagnostic::problem(
                 Problem::ArithmeticOnReference,
@@ -331,9 +323,9 @@ impl RuleRefTo<'_> {
                     return;
                 }
                 let span = if left_ref {
-                    expr_span(&expr.left)
+                    expr.left.span()
                 } else {
-                    expr_span(&expr.right)
+                    expr.right.span()
                 };
                 self.diagnostics.push(Diagnostic::problem(
                     Problem::OrderingOnReference,
@@ -504,7 +496,7 @@ impl RuleRefTo<'_> {
     /// a value. An assignment stores it, and so does a declaration's
     /// initial value (`ri : REF_TO INT := REF(d)`).
     fn check_ref_stored(&mut self, assigned: TypeId, ref_var: &Variable) {
-        let ref_span = variable_span(ref_var);
+        let ref_span = ref_var.span();
         if !self.is_reference_id(assigned) {
             self.diagnostics.push(Diagnostic::problem(
                 Problem::ReferenceTypeMismatch,
@@ -649,16 +641,6 @@ impl RuleRefTo<'_> {
     }
 }
 
-/// Extracts a best-effort span from an Expr.
-fn expr_span(expr: &Expr) -> SourceSpan {
-    match &expr.kind {
-        ExprKind::Variable(var) => variable_span(var),
-        ExprKind::Ref(var) => variable_span(var),
-        ExprKind::Null(span) => span.clone(),
-        _ => SourceSpan::default(),
-    }
-}
-
 impl Visitor<Infallible> for RuleRefTo<'_> {
     type Value = ();
 
@@ -768,6 +750,9 @@ mod field_tests;
 
 #[cfg(test)]
 mod initializer_tests;
+
+#[cfg(test)]
+mod location_tests;
 
 #[cfg(test)]
 mod nested_reference_tests;
