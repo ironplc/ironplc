@@ -130,8 +130,18 @@ Supported Requests
        :ref:`Inspecting Variables <debugging-inspecting-variables>`.
    * - ``variables``
      - Named, typed values for the requested scope.
+   * - ``ironplc/variableList``
+     - Lists the program's variables and globals, each with its type. Not part
+       of DAP.
+   * - ``ironplc/variableHistory``
+     - For each variable in ``evaluateNames``, its current value and the
+       changes in the last 200 scans. With ``after``, a scan number, only the
+       later ones. Not part of DAP.
    * - ``continue``, ``next``, ``stepIn``, ``stepOut``
      - Accepted while paused.
+   * - ``ironplc/stepScan``
+     - Runs the rest of the scan and pauses at the start of the next. Accepted
+       while paused. Not part of DAP.
    * - ``disconnect``
      - Accepted at any time; ends the session.
 
@@ -147,8 +157,9 @@ program is not in a state to accept it, both answer with the DAP error
 A trap sends a ``stopped`` event with the reason ``exception``. Its ``text``
 is the problem code and message, which the server also writes to the debug
 console. Inspection requests (``threads``, ``stackTrace``, ``scopes``,
-``variables``) are accepted after a trap, so a failure can be examined.
-Execution control is not: a trapped program cannot resume.
+``variables``, ``ironplc/variableList``, ``ironplc/variableHistory``) are
+accepted after a trap, so a failure can be examined. Execution control is not:
+a trapped program cannot resume.
 
 Using Another Editor
 ====================

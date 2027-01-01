@@ -15,6 +15,7 @@ use std::num::NonZeroU64;
 use std::ops::ControlFlow;
 use std::time::Duration;
 
+use ironplc_cli_support::variable_history::{HistoryId, ProgramHistory, VariableHistoryArguments};
 use ironplc_container::debug_section::DebugSection;
 use ironplc_container::Container;
 use ironplc_vm::{
@@ -22,13 +23,15 @@ use ironplc_vm::{
     FaultContext, FaultLocation, PauseReason, RoundOutcome, StepMode, VmBuffers, VmRunning,
     DEFAULT_FREEWHEELING_INTERVAL,
 };
+use ironplc_vm_variables::ScanNumber;
 use serde::de::DeserializeOwned;
+use serde::Deserialize;
 use serde_json::{json, Value};
 
 use super::breakpoints::SourceBreakpoints;
 use super::client::Client;
 use super::debug_info;
-use super::launch;
+use super::launch::{self, LaunchError};
 use super::scopes::Scopes;
 use super::state::{self, Command, Phase};
 use super::types::{
@@ -79,8 +82,14 @@ pub fn run<R: BufRead, W: Write>(
     // data region, and the frame stack from `header.max_call_depth`) is done by
     // `VmBuffers::from_container`, reused from the `ironplcvm` embedding path.
     let mut bufs = VmBuffers::from_container(&container);
-    let running = match launch::start_vm(&container, &mut bufs) {
-        Ok(running) => running,
+    let started = launch::start_vm(&container, &mut bufs).and_then(|running| {
+        // A session runs one program, so it has only this one history.
+        let history = ProgramHistory::new(HistoryId::default().next(), &container, &running)
+            .map_err(|_| LaunchError::NoDebugInfo)?;
+        Ok((running, history))
+    });
+    let (running, history) = match started {
+        Ok(started) => started,
         Err(err) => return client.error(launch_request, err.to_string()),
     };
 
@@ -98,6 +107,7 @@ pub fn run<R: BufRead, W: Write>(
     let session = Session {
         container: &container,
         running,
+        history,
         scopes: Scopes::new(&container),
         breakpoints: SourceBreakpoints::default(),
         phase: Phase::Configuring,
@@ -116,6 +126,8 @@ pub fn run<R: BufRead, W: Write>(
 struct Session<'a> {
     container: &'a Container,
     running: VmRunning<'a>,
+    /// What the variables held at the end of the latest scans.
+    history: ProgramHistory,
     scopes: Scopes,
     breakpoints: SourceBreakpoints,
     /// The session opens in `Configuring`: the client sets breakpoints and then
@@ -166,6 +178,9 @@ impl Session<'_> {
         );
         match self.running.run_round_debug(self.uptime, &mut hook) {
             Ok(outcome @ (RoundOutcome::Completed | RoundOutcome::PausedAfterScan)) => {
+                // The scan ran at the program time before the clock moves on.
+                let scan = ScanNumber::new(self.running.scan_count());
+                self.history.record(&self.running, scan, self.uptime);
                 // Program time moves one cycle per *completed* scan. A round
                 // that paused mid-scan ran no cycle, so advancing there would
                 // make a timer depend on how the user stepped — the clock would
@@ -255,6 +270,19 @@ impl Session<'_> {
             Some(Command::StackTrace) => stack_trace_body(&self.running, debug),
             Some(Command::Scopes) => scopes_body(&self.scopes, &self.running, request),
             Some(Command::Variables) => variables_body(&self.scopes, &self.running, request),
+            Some(Command::VariableList) => serde_json::to_value(self.history.list()).ok(),
+            Some(Command::VariableHistory) => {
+                let arguments = request.arguments.as_ref().unwrap_or(&Value::Null);
+                match VariableHistoryArguments::deserialize(arguments) {
+                    Ok(arguments) => {
+                        serde_json::to_value(self.history.recent(&self.running, &arguments)).ok()
+                    }
+                    Err(error) => {
+                        client.error(request, error.to_string())?;
+                        return Ok(ControlFlow::Continue(()));
+                    }
+                }
+            }
             Some(Command::Continue) => {
                 self.phase = Phase::Running;
                 serde_json::to_value(ContinueResponseBody {
