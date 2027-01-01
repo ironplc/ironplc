@@ -1,7 +1,7 @@
 //! Renders diagnostics as a SARIF 2.1.0 log, the OASIS standard JSON format
 //! for the results of static analysis.
 //!
-//! ADR-0098 says why it is SARIF. How a diagnostic maps to it:
+//! ADR-0099 says why it is SARIF. How a diagnostic maps to it:
 //!
 //! | Diagnostic | SARIF |
 //! |---|---|
