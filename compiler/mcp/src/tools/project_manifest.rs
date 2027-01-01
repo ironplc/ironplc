@@ -5,12 +5,10 @@
 //! types grouped by kind. Implements REQ-TOL-mcp-200 and REQ-TOL-mcp-201.
 
 use ironplc_analyzer::{SemanticContext, SemanticType};
-use ironplc_project::project::{MemoryBackedProject, Project};
+use ironplc_project::project::Project;
 use serde::Serialize;
 
-use super::common::{
-    load_sources, parse_options, serialize_diagnostics, validate_sources, SourceInput,
-};
+use super::common::{open_project, serialize_diagnostics, SourceInput};
 
 /// Response returned by the `project_manifest` tool.
 #[derive(Debug, Serialize)]
@@ -55,26 +53,14 @@ pub fn build_response(
     sources: &[SourceInput],
     options_value: &serde_json::Value,
 ) -> ProjectManifestResponse {
-    let source_errors = validate_sources(sources);
-    if !source_errors.is_empty() {
-        return ProjectManifestResponse::empty(
-            false,
-            vec![],
-            serialize_diagnostics(&source_errors),
-        );
-    }
-
-    let options = match parse_options(options_value) {
-        Ok(opts) => opts,
+    let mut project = match open_project(sources, options_value) {
+        Ok(project) => project,
         Err(errs) => {
             return ProjectManifestResponse::empty(false, vec![], serialize_diagnostics(&errs));
         }
     };
 
     let files: Vec<String> = sources.iter().map(|s| s.name.clone()).collect();
-
-    let mut project = MemoryBackedProject::new(options);
-    load_sources(&mut project, sources);
 
     let diagnostics_json = serialize_diagnostics(&project.semantic());
 
