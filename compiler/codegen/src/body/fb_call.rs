@@ -18,6 +18,7 @@
 //! that run (`aggregate.rs`), and an instance input into the instance its
 //! field holds (`instance_copy.rs`).
 
+use ironplc_container::FbTypeId;
 use ironplc_ir::lowered::Program;
 use ironplc_ir::lowered::{
     Expr, ExprKind, FieldIdx, Place as LoweredPlace, PouId, Projection, Stmt, StmtKind, StrExpr,
@@ -27,14 +28,15 @@ use ironplc_ir::{Diagnostic, Label};
 
 use super::aggregate::{emit_copy, emit_source, has_region};
 use super::expr::emit_expr;
+use super::instance::{instance_of, Instance};
 use super::instance_copy::{emit_instance_copy, instance_copy};
-use super::place::{instance_access, LoweredAccess};
+use super::place::LoweredAccess;
 use super::same_span;
 use super::string::emit_assign_str;
 use crate::compile::CompileContext;
 use crate::compile_fb_call::FbCallSite;
 use crate::emit::Emitter;
-use crate::held_instances::{layout, reached_access};
+use crate::held_instances::layout;
 
 /// The stores of a call's inputs and the call, at the head of a list of
 /// lowered statements.
@@ -99,7 +101,7 @@ pub(super) fn call_site<'s>(
         .map(|stmt| input(instance, stmt))
         .collect::<Option<Vec<_>>>()?;
     Some(CallSite {
-        instance: instance_access(lowering, ctx, instance)?,
+        instance: called(lowering, ctx, instance)?.0,
         inputs,
     })
 }
@@ -111,7 +113,7 @@ pub(super) fn bare_call<'s>(
     instance: &'s LoweredPlace,
 ) -> Option<CallSite<'s>> {
     Some(CallSite {
-        instance: instance_access(lowering, ctx, instance)?,
+        instance: called(lowering, ctx, instance)?.0,
         inputs: Vec::new(),
     })
 }
@@ -132,8 +134,7 @@ pub(super) fn emit_call_site(
                 // type of, so the narrowing lowering made
                 // (REQ-LOW-lowering-046) is left to it rather than emitted
                 // twice.
-                let narrowed_by_site = reached_access(ctx, &call.instance)
-                    .is_some_and(|info| info.block.field_types.contains_key(field));
+                let narrowed_by_site = site.narrows(*field);
                 let value = match untruncated(value) {
                     Some(inner) if narrowed_by_site => inner,
                     Some(_) | None => value,
@@ -181,12 +182,28 @@ pub(super) fn reaches_block(
     instance: &LoweredPlace,
     block: PouId,
 ) -> bool {
-    let Some(called) = instance_access(lowering, ctx, instance)
-        .and_then(|instance| reached_access(ctx, &instance))
-    else {
+    let Some((_, type_id)) = called(lowering, ctx, instance) else {
         return false;
     };
-    layout(ctx, block).is_some_and(|layout| layout.type_id == called.block.type_id)
+    layout(ctx, block).is_some_and(|layout| layout.type_id == type_id)
+}
+
+/// The access that names the instance `place` is, and the type ID of its
+/// block, when a function block call reaches it: a variable, an instance a
+/// field of the instance the body runs on holds, or an element of an array
+/// of instances. An instance reached through the fields of another, and the
+/// instance the body runs on, are not called yet.
+fn called<'l>(
+    lowering: &'l Program,
+    ctx: &CompileContext,
+    place: &'l LoweredPlace,
+) -> Option<(LoweredAccess<'l>, FbTypeId)> {
+    match instance_of(lowering, ctx, place)? {
+        Instance::Reached {
+            access, type_id, ..
+        } => Some((access, type_id)),
+        Instance::Body { .. } | Instance::Nested(_) => None,
+    }
 }
 
 /// The internal error for a call `can_emit` should have rejected.
