@@ -15,8 +15,7 @@
             "dbaeumer.vscode-eslint",
             "ms-azuretools.vscode-docker",
             "ryanluker.vscode-coverage-gutters",
-            "tintinweb.graphviz-interactive-preview",
-            "ramyaraoa.show-offset"]
+            "tintinweb.graphviz-interactive-preview"]
         }
     },
     "features": {
