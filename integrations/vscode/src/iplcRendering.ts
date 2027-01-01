@@ -10,8 +10,8 @@ export interface DisassemblyResult {
 export interface DisassemblyHeader {
   formatVersion: number;
   flags: {
-    hasSystemUptime?: boolean;
-    hasSystemTimeOfDay?: boolean;
+    hasSystemUptime: boolean;
+    hasSystemTimeOfDay: boolean;
     hasContentSignature: boolean;
     hasDebugSection: boolean;
     hasTypeSection: boolean;
@@ -19,15 +19,12 @@ export interface DisassemblyHeader {
   maxStackDepth: number;
   maxCallDepth: number;
   numVariables: number;
-  numFbInstances: number;
   numFunctions: number;
   numFbTypes: number;
-  numArrays: number;
   inputImageBytes: number;
   outputImageBytes: number;
   memoryImageBytes: number;
   contentHash: string;
-  sourceHash: string;
 }
 
 export interface DisassemblyConstant {
@@ -218,14 +215,11 @@ export function renderHeader(header: DisassemblyHeader): string {
     <tr><td>Variables</td><td>${header.numVariables}</td></tr>
     <tr><td>Max Stack Depth</td><td>${header.maxStackDepth}</td></tr>
     <tr><td>Max Call Depth</td><td>${header.maxCallDepth}</td></tr>
-    <tr><td>FB Instances</td><td>${header.numFbInstances}</td></tr>
     <tr><td>FB Types</td><td>${header.numFbTypes}</td></tr>
-    <tr><td>Arrays</td><td>${header.numArrays}</td></tr>
     <tr><td>Input Image</td><td>${header.inputImageBytes} bytes</td></tr>
     <tr><td>Output Image</td><td>${header.outputImageBytes} bytes</td></tr>
     <tr><td>Memory Image</td><td>${header.memoryImageBytes} bytes</td></tr>
     <tr><td>Content Hash</td><td class="hash">${escapeHtml(header.contentHash ?? '')}</td></tr>
-    <tr><td>Source Hash</td><td class="hash">${escapeHtml(header.sourceHash ?? '')}</td></tr>
   </table>
 </details>`;
 }

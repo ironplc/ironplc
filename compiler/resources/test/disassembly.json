@@ -1,0 +1,82 @@
+{
+  "header": {
+    "formatVersion": 7,
+    "profile": 0,
+    "flags": {
+      "raw": 0,
+      "hasSystemUptime": false,
+      "hasSystemTimeOfDay": false,
+      "hasContentSignature": false,
+      "hasDebugSection": false,
+      "hasTypeSection": false
+    },
+    "contentHash": "16a17c052e89655873561f54276d96252c4ba445d1d2c95c7ca2dae425d9557f",
+    "debugHash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "layoutHash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "maxStackDepth": 2,
+    "maxCallDepth": 0,
+    "numVariables": 2,
+    "dataRegionBytes": 0,
+    "numTempBufs": 0,
+    "maxTempBufBytes": 0,
+    "numFunctions": 1,
+    "numFbTypes": 0,
+    "inputImageBytes": 0,
+    "outputImageBytes": 0,
+    "memoryImageBytes": 0,
+    "sigSection": { "offset": 0, "size": 0 },
+    "debugSigSection": { "offset": 0, "size": 0 },
+    "typeSection": { "offset": 0, "size": 0 },
+    "constSection": { "offset": 310, "size": 18 },
+    "codeSection": { "offset": 328, "size": 33 },
+    "debugSection": { "offset": 0, "size": 0 },
+    "taskSection": { "offset": 256, "size": 54 }
+  },
+  "taskTable": {
+    "sharedGlobalsSize": 0,
+    "tasks": [
+      {
+        "taskId": 0,
+        "priority": 0,
+        "taskType": "Freewheeling",
+        "enabled": true,
+        "intervalUs": 0,
+        "singleVarIndex": 65535,
+        "watchdogUs": 0
+      }
+    ],
+    "programs": [
+      {
+        "instanceId": 0,
+        "taskId": 0,
+        "entryFunctionId": 0,
+        "varTableOffset": 0,
+        "varTableCount": 2,
+        "fbInstanceOffset": 0,
+        "fbInstanceCount": 0
+      }
+    ]
+  },
+  "constants": [
+    { "index": 0, "type": "I32", "value": "10" },
+    { "index": 1, "type": "I32", "value": "32" }
+  ],
+  "functions": [
+    {
+      "id": 0,
+      "bytecodeOffset": 0,
+      "bytecodeLength": 17,
+      "maxStackDepth": 2,
+      "numLocals": 2,
+      "instructions": [
+        { "offset": 0, "opcode": "LOAD_CONST_I32", "operands": "pool[0]", "comment": "= 10" },
+        { "offset": 3, "opcode": "STORE_VAR_I32", "operands": "var[0]", "comment": "" },
+        { "offset": 6, "opcode": "LOAD_VAR_I32", "operands": "var[0]", "comment": "" },
+        { "offset": 9, "opcode": "LOAD_CONST_I32", "operands": "pool[1]", "comment": "= 32" },
+        { "offset": 12, "opcode": "ADD_I32", "operands": "", "comment": "" },
+        { "offset": 13, "opcode": "STORE_VAR_I32", "operands": "var[1]", "comment": "" },
+        { "offset": 16, "opcode": "RET_VOID", "operands": "", "comment": "" }
+      ]
+    }
+  ]
+}

@@ -84,11 +84,18 @@ Follows the existing `cast_request`/`send_response` pattern used by
 
 ### JSON Response Structure
 
+This example leaves out some fields. `compiler/resources/test/disassembly.json`
+holds the whole answer for the same program. A test of the language server
+checks that the server gives that answer, and a test of the viewer checks that
+the viewer reads no field that is not in it.
+
 ```json
 {
   "header": {
-    "formatVersion": 1,
+    "formatVersion": 7,
     "flags": {
+      "hasSystemUptime": false,
+      "hasSystemTimeOfDay": false,
       "hasContentSignature": false,
       "hasDebugSection": false,
       "hasTypeSection": false
@@ -96,23 +103,14 @@ Follows the existing `cast_request`/`send_response` pattern used by
     "maxStackDepth": 2,
     "maxCallDepth": 0,
     "numVariables": 2,
-    "numFbInstances": 0,
     "numFunctions": 1,
     "numFbTypes": 0,
-    "numArrays": 0,
-    "entryFunctionId": 0,
     "inputImageBytes": 0,
     "outputImageBytes": 0,
     "memoryImageBytes": 0,
-    "contentHash": "0000...0000",
-    "sections": {
-      "signature": { "offset": 0, "size": 0 },
-      "debugSignature": { "offset": 0, "size": 0 },
-      "type": { "offset": 0, "size": 0 },
-      "constantPool": { "offset": 256, "size": 20 },
-      "code": { "offset": 276, "size": 33 },
-      "debug": { "offset": 0, "size": 0 }
-    }
+    "contentHash": "16a1...557f",
+    "constSection": { "offset": 310, "size": 18 },
+    "codeSection": { "offset": 328, "size": 33 }
   },
   "constants": [
     { "index": 0, "type": "I32", "value": "10" },
@@ -123,7 +121,7 @@ Follows the existing `cast_request`/`send_response` pattern used by
       "id": 0,
       "maxStackDepth": 2,
       "numLocals": 2,
-      "bytecodeLength": 19,
+      "bytecodeLength": 17,
       "instructions": [
         { "offset": 0, "opcode": "LOAD_CONST_I32", "operands": "pool[0]", "comment": "= 10" },
         { "offset": 3, "opcode": "STORE_VAR_I32", "operands": "var[0]", "comment": "" },
