@@ -9,7 +9,9 @@ use ironplc_cli::test_command::{
     parse_duration, RunEnd, RunOptions, TestError, DEFAULT_FUEL_PER_SCAN,
 };
 
-/// The exit status for an input or output error.
+/// The exit status when the output cannot be written, or the options do not
+/// let the program run. A source file that cannot be read is a compile
+/// problem instead.
 const INPUT_OUTPUT_ERROR: u8 = 2;
 
 /// How to run a program on simulated time.

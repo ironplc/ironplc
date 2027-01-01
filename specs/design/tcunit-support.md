@@ -331,7 +331,8 @@ detail:
   | 1 | The program trapped. |
   | 2 | An input or output error. |
 
-  A project that does not compile fails as `ironplcc compile` does.
+  A project that does not compile fails as `ironplcc compile` does, with
+  status 1. That includes a source file that cannot be read.
 - **Output.** After the program's messages, the command writes one line saying
   how the run ended and how much simulated time passed.
 

@@ -146,9 +146,11 @@ Costs, accepted with ADR-0098:
   how the run ended and how much simulated time passed. For a trap it also
   gives the trap's V-code and the task.
 - **REQ-TC-cli-032** The exit status is 0 when the program ran for the whole
-  duration, 1 when it did not compile or it trapped, and 2 for an input or
-  output error, which includes a program that needs
-  `--freewheeling-interval` without it.
+  duration, 1 when it did not compile or it trapped, and 2 when the output
+  cannot be written or an option is missing or not valid, which includes a
+  program that needs `--freewheeling-interval` without it. A source file that
+  cannot be read is a problem the compiler reports, so its status is 1, as for
+  `ironplcc compile`.
 
 ### A Scan That Never Finishes
 

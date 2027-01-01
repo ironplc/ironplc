@@ -846,8 +846,9 @@ enum Action {
     /// the messages it logs.
     ///
     /// The exit status says whether the program ran: 0 when it ran for the
-    /// whole duration, 1 when it did not compile or trapped, and 2 for an
-    /// input or output error. It does not say whether the program's tests
+    /// whole duration, 1 when it did not compile (a missing file included) or
+    /// trapped, and 2 when its output cannot be written or an option is
+    /// missing or not valid. It does not say whether the program's tests
     /// passed: read the messages for that.
     Test {
         #[command(flatten)]

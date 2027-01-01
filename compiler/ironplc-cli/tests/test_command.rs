@@ -153,6 +153,24 @@ fn test_when_program_does_not_compile_then_fails_as_compile_does() {
     assert_eq!(tested.get_output().stderr, compiled.get_output().stderr);
 }
 
+#[test]
+fn test_when_file_does_not_exist_then_status_1_as_compile() {
+    let directory = tempfile::tempdir().unwrap();
+    let missing = directory.path().join("missing.st");
+    Command::new(cargo::cargo_bin!("ironplcc"))
+        .arg("compile")
+        .arg(&missing)
+        .arg("-o")
+        .arg(directory.path().join("out.iplc"))
+        .assert()
+        .code(1);
+
+    test_path(&missing, &["--duration", "1s"])
+        .code(1)
+        .stdout("")
+        .stderr(predicate::str::contains("P6001"));
+}
+
 #[spec_test(REQ_TC_cli_005)]
 fn test_when_second_program_not_run_by_a_task_then_reported_and_nothing_runs() {
     let text = program("x : INT;", "x := 1;")

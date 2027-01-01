@@ -315,10 +315,12 @@ Test Exit Status
    * - 0
      - The program ran for the whole duration.
    * - 1
-     - The program did not compile, or it stopped with a
+     - The program did not compile, which includes a source file that does not
+       exist, or it stopped with a
        :doc:`runtime problem </reference/runtime/problems/index>`.
    * - 2
-     - An input or output error, or an option that is missing or not valid.
+     - The command cannot write its output, or an option is missing or not
+       valid.
 
 Examples
 ========
