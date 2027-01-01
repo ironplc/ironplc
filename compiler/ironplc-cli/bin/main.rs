@@ -775,6 +775,16 @@ impl FileArgs {
     }
 }
 
+/// The options of the commands that report problems in the user's program.
+#[derive(clap::Args, Debug)]
+struct ErrorArgs {
+    /// How to report problems: as text on standard error (`text`), or as a
+    /// SARIF 2.1.0 log, a standard JSON format, on standard output (`sarif`).
+    /// With `sarif`, a run with no problems writes nothing.
+    #[arg(long = "error-format", value_enum, default_value_t = cli::ErrorFormat::Text)]
+    error_format: cli::ErrorFormat,
+}
+
 #[derive(clap::Subcommand, Debug)]
 enum Action {
     /// The check action checks a file (or set of files) for syntax and semantic correctness.
@@ -800,6 +810,9 @@ enum Action {
         /// project uses nothing from. Does not affect `--library`.
         #[arg(long = "ignore-library")]
         ignored_libraries: Vec<LibraryName>,
+
+        #[command(flatten)]
+        error_args: ErrorArgs,
     },
     /// Compiles source files into a bytecode container (.iplc) file.
     ///
@@ -835,6 +848,9 @@ enum Action {
         /// (repeatable). See `check --ignore-library`.
         #[arg(long = "ignore-library")]
         ignored_libraries: Vec<LibraryName>,
+
+        #[command(flatten)]
+        error_args: ErrorArgs,
     },
     /// The echo action reads (parses) the libraries and writes the context to the
     /// standard output.
@@ -891,12 +907,13 @@ pub fn main() -> Result<(), String> {
             file_args,
             libraries,
             ignored_libraries,
+            error_args,
         } => cli::check(
             &file_args.files,
             file_args.compiler_options(),
             &libraries,
             &ignored_libraries,
-            false,
+            Some(error_args.error_format),
         ),
         Action::Compile {
             file_args,
@@ -905,6 +922,7 @@ pub fn main() -> Result<(), String> {
             oip_fuel_per_scan,
             libraries,
             ignored_libraries,
+            error_args,
         } => cli::compile(
             &file_args.files,
             &output,
@@ -915,7 +933,7 @@ pub fn main() -> Result<(), String> {
             file_args.compiler_options(),
             &libraries,
             &ignored_libraries,
-            false,
+            Some(error_args.error_format),
         ),
         Action::Echo {
             file_args,

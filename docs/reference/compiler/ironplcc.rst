@@ -152,6 +152,25 @@ Options
 
    .. include:: /includes/ignore-library-risk.rst
 
+``--error-format`` *FORMAT*
+   Select how the ``check`` and ``compile`` commands report problems:
+
+   - ``text`` writes text for a person to standard error. This is the default.
+   - ``sarif`` writes a `SARIF 2.1.0 <https://docs.oasis-open.org/sarif/sarif/v2.1.0/sarif-v2.1.0.html>`_
+     log to standard output. SARIF is a standard JSON format that tools such as
+     GitHub code scanning read.
+
+   In a SARIF log, ``ruleId`` is the
+   :doc:`problem code </reference/compiler/problems/index>`, file names are
+   absolute ``file://`` URIs, and columns count Unicode code points from 1. A
+   problem that is not about a file has no ``locations``, and GitHub code
+   scanning does not show it.
+
+   A run with no problems writes no log. The format does not change the exit
+   code, which is 1 when there are problems. A failure that is not a problem
+   in the source, such as an invalid option or an output file that cannot be
+   written, is reported as text on standard error.
+
 .. include:: /includes/allow-flags.rst
 
 
@@ -298,6 +317,12 @@ Examples
    .. code-block:: shell
 
       ironplcc profiles
+
+10. Write the problems as a SARIF log for another program to read:
+
+   .. code-block:: shell
+
+      ironplcc check --error-format sarif src/ > problems.sarif
 
 See Also
 ========

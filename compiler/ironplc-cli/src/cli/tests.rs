@@ -51,7 +51,7 @@ fn problem_help_url_when_diagnostic_then_url_tagged_for_cli() {
 #[test]
 fn check_first_steps_dir_when_valid_syntax_then_ok() {
     let paths = vec![resource_path("set")];
-    let result = check(&paths, CompilerOptions::default(), &[], &[], true);
+    let result = check(&paths, CompilerOptions::default(), &[], &[], None);
     assert!(result.is_ok())
 }
 
@@ -73,7 +73,7 @@ fn check_when_plcproj_references_missing_file_then_error() {
     .unwrap();
 
     let paths = vec![dir.path().to_path_buf()];
-    let result = check(&paths, CompilerOptions::default(), &[], &[], true);
+    let result = check(&paths, CompilerOptions::default(), &[], &[], None);
     assert!(result.is_err())
 }
 
@@ -99,7 +99,7 @@ fn check_when_plcproj_named_as_file_argument_then_loads_its_sources() {
     .unwrap();
 
     let paths = vec![dir.path().join("project.plcproj")];
-    let err = check(&paths, CompilerOptions::default(), &[], &[], true).unwrap_err();
+    let err = check(&paths, CompilerOptions::default(), &[], &[], None).unwrap_err();
 
     // Exactly the semantic error in A.st: the .plcproj resolved to
     // its sources instead of being parsed as Structured Text, which
@@ -133,12 +133,12 @@ fn check_when_ambiguous_plcproj_directory_then_naming_one_resolves_it() {
         CompilerOptions::default(),
         &[],
         &[],
-        true
+        None
     )
     .is_ok());
 
     let named = vec![dir.path().join("ZZZ.plcproj")];
-    let err = check(&named, CompilerOptions::default(), &[], &[], true).unwrap_err();
+    let err = check(&named, CompilerOptions::default(), &[], &[], None).unwrap_err();
     assert_eq!(problem_count(&err), 1, "{err}");
 }
 
@@ -171,7 +171,7 @@ fn check_when_plcproj_has_valid_and_missing_entries_then_semantic_error_still_su
     .unwrap();
 
     let paths = vec![dir.path().to_path_buf()];
-    let result = check(&paths, CompilerOptions::default(), &[], &[], true);
+    let result = check(&paths, CompilerOptions::default(), &[], &[], None);
     let err = result.unwrap_err();
     assert!(
         problem_count(&err) >= 2,
@@ -203,7 +203,7 @@ fn check_when_plcproj_references_unbundled_library_then_still_runs_analysis() {
     .unwrap();
 
     let paths = vec![dir.path().to_path_buf()];
-    let result = check(&paths, CompilerOptions::default(), &[], &[], true);
+    let result = check(&paths, CompilerOptions::default(), &[], &[], None);
     let err = result.unwrap_err();
     assert!(
         problem_count(&err) >= 2,
@@ -252,12 +252,12 @@ fn check_when_referenced_project_also_named_then_no_missing_library_and_types_re
         CompilerOptions::default(),
         &[],
         &[],
-        true,
+        None,
     );
     assert!(result.is_ok(), "{result:?}");
 
     // Without the sibling, the reference is reported as unbundled.
-    let err = check(&[app], CompilerOptions::default(), &[], &[], true).unwrap_err();
+    let err = check(&[app], CompilerOptions::default(), &[], &[], None).unwrap_err();
     assert!(problem_count(&err) >= 1, "{err}");
 }
 
@@ -324,7 +324,7 @@ fn check_when_type_prefix_names_project_loaded_alongside_then_ok_else_error() {
     let options = CompilerOptions::from_dialect(Dialect::TwinCat);
 
     let named = app_with("named", "SiblingLib");
-    let result = check(&[named, lib.clone()], options, &[], &[], true);
+    let result = check(&[named, lib.clone()], options, &[], &[], None);
     assert!(result.is_ok(), "{result:?}");
 
     let unknown = app_with("unknown", "Nonsense");
@@ -378,7 +378,7 @@ fn compile_when_plcproj_references_unbundled_library_then_error_and_no_container
         CompilerOptions::default(),
         &[],
         &[],
-        true,
+        None,
     );
 
     assert!(result.is_err());
@@ -396,7 +396,7 @@ fn compile_when_output_is_valid_container_then_roundtrips() {
         CompilerOptions::default(),
         &[],
         &[],
-        true,
+        None,
     )
     .unwrap();
 
@@ -441,7 +441,7 @@ fn compile_when_structured_variable_then_error() {
         CompilerOptions::default(),
         &[],
         &[],
-        true,
+        None,
     );
     assert!(result.is_err());
 }

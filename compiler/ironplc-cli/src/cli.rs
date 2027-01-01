@@ -21,6 +21,7 @@ use log::{error, trace};
 use std::{
     collections::{HashMap, HashSet},
     fs::{canonicalize, metadata},
+    io::{stdout, Write},
     ops::Range,
     path::{Path, PathBuf},
 };
@@ -33,13 +34,27 @@ use ironplc_sources::LibraryName;
 use ironplc_project::tokenizer;
 use ironplc_project::{FileBackedProject, Project};
 
-// Checks specified files.
+mod sarif;
+
+/// How `check` and `compile` report problems.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, clap::ValueEnum)]
+pub enum ErrorFormat {
+    /// Text for a person, on standard error.
+    #[default]
+    Text,
+    /// A SARIF 2.1.0 log (JSON) for a program, on standard output. Nothing is
+    /// written when there are no problems.
+    Sarif,
+}
+
+/// Checks specified files, reporting problems in `error_format`, or only in
+/// the result if that is `None`.
 pub fn check(
     paths: &[PathBuf],
     compiler_options: CompilerOptions,
     libraries: &[LibraryName],
     ignored_libraries: &[LibraryName],
-    suppress_output: bool,
+    error_format: Option<ErrorFormat>,
 ) -> Result<(), String> {
     let (mut project, mut diagnostics) =
         create_project(paths, compiler_options, libraries, ignored_libraries);
@@ -47,7 +62,7 @@ pub fn check(
     // Analyze the set
     diagnostics.extend(project.semantic());
 
-    finish("Check", diagnostics, Some(&project), suppress_output)
+    finish("Check", diagnostics, &project, error_format)
 }
 
 pub fn echo(
@@ -75,7 +90,7 @@ pub fn echo(
         }
     }
 
-    finish("Echo", diagnostics, Some(&project), suppress_output)
+    finish("Echo", diagnostics, &project, text_unless(suppress_output))
 }
 
 /// Writes the analyzed program with a comment after each expression giving
@@ -113,7 +128,7 @@ pub fn echo_types(
         }
     }
 
-    finish("Echo", diagnostics, Some(&project), suppress_output)
+    finish("Echo", diagnostics, &project, text_unless(suppress_output))
 }
 
 /// The file `element` was declared in: the file its name was written in.
@@ -144,7 +159,12 @@ pub fn tokenize(
         diagnostics.extend(tokenizer::tokenize_source(src));
     }
 
-    finish("Tokenize", diagnostics, Some(&project), suppress_output)
+    finish(
+        "Tokenize",
+        diagnostics,
+        &project,
+        text_unless(suppress_output),
+    )
 }
 
 /// Compiles source files into a bytecode container (.iplc) file.
@@ -189,7 +209,7 @@ pub fn compile(
     compiler_options: CompilerOptions,
     libraries: &[LibraryName],
     ignored_libraries: &[LibraryName],
-    suppress_output: bool,
+    error_format: Option<ErrorFormat>,
 ) -> Result<(), String> {
     let (mut project, mut diagnostics) =
         create_project(paths, compiler_options, libraries, ignored_libraries);
@@ -273,12 +293,7 @@ pub fn compile(
         }
     }
 
-    finish(
-        "Compile",
-        output_result.diagnostics,
-        Some(&project),
-        suppress_output,
-    )
+    finish("Compile", output_result.diagnostics, &project, error_format)
 }
 
 /// Codegen [`SourceLookup`](ironplc_codegen::SourceLookup) backed by an
@@ -304,7 +319,12 @@ impl ironplc_codegen::SourceLookup for HashMapSourceLookup {
     }
 }
 
-/// Prints every diagnostic a command collected and derives the command's
+/// The error format of a command that reports problems only as text.
+fn text_unless(suppress_output: bool) -> Option<ErrorFormat> {
+    (!suppress_output).then_some(ErrorFormat::Text)
+}
+
+/// Reports every diagnostic a command collected and derives the command's
 /// final result from that same collection: `Ok` when there are none,
 /// otherwise `Err` naming the command and the problem count.
 ///
@@ -316,14 +336,25 @@ impl ironplc_codegen::SourceLookup for HashMapSourceLookup {
 fn finish(
     command: &str,
     diagnostics: Vec<Diagnostic>,
-    project: Option<&FileBackedProject>,
-    suppress_output: bool,
+    project: &FileBackedProject,
+    error_format: Option<ErrorFormat>,
 ) -> Result<(), String> {
     if diagnostics.is_empty() {
         return Ok(());
     }
     trace!("Errors {diagnostics:?}");
-    handle_diagnostics(&diagnostics, project, suppress_output);
+    match error_format {
+        None => {}
+        Some(ErrorFormat::Text) => handle_diagnostics(&diagnostics, Some(project), false),
+        Some(ErrorFormat::Sarif) => {
+            let log = sarif::log(&diagnostics, |file_id| {
+                project.get(file_id).map(|source| source.as_string())
+            });
+            if let Err(err) = writeln!(stdout(), "{log}") {
+                error!("Failed writing to standard output: {err}");
+            }
+        }
+    }
     Err(format!(
         "{command} failed with {} problem(s)",
         diagnostics.len()

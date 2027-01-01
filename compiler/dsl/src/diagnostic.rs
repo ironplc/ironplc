@@ -372,6 +372,12 @@ impl Diagnostic {
         self
     }
 
+    /// Returns what the problem code means, without the context of this
+    /// particular diagnostic.
+    pub fn summary(&self) -> &str {
+        &self.description
+    }
+
     /// Returns the description for the diagnostic. This may add in other
     /// data in addition that is part of the diagnostic.
     pub fn description(&self) -> String {
