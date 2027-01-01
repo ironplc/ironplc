@@ -17,7 +17,7 @@ use spec_test_macro::spec_test;
 use tempfile::TempDir;
 
 use super::test::TestServer;
-use crate::lsp_uri::UriKey;
+use crate::lsp_uri::{to_path_buf, UriKey};
 
 /// A `.plcproj` that lists `MAIN.TcPOU`, `extra` included in its items.
 fn plcproj(extra: &str) -> String {
@@ -142,6 +142,8 @@ fn cli_spec_req_tpd_009_compile_paths_name_project_of_file() {
         let params = serde_json::json!({ "uri": file_uri(file).as_str() });
         let id = server.send_raw_request("ironplc/compilePaths", params);
         let answer: serde_json::Value = server.receive_response(id);
+        // The server spells a Windows drive letter as VS Code does.
+        let expected = to_path_buf(&file_uri(expected)).unwrap();
         assert_eq!(answer, serde_json::json!({ "paths": [expected] }));
     };
 
