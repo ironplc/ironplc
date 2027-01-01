@@ -22,6 +22,34 @@ the duplication checker).
 integration runs, and is useful for validating the full build from a clean
 state.
 
+## Pictures of VS Code
+
+A script takes every picture in `docs/images/screenshots/`, so do not edit or
+replace them by hand. Nothing takes them automatically: run the script when the
+extension looks different, and commit the pictures. In the repository's top
+folder,
+
+```bash
+just screenshots
+```
+
+takes all of them, and a name takes only that picture:
+
+```bash
+just screenshots variables-history
+```
+
+The script builds the compiler and the extension, downloads VS Code, and opens a
+VS Code window for each picture. Leave the mouse and the keyboard alone until it
+is done. It runs on macOS, and on Linux with Xvfb. What you need is what the
+[compiler](../compiler/CONTRIBUTING.md) and the
+[extension](../integrations/vscode/CONTRIBUTING.md) need to build. If it cannot
+take a picture, it says why, keeps the old one, and saves what the window showed.
+
+To add or change a picture, edit the list `PICTURES` in
+`integrations/vscode/src/screenshots/captureScreenshots.ts`. The programs in the
+pictures are in the `fixtures` folder beside it.
+
 ## Avoiding duplicated content
 
 Text that belongs on more than one page lives once in `docs/includes/` and is

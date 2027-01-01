@@ -7,13 +7,11 @@ use ironplc_dsl::common::{
     FunctionBlockDeclaration, FunctionDeclaration, InitialValueAssignmentKind, Library,
     LibraryElementKind, ProgramDeclaration, TypeReference, VarDecl, VariableType,
 };
-use ironplc_project::project::{MemoryBackedProject, Project};
+use ironplc_project::project::Project;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::common::{
-    load_sources, parse_options, serialize_diagnostics, validate_sources, SourceInput,
-};
+use super::common::{open_project, serialize_diagnostics, SourceInput};
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct PouScopeInput {
@@ -60,18 +58,8 @@ pub fn build_response(
     options_value: &serde_json::Value,
     pou_name: &str,
 ) -> PouScopeResponse {
-    let source_errors = validate_sources(sources);
-    if !source_errors.is_empty() {
-        return PouScopeResponse::empty(
-            false,
-            false,
-            pou_name.to_string(),
-            serialize_diagnostics(&source_errors),
-        );
-    }
-
-    let options = match parse_options(options_value) {
-        Ok(opts) => opts,
+    let mut project = match open_project(sources, options_value) {
+        Ok(project) => project,
         Err(errs) => {
             return PouScopeResponse::empty(
                 false,
@@ -81,9 +69,6 @@ pub fn build_response(
             );
         }
     };
-
-    let mut project = MemoryBackedProject::new(options);
-    load_sources(&mut project, sources);
 
     let mut diagnostics_json = serialize_diagnostics(&project.semantic());
 
