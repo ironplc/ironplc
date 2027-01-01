@@ -5,10 +5,11 @@
 //! types grouped by kind. Implements REQ-TOL-mcp-200 and REQ-TOL-mcp-201.
 
 use ironplc_analyzer::{SemanticContext, SemanticType};
-use ironplc_project::project::Project;
+use ironplc_dsl::core::SourceSpan;
 use serde::Serialize;
 
-use super::common::{open_project, serialize_diagnostics, SourceInput};
+use super::common::serialize_diagnostics;
+use super::project::{open_project, OpenProject, ProjectFiles};
 
 /// Response returned by the `project_manifest` tool.
 #[derive(Debug, Serialize)]
@@ -49,18 +50,18 @@ impl ProjectManifestResponse {
 }
 
 /// Builds the `project_manifest` response from raw inputs.
-pub fn build_response(
-    sources: &[SourceInput],
+pub fn build_response<'a>(
+    files: impl Into<ProjectFiles<'a>>,
     options_value: &serde_json::Value,
 ) -> ProjectManifestResponse {
-    let mut project = match open_project(sources, options_value) {
+    let mut project = match open_project(files, options_value) {
         Ok(project) => project,
         Err(errs) => {
             return ProjectManifestResponse::empty(false, vec![], serialize_diagnostics(&errs));
         }
     };
 
-    let files: Vec<String> = sources.iter().map(|s| s.name.clone()).collect();
+    let files = project.file_names();
 
     let diagnostics_json = serialize_diagnostics(&project.semantic());
 
@@ -80,12 +81,13 @@ pub fn build_response(
         }
     };
 
-    let mut response = populate(context, files, diagnostics_json);
+    let mut response = populate(&project, context, files, diagnostics_json);
     response.ok = !has_errors;
     response
 }
 
 fn populate(
+    project: &OpenProject,
     context: &SemanticContext,
     files: Vec<String>,
     diagnostics: Vec<serde_json::Value>,
@@ -93,10 +95,15 @@ fn populate(
     let mut files = files;
     files.sort();
 
+    // What an activated library declares is not the project's
+    // (REQ-ARC-mcp-016).
+    let is_own = |span: &SourceSpan| !project.is_library_file(&span.file_id);
+
     let mut programs: Vec<String> = context
         .symbols()
         .get_programs()
         .into_iter()
+        .filter(|(_, info)| is_own(&info.span))
         .map(|(name, _)| name.to_string())
         .collect();
     programs.sort();
@@ -105,6 +112,7 @@ fn populate(
         .symbols()
         .get_function_blocks()
         .into_iter()
+        .filter(|(_, info)| is_own(&info.span))
         .map(|(name, _)| name.to_string())
         .collect();
     function_blocks.sort();
@@ -112,6 +120,7 @@ fn populate(
     let mut functions: Vec<String> = context
         .functions()
         .iter_user_defined()
+        .filter(|(_, signature)| is_own(&signature.span))
         .map(|(name, _)| name.clone())
         .collect();
     functions.sort();
@@ -125,6 +134,9 @@ fn populate(
     let mut references = Vec::new();
 
     for (name, attrs) in context.types().iter_user_defined() {
+        if !is_own(&name.id.span) {
+            continue;
+        }
         let bucket = match &attrs.representation {
             SemanticType::Enumeration { .. } => &mut enumerations,
             SemanticType::Structure { .. } => &mut structures,
@@ -165,6 +177,7 @@ fn populate(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tools::common::SourceInput;
     use crate::tools::test_support::{
         ed2_options, source, unnamed_source, with_program, ENUM_TYPE_PROGRAM,
         SEMANTIC_ERROR_PROGRAM, VALID_PROGRAM,

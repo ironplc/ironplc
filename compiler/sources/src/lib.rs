@@ -50,6 +50,7 @@
 
 pub mod configuration;
 pub mod discovery;
+pub mod file_access;
 pub mod file_type;
 pub mod libraries;
 pub mod loading;
@@ -60,6 +61,7 @@ mod task_configuration;
 pub mod xml;
 
 // Re-export main types for convenience
+pub use file_access::FileAccess;
 pub use file_type::{FileType, Support};
 pub use libraries::LibraryName;
 pub use parsers::parse_source;

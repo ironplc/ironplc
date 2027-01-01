@@ -7,6 +7,8 @@ use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{ContentBlock, ServerCapabilities, ServerConfig};
 use rmcp::{tool, tool_handler, tool_router, ServerHandler};
 
+use ironplc_sources::FileAccess;
+
 use crate::cache::ContainerCache;
 use crate::tools;
 use crate::tools::common::ParseCheckInput;
@@ -22,6 +24,9 @@ use crate::tools::symbols::SymbolsInput;
 pub struct IronPlcMcp {
     tool_router: ToolRouter<Self>,
     cache: Arc<Mutex<ContainerCache>>,
+    /// The files on disk a tool may read; `None` when the user allowed no
+    /// folder (REQ-STL-mcp-006).
+    access: Option<Arc<FileAccess>>,
 }
 
 impl Default for IronPlcMcp {
@@ -32,6 +37,7 @@ impl Default for IronPlcMcp {
                 crate::cache::DEFAULT_MAX_ENTRIES,
                 crate::cache::DEFAULT_MAX_BYTES,
             ))),
+            access: None,
         }
     }
 }
@@ -39,6 +45,39 @@ impl Default for IronPlcMcp {
 impl IronPlcMcp {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// A server whose tools may read the files on disk that `access` allows.
+    pub fn with_access(access: FileAccess) -> Self {
+        Self {
+            access: (!access.folders().is_empty()).then(|| Arc::new(access)),
+            ..Self::default()
+        }
+    }
+
+    fn access(&self) -> Option<&FileAccess> {
+        self.access.as_deref()
+    }
+
+    /// What an agent is told when it connects: the folders it may name in
+    /// `paths`, because nothing else tells it.
+    fn instructions(&self) -> String {
+        let mut text = String::from("IronPLC MCP server \u{2014} IEC 61131-3 compiler tools.");
+        match self.access() {
+            Some(access) => {
+                let folders: Vec<String> = access
+                    .folders()
+                    .iter()
+                    .map(|folder| folder.display().to_string())
+                    .collect();
+                text.push_str(&format!(
+                    " `paths` may name projects in: {}.",
+                    folders.join(", ")
+                ));
+            }
+            None => text.push_str(" This server may not read files, so send `sources`."),
+        }
+        text
     }
 }
 
@@ -78,7 +117,8 @@ impl IronPlcMcp {
     )]
     fn parse(&self, params: Parameters<ParseCheckInput>) -> Result<ContentBlock, rmcp::ErrorData> {
         let input = params.0;
-        let response = tools::parse::build_response(&input.sources, &input.options);
+        let response =
+            tools::parse::build_response(input.files.with_access(self.access()), &input.options);
         let json = serde_json::to_string(&response)
             .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
         Ok(ContentBlock::text(json))
@@ -91,7 +131,8 @@ impl IronPlcMcp {
     )]
     fn check(&self, params: Parameters<ParseCheckInput>) -> Result<ContentBlock, rmcp::ErrorData> {
         let input = params.0;
-        let response = tools::check::build_response(&input.sources, &input.options);
+        let response =
+            tools::check::build_response(input.files.with_access(self.access()), &input.options);
         let json = serde_json::to_string(&response)
             .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
         Ok(ContentBlock::text(json))
@@ -106,8 +147,11 @@ impl IronPlcMcp {
         &self,
         Parameters(input): Parameters<SymbolsInput>,
     ) -> Result<ContentBlock, rmcp::ErrorData> {
-        let response =
-            tools::symbols::build_response(&input.sources, &input.options, input.pou.as_deref());
+        let response = tools::symbols::build_response(
+            input.files.with_access(self.access()),
+            &input.options,
+            input.pou.as_deref(),
+        );
         let json = serde_json::to_string(&response)
             .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
         Ok(ContentBlock::text(json))
@@ -122,7 +166,10 @@ impl IronPlcMcp {
         &self,
         Parameters(input): Parameters<ParseCheckInput>,
     ) -> Result<ContentBlock, rmcp::ErrorData> {
-        let response = tools::project_manifest::build_response(&input.sources, &input.options);
+        let response = tools::project_manifest::build_response(
+            input.files.with_access(self.access()),
+            &input.options,
+        );
         let json = serde_json::to_string(&response)
             .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
         Ok(ContentBlock::text(json))
@@ -137,7 +184,10 @@ impl IronPlcMcp {
         &self,
         Parameters(input): Parameters<ParseCheckInput>,
     ) -> Result<ContentBlock, rmcp::ErrorData> {
-        let response = tools::project_io::build_response(&input.sources, &input.options);
+        let response = tools::project_io::build_response(
+            input.files.with_access(self.access()),
+            &input.options,
+        );
         let json = serde_json::to_string(&response)
             .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
         Ok(ContentBlock::text(json))
@@ -152,7 +202,11 @@ impl IronPlcMcp {
         &self,
         Parameters(input): Parameters<PouScopeInput>,
     ) -> Result<ContentBlock, rmcp::ErrorData> {
-        let response = tools::pou_scope::build_response(&input.sources, &input.options, &input.pou);
+        let response = tools::pou_scope::build_response(
+            input.files.with_access(self.access()),
+            &input.options,
+            &input.pou,
+        );
         let json = serde_json::to_string(&response)
             .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
         Ok(ContentBlock::text(json))
@@ -167,8 +221,11 @@ impl IronPlcMcp {
         &self,
         Parameters(input): Parameters<PouLineageInput>,
     ) -> Result<ContentBlock, rmcp::ErrorData> {
-        let response =
-            tools::pou_lineage::build_response(&input.sources, &input.options, &input.pou);
+        let response = tools::pou_lineage::build_response(
+            input.files.with_access(self.access()),
+            &input.options,
+            &input.pou,
+        );
         let json = serde_json::to_string(&response)
             .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
         Ok(ContentBlock::text(json))
@@ -183,7 +240,10 @@ impl IronPlcMcp {
         &self,
         Parameters(input): Parameters<ParseCheckInput>,
     ) -> Result<ContentBlock, rmcp::ErrorData> {
-        let response = tools::types_all::build_response(&input.sources, &input.options);
+        let response = tools::types_all::build_response(
+            input.files.with_access(self.access()),
+            &input.options,
+        );
         let json = serde_json::to_string(&response)
             .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
         Ok(ContentBlock::text(json))
@@ -199,7 +259,7 @@ impl IronPlcMcp {
         Parameters(input): Parameters<CompileInput>,
     ) -> Result<ContentBlock, rmcp::ErrorData> {
         let response = tools::compile::build_response(
-            &input.sources,
+            input.files.with_access(self.access()),
             &input.options,
             input.include_bytes,
             &self.cache,
@@ -244,7 +304,7 @@ impl IronPlcMcp {
 impl ServerHandler for IronPlcMcp {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
-            .with_instructions("IronPLC MCP server \u{2014} IEC 61131-3 compiler tools.")
+            .with_instructions(self.instructions())
     }
 }
 

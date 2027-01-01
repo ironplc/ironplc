@@ -6,6 +6,7 @@ use ironplc_dsl::{common::Library, core::FileId, diagnostic::Diagnostic};
 use ironplc_parser::options::CompilerOptions;
 use log::{debug, info, trace};
 
+use crate::file_access::FileAccess;
 use crate::file_type::FileType;
 use crate::libraries::{
     is_definition, CompatLibrary, LibraryName, LibraryReference, LibraryRegistry,
@@ -198,7 +199,16 @@ impl SourceProject {
 
     /// Add a source file to the project by file ID
     pub fn add_file(&mut self, file_id: FileId) -> Result<(), Diagnostic> {
-        match Source::try_from_file_id(&file_id, self.compiler_options) {
+        self.add_file_within(file_id, &FileAccess::unrestricted())
+    }
+
+    /// Add a source file that `access` allows to the project by file ID
+    pub fn add_file_within(
+        &mut self,
+        file_id: FileId,
+        access: &FileAccess,
+    ) -> Result<(), Diagnostic> {
+        match Source::try_from_file_id_within(&file_id, self.compiler_options, access) {
             Ok(src) => {
                 self.add_source(file_id, src.as_string().to_string());
                 Ok(())

@@ -13,18 +13,18 @@ use ironplc_dsl::configuration::{
 };
 use ironplc_dsl::core::SourceSpan;
 use ironplc_dsl::diagnostic::{Diagnostic, Label};
-use ironplc_project::project::Project;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::common::{open_project, serialize_diagnostic, serialize_diagnostics, SourceInput};
+use super::common::{serialize_diagnostic, serialize_diagnostics};
+use super::project::{open_project, FilesInput, ProjectFiles};
 use crate::cache::{CachedContainer, ContainerCache, InsertError, ProgramMeta, TaskKind, TaskMeta};
 
 /// Combined input accepted by `compile`.
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct CompileInput {
-    /// One or more source files.
-    pub sources: Vec<SourceInput>,
+    #[serde(flatten)]
+    pub files: FilesInput,
     /// Compiler options (dialect + optional feature-flag overrides).
     #[schemars(schema_with = "super::common::options_schema")]
     pub options: serde_json::Value,
@@ -61,13 +61,13 @@ pub struct ProgramInfo {
 }
 
 /// Builds the compile response from raw inputs.
-pub fn build_response(
-    sources: &[SourceInput],
+pub fn build_response<'a>(
+    files: impl Into<ProjectFiles<'a>>,
     options_value: &serde_json::Value,
     include_bytes: bool,
     cache: &Mutex<ContainerCache>,
 ) -> CompileResponse {
-    let mut project = match open_project(sources, options_value) {
+    let mut project = match open_project(files, options_value) {
         Ok(project) => project,
         Err(errs) => {
             return CompileResponse {
@@ -82,9 +82,7 @@ pub fn build_response(
     };
 
     // Run the pipeline (parse, analysis, codegen) that `ironplc-project` owns.
-    // No sources come from disk here, so codegen gets no source bytes to hash
-    // into the container's debug section.
-    let output = ironplc_project::compile(&mut project, &ironplc_codegen::EmptyLookup, vec![]);
+    let output = project.compile();
     let mut diagnostics = serialize_diagnostics(&output.diagnostics);
 
     let Some(container) = output.container else {

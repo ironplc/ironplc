@@ -24,13 +24,14 @@
 //! `discover_when_sln_and_stale_duplicate_plcproj_then_picks_named_one`
 //! below.
 
-use std::{fs, path::Path, path::PathBuf};
+use std::path::{Path, PathBuf};
 
 use ironplc_dsl::core::FileId;
 use ironplc_dsl::diagnostic::{Diagnostic, Label};
 use ironplc_problems::Problem;
 
 use super::declared_path::{ambiguous_reason, resolve_declared_path, DeclaredPath};
+use crate::file_access::FileAccess;
 
 /// Find every file directly in `dir` (not recursive) whose extension is
 /// one of `extensions`, sorted by path.
@@ -39,8 +40,8 @@ use super::declared_path::{ambiguous_reason, resolve_declared_path, DeclaredPath
 /// tool points at, so discovery looks for it where it was pointed and
 /// nowhere else. Callers use the count -- exactly one manifest names a
 /// project, any other number names none.
-pub(super) fn find_manifests(dir: &Path, extensions: &[&str]) -> Vec<PathBuf> {
-    let Ok(entries) = fs::read_dir(dir) else {
+pub(super) fn find_manifests(dir: &Path, extensions: &[&str], access: &FileAccess) -> Vec<PathBuf> {
+    let Ok(entries) = access.read_dir(dir) else {
         return Vec::new();
     };
 
@@ -48,7 +49,9 @@ pub(super) fn find_manifests(dir: &Path, extensions: &[&str]) -> Vec<PathBuf> {
         .filter_map(Result::ok)
         .map(|entry| entry.path())
         .filter(|path| {
-            path.is_file()
+            // One that may not be read still names the project, so that it is
+            // reported rather than passed over.
+            (access.is_file(path) || access.is_outside(path))
                 && path.extension().is_some_and(|found| {
                     extensions
                         .iter()
@@ -72,13 +75,21 @@ const TWINCAT_PROJECT_EXTENSIONS: &[&str] = &["tsproj", "tspproj"];
 /// lists cannot be resolved, or if the chain names no `.plcproj` at all.
 /// A `.sln` is authoritative, so a failure here is reported rather than
 /// worked around.
-pub(super) fn resolve_plcproj_via_sln(sln_path: &Path) -> Result<Vec<PathBuf>, Diagnostic> {
-    let tsproj_paths = parse_sln(sln_path)?;
+pub(super) fn resolve_plcproj_via_sln(
+    sln_path: &Path,
+    access: &FileAccess,
+) -> Result<Vec<PathBuf>, Diagnostic> {
+    let tsproj_paths = parse_sln(sln_path, access)?;
 
     let mut plcproj_paths = Vec::new();
     for tsproj_path in &tsproj_paths {
-        require_exists(sln_path, tsproj_path, Problem::ProjectManifestUnresolvable)?;
-        plcproj_paths.extend(resolve_plcproj_via_tsproj(tsproj_path)?);
+        require_exists(
+            sln_path,
+            tsproj_path,
+            Problem::ProjectManifestUnresolvable,
+            access,
+        )?;
+        plcproj_paths.extend(resolve_plcproj_via_tsproj(tsproj_path, access)?);
     }
 
     if plcproj_paths.is_empty() {
@@ -102,11 +113,12 @@ pub(super) fn resolve_plcproj_via_sln(sln_path: &Path) -> Result<Vec<PathBuf>, D
 /// Visual Studio project types the `.sln` may also list (a
 /// `DriveManager.tcdmproj`, a `Scope.tcmproj`, ...) and are ignored, not
 /// treated as an error.
-fn parse_sln(sln_path: &Path) -> Result<Vec<PathBuf>, Diagnostic> {
-    let content = fs::read_to_string(sln_path)
+fn parse_sln(sln_path: &Path, access: &FileAccess) -> Result<Vec<PathBuf>, Diagnostic> {
+    let content = access
+        .read_to_string(sln_path)
         .map_err(|e| unresolvable(sln_path, &format!("cannot read the solution file: {e}")))?;
 
-    tsproj_paths_in_sln(&content, sln_path)
+    tsproj_paths_in_sln(&content, sln_path, access)
 }
 
 /// The `.tsproj` paths a `.sln`'s text names, resolved against the
@@ -114,7 +126,11 @@ fn parse_sln(sln_path: &Path) -> Result<Vec<PathBuf>, Diagnostic> {
 /// exercised against literal `.sln` text, with no file to write or read.
 /// `sln_path` is still needed to anchor an ambiguous-path diagnostic and
 /// to resolve relative paths.
-fn tsproj_paths_in_sln(content: &str, sln_path: &Path) -> Result<Vec<PathBuf>, Diagnostic> {
+fn tsproj_paths_in_sln(
+    content: &str,
+    sln_path: &Path,
+    access: &FileAccess,
+) -> Result<Vec<PathBuf>, Diagnostic> {
     let sln_dir = sln_path.parent().unwrap_or(sln_path);
     let mut tsproj_paths = Vec::new();
     for line in content.lines() {
@@ -137,7 +153,7 @@ fn tsproj_paths_in_sln(content: &str, sln_path: &Path) -> Result<Vec<PathBuf>, D
             continue;
         }
 
-        tsproj_paths.push(resolve_reference(sln_path, sln_dir, relative_path)?);
+        tsproj_paths.push(resolve_reference(sln_path, sln_dir, relative_path, access)?);
     }
 
     Ok(tsproj_paths)
@@ -163,15 +179,24 @@ fn tsproj_paths_in_sln(content: &str, sln_path: &Path) -> Result<Vec<PathBuf>, D
 /// `.plcproj` is *not* an error here: a solution may legitimately contain
 /// a TwinCAT project with no PLC part, and [`resolve_plcproj_via_sln`]
 /// reports the empty overall result instead.
-fn resolve_plcproj_via_tsproj(tsproj_path: &Path) -> Result<Vec<PathBuf>, Diagnostic> {
-    let content = fs::read_to_string(tsproj_path)
+fn resolve_plcproj_via_tsproj(
+    tsproj_path: &Path,
+    access: &FileAccess,
+) -> Result<Vec<PathBuf>, Diagnostic> {
+    let content = access
+        .read_to_string(tsproj_path)
         .map_err(|e| unresolvable(tsproj_path, &format!("cannot read the project file: {e}")))?;
 
-    let mut plcproj_paths = plcproj_paths_in_tsproj(&content, tsproj_path)?;
-    require_each_plcproj_exists(tsproj_path, &plcproj_paths)?;
-    for xti_path in plc_xti_paths_in_tsproj(&content, tsproj_path)? {
-        require_exists(tsproj_path, &xti_path, Problem::ProjectManifestUnresolvable)?;
-        plcproj_paths.extend(resolve_plcproj_via_xti(&xti_path)?);
+    let mut plcproj_paths = plcproj_paths_in_tsproj(&content, tsproj_path, access)?;
+    require_each_plcproj_exists(tsproj_path, &plcproj_paths, access)?;
+    for xti_path in plc_xti_paths_in_tsproj(&content, tsproj_path, access)? {
+        require_exists(
+            tsproj_path,
+            &xti_path,
+            Problem::ProjectManifestUnresolvable,
+            access,
+        )?;
+        plcproj_paths.extend(resolve_plcproj_via_xti(&xti_path, access)?);
     }
 
     Ok(plcproj_paths)
@@ -184,16 +209,19 @@ fn resolve_plcproj_via_tsproj(tsproj_path: &Path) -> Result<Vec<PathBuf>, Diagno
 /// `PrjFilePath` attribute, so the same reading applies; its paths are
 /// relative to the `.xti`'s own directory. An `.xti` the `.tsproj` names
 /// but that cannot be read is reported, as a missing `.tsproj` is.
-fn resolve_plcproj_via_xti(xti_path: &Path) -> Result<Vec<PathBuf>, Diagnostic> {
-    let content = fs::read_to_string(xti_path).map_err(|e| {
+fn resolve_plcproj_via_xti(
+    xti_path: &Path,
+    access: &FileAccess,
+) -> Result<Vec<PathBuf>, Diagnostic> {
+    let content = access.read_to_string(xti_path).map_err(|e| {
         unresolvable(
             xti_path,
             &format!("cannot read the independent project file: {e}"),
         )
     })?;
 
-    let plcproj_paths = plcproj_paths_in_tsproj(&content, xti_path)?;
-    require_each_plcproj_exists(xti_path, &plcproj_paths)?;
+    let plcproj_paths = plcproj_paths_in_tsproj(&content, xti_path, access)?;
+    require_each_plcproj_exists(xti_path, &plcproj_paths, access)?;
     Ok(plcproj_paths)
 }
 
@@ -201,17 +229,23 @@ fn resolve_plcproj_via_xti(xti_path: &Path) -> Result<Vec<PathBuf>, Diagnostic> 
 fn require_each_plcproj_exists(
     manifest_path: &Path,
     plcproj_paths: &[PathBuf],
+    access: &FileAccess,
 ) -> Result<(), Diagnostic> {
     plcproj_paths
         .iter()
-        .try_for_each(|path| require_exists(manifest_path, path, Problem::CannotReadFile))
+        .try_for_each(|path| require_exists(manifest_path, path, Problem::CannotReadFile, access))
 }
 
 /// Requires `named`, a file `manifest_path` names, to exist, and otherwise
 /// reports `problem` on `manifest_path` (`REQ-TPD-sources-010`): the mistake
 /// is there, and it is a file an editor can open.
-fn require_exists(manifest_path: &Path, named: &Path, problem: Problem) -> Result<(), Diagnostic> {
-    if named.exists() {
+fn require_exists(
+    manifest_path: &Path,
+    named: &Path,
+    problem: Problem,
+    access: &FileAccess,
+) -> Result<(), Diagnostic> {
+    if access.exists(named) {
         return Ok(());
     }
     Err(Diagnostic::problem(
@@ -233,7 +267,11 @@ fn require_exists(manifest_path: &Path, named: &Path, problem: Problem) -> Resul
 /// literal text, with no file to write or read. `tsproj_path` is still
 /// needed to anchor a malformed-XML diagnostic and to resolve relative
 /// paths.
-fn plcproj_paths_in_tsproj(content: &str, tsproj_path: &Path) -> Result<Vec<PathBuf>, Diagnostic> {
+fn plcproj_paths_in_tsproj(
+    content: &str,
+    tsproj_path: &Path,
+    access: &FileAccess,
+) -> Result<Vec<PathBuf>, Diagnostic> {
     let doc = roxmltree::Document::parse(content)
         .map_err(|e| unresolvable(tsproj_path, &format!("malformed XML: {e}")))?;
     let tsproj_dir = tsproj_path.parent().unwrap_or(tsproj_path);
@@ -251,7 +289,12 @@ fn plcproj_paths_in_tsproj(content: &str, tsproj_path: &Path) -> Result<Vec<Path
             continue;
         }
 
-        plcproj_paths.push(resolve_reference(tsproj_path, tsproj_dir, prj_file_path)?);
+        plcproj_paths.push(resolve_reference(
+            tsproj_path,
+            tsproj_dir,
+            prj_file_path,
+            access,
+        )?);
     }
 
     Ok(plcproj_paths)
@@ -269,7 +312,11 @@ const PLC_XTI_DIRECTORY: &str = r"_Config\PLC";
 /// Such a project is a `<Project File="Name.xti"/>` element directly under
 /// `<Plc>`. Only those are followed: an `.xti` under another node holds no
 /// PLC project.
-fn plc_xti_paths_in_tsproj(content: &str, tsproj_path: &Path) -> Result<Vec<PathBuf>, Diagnostic> {
+fn plc_xti_paths_in_tsproj(
+    content: &str,
+    tsproj_path: &Path,
+    access: &FileAccess,
+) -> Result<Vec<PathBuf>, Diagnostic> {
     let doc = roxmltree::Document::parse(content)
         .map_err(|e| unresolvable(tsproj_path, &format!("malformed XML: {e}")))?;
     let tsproj_dir = tsproj_path.parent().unwrap_or(tsproj_path);
@@ -289,7 +336,12 @@ fn plc_xti_paths_in_tsproj(content: &str, tsproj_path: &Path) -> Result<Vec<Path
         }
 
         let declared = format!(r"{PLC_XTI_DIRECTORY}\{file}");
-        xti_paths.push(resolve_reference(tsproj_path, tsproj_dir, &declared)?);
+        xti_paths.push(resolve_reference(
+            tsproj_path,
+            tsproj_dir,
+            &declared,
+            access,
+        )?);
     }
 
     Ok(xti_paths)
@@ -305,9 +357,11 @@ fn resolve_reference(
     manifest_path: &Path,
     manifest_dir: &Path,
     declared: &str,
+    access: &FileAccess,
 ) -> Result<PathBuf, Diagnostic> {
-    match resolve_declared_path(manifest_dir, declared) {
+    match resolve_declared_path(manifest_dir, declared, access) {
         DeclaredPath::Found(path) | DeclaredPath::Missing(path) => Ok(path),
+        DeclaredPath::Outside(path) => Err(access.outside(manifest_path, &path)),
         DeclaredPath::Ambiguous(candidates) => Err(unresolvable(
             manifest_path,
             &ambiguous_reason(declared, &candidates),
@@ -342,6 +396,27 @@ pub(super) fn unresolvable(manifest_path: &Path, reason: &str) -> Diagnostic {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Reads with no limit on what may be read.
+    fn plc_xti_paths_in_tsproj(
+        content: &str,
+        tsproj_path: &Path,
+    ) -> Result<Vec<PathBuf>, Diagnostic> {
+        super::plc_xti_paths_in_tsproj(content, tsproj_path, &FileAccess::unrestricted())
+    }
+
+    /// Reads with no limit on what may be read.
+    fn plcproj_paths_in_tsproj(
+        content: &str,
+        tsproj_path: &Path,
+    ) -> Result<Vec<PathBuf>, Diagnostic> {
+        super::plcproj_paths_in_tsproj(content, tsproj_path, &FileAccess::unrestricted())
+    }
+
+    /// Reads with no limit on what may be read.
+    fn tsproj_paths_in_sln(content: &str, sln_path: &Path) -> Result<Vec<PathBuf>, Diagnostic> {
+        super::tsproj_paths_in_sln(content, sln_path, &FileAccess::unrestricted())
+    }
 
     /// A TcXaeShell solution as the IDE writes one, listing a TwinCAT
     /// project alongside a Measurement project. Kept verbatim rather than
@@ -472,8 +547,11 @@ EndGlobal
 
     #[test]
     fn resolve_plcproj_via_xti_when_file_missing_then_reports_unresolvable() {
-        let error = resolve_plcproj_via_xti(Path::new("/nonexistent/Main/_Config/PLC/Runtime.xti"))
-            .unwrap_err();
+        let error = resolve_plcproj_via_xti(
+            Path::new("/nonexistent/Main/_Config/PLC/Runtime.xti"),
+            &FileAccess::unrestricted(),
+        )
+        .unwrap_err();
 
         assert_eq!(error.code, "P6012");
     }
@@ -589,15 +667,22 @@ EndGlobal
     fn resolve_plcproj_via_tsproj_when_file_missing_then_reports_unresolvable() {
         // A .sln naming a .tsproj that isn't there. Nothing is written:
         // the path simply does not exist.
-        let error = resolve_plcproj_via_tsproj(Path::new("/nonexistent/MySolution/Main.tsproj"))
-            .unwrap_err();
+        let error = resolve_plcproj_via_tsproj(
+            Path::new("/nonexistent/MySolution/Main.tsproj"),
+            &FileAccess::unrestricted(),
+        )
+        .unwrap_err();
 
         assert_eq!(error.code, "P6012");
     }
 
     #[test]
     fn resolve_plcproj_via_sln_when_file_missing_then_reports_unresolvable() {
-        let error = resolve_plcproj_via_sln(Path::new("/nonexistent/MySolution.sln")).unwrap_err();
+        let error = resolve_plcproj_via_sln(
+            Path::new("/nonexistent/MySolution.sln"),
+            &FileAccess::unrestricted(),
+        )
+        .unwrap_err();
 
         assert_eq!(error.code, "P6012");
     }

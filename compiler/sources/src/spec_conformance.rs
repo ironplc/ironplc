@@ -17,6 +17,8 @@
 //! `specs/design/ignored-library-references.md` and
 //! `specs/design/twincat-project-discovery.md`.
 
+mod allowed_folders;
+
 use std::fs;
 
 use ironplc_dsl::common::{Library, LibraryElementKind};

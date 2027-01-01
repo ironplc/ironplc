@@ -13,7 +13,8 @@ use ironplc_parser::options::CompilerOptions;
 use ironplc_problems::Problem;
 use log::trace;
 
-use crate::discovery::{discover, DiscoveredProject, NamedProject};
+use crate::discovery::{discover_within, DiscoveredProject, NamedProject};
+use crate::file_access::FileAccess;
 use crate::libraries::{LibraryName, LibraryReference, LibraryRegistry};
 use crate::project::SourceProject;
 
@@ -28,11 +29,15 @@ use crate::project::SourceProject;
 /// against it — real diagnostics in the resolvable files must not be
 /// hidden behind a discovery-time problem — and fold the returned
 /// diagnostics into their final result.
+///
+/// Reads only what `access` allows, apart from the bundled libraries, which
+/// are IronPLC's own (`REQ-ARC-sources-001`).
 pub fn load(
     paths: &[PathBuf],
     compiler_options: CompilerOptions,
     libraries: &[LibraryName],
     ignored_libraries: &[LibraryName],
+    access: &FileAccess,
 ) -> (SourceProject, Vec<Diagnostic>) {
     trace!("Reading paths {paths:?}");
     let mut files: Vec<PathBuf> = vec![];
@@ -48,7 +53,7 @@ pub fn load(
     let mut projects: Vec<NamedProject> = vec![];
 
     for path in paths {
-        let mut found = enumerate_files(path);
+        let mut found = enumerate_files(path, access);
         files.append(&mut found.files);
         references.append(&mut found.references);
         projects.append(&mut found.projects);
@@ -72,7 +77,7 @@ pub fn load(
     project.set_activated_libraries(activated_libraries);
 
     for file_path in files {
-        if let Err(err) = project.add_file(FileId::from_path(&file_path)) {
+        if let Err(err) = project.add_file_within(FileId::from_path(&file_path), access) {
             diagnostics.push(err);
         }
     }
@@ -100,7 +105,13 @@ pub fn load(
 /// files DID resolve, rather than aborting enumeration entirely -- but
 /// they are still genuine errors: the caller must still fail the overall
 /// command if this returns any diagnostics.
-fn enumerate_files(path: &PathBuf) -> Enumerated {
+fn enumerate_files(path: &PathBuf, access: &FileAccess) -> Enumerated {
+    // Before anything else looks at the path, so that a refusal tells nothing
+    // about it.
+    if access.is_outside(path) {
+        return Enumerated::failed(vec![access.outside(path, path)]);
+    }
+
     // Get the canonical path so that error messages are unambiguous
     let path = match canonicalize(path) {
         Ok(path) => path,
@@ -132,7 +143,7 @@ fn enumerate_files(path: &PathBuf) -> Enumerated {
         ));
     }
 
-    enumerate_project(discover(&path))
+    enumerate_project(discover_within(&path, access))
 }
 
 /// What enumerating one path found.

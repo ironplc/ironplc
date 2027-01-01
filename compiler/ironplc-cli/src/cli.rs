@@ -28,7 +28,7 @@ use std::{
 
 use ironplc_parser::options::CompilerOptions;
 use ironplc_sources::configuration::Configuration;
-use ironplc_sources::LibraryName;
+use ironplc_sources::{FileAccess, LibraryName};
 
 use ironplc_project::tokenizer;
 use ironplc_project::{FileBackedProject, Project};
@@ -362,7 +362,13 @@ fn create_project(
     libraries: &[LibraryName],
     ignored_libraries: &[LibraryName],
 ) -> (FileBackedProject, Vec<Diagnostic>) {
-    FileBackedProject::load(paths, compiler_options, libraries, ignored_libraries)
+    FileBackedProject::load(
+        paths,
+        compiler_options,
+        libraries,
+        ignored_libraries,
+        &FileAccess::unrestricted(),
+    )
 }
 
 /// Prints the diagnostics to standard error unless output is suppressed.

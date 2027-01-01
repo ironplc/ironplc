@@ -8,13 +8,14 @@
 
 use std::collections::HashSet;
 
-use ironplc_dsl::core::{FileId, SourceSpan};
+use ironplc_dsl::core::SourceSpan;
 use ironplc_dsl::diagnostic::{Diagnostic, Label};
 use ironplc_parser::options::{BaseSetName, CompilerOptions, Dialect, Profile};
 use ironplc_problems::Problem;
-use ironplc_project::project::MemoryBackedProject;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+
+use super::project::FilesInput;
 
 // ───────────────────────────────────────────────────────────────────
 // Input types
@@ -37,37 +38,11 @@ pub struct SourceInput {
     pub project: Option<String>,
 }
 
-/// Opens the project a tool call describes: a fresh in-memory project
-/// (REQ-ARC-mcp-010) holding `sources`, each recorded with the project it
-/// belongs to (REQ-ARC-mcp-011, REQ-ARC-mcp-013).
-///
-/// Invalid sources or options are returned as diagnostics, and then the tool
-/// does not run.
-pub fn open_project(
-    sources: &[SourceInput],
-    options: &serde_json::Value,
-) -> Result<MemoryBackedProject, Vec<Diagnostic>> {
-    let errors = validate_sources(sources);
-    if !errors.is_empty() {
-        return Err(errors);
-    }
-
-    let mut project = MemoryBackedProject::new(parse_options(options)?);
-    for src in sources {
-        let file_id = FileId::from_string(&src.name);
-        project.add_source(file_id.clone(), src.content.clone());
-        if let Some(name) = &src.project {
-            project.set_file_project(file_id, name);
-        }
-    }
-    Ok(project)
-}
-
 /// Combined input accepted by `parse` and `check`.
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct ParseCheckInput {
-    /// One or more source files.
-    pub sources: Vec<SourceInput>,
+    #[serde(flatten)]
+    pub files: FilesInput,
     /// Compiler options (dialect + optional feature-flag overrides).
     #[schemars(schema_with = "options_schema")]
     pub options: serde_json::Value,
@@ -325,7 +300,7 @@ pub fn serialize_diagnostics(diags: &[Diagnostic]) -> Vec<serde_json::Value> {
 // ───────────────────────────────────────────────────────────────────
 
 /// Creates a validation `Diagnostic` using the `P8001` problem code.
-fn validation_diagnostic(message: &str) -> Diagnostic {
+pub fn validation_diagnostic(message: &str) -> Diagnostic {
     Diagnostic::problem(
         Problem::McpInputValidation,
         Label::span(SourceSpan::default(), message),

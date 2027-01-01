@@ -29,16 +29,14 @@
 //! through to that same enumeration -- there is nothing to guess between,
 //! because nothing is being selected.
 
-use std::{
-    fs,
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
 
 use ironplc_dsl::core::FileId;
 use ironplc_dsl::diagnostic::{Diagnostic, Label};
 use ironplc_problems::Problem;
 use log::info;
 
+use crate::file_access::FileAccess;
 use crate::file_type::{FileType, Support, TWINCAT_MANIFESTS};
 use crate::libraries::LibraryReference;
 
@@ -51,7 +49,9 @@ mod plcproj;
 mod profile;
 mod sln;
 use plcproj::merge_plcproj_projects;
-pub use profile::{is_twincat_project, select_profile, ProfileSource, SelectedProfile};
+pub use profile::{
+    is_twincat_project, select_profile, select_profile_within, ProfileSource, SelectedProfile,
+};
 use sln::{find_manifests, resolve_plcproj_via_sln};
 
 /// The file a Beremiz project is named by.
@@ -150,9 +150,18 @@ enum Detection {
 /// Returns an error if `path` does not exist, or if a detector found a
 /// manifest it could not resolve.
 pub fn discover(path: &Path) -> Result<DiscoveredProject, Diagnostic> {
+    discover_within(path, &FileAccess::unrestricted())
+}
+
+/// Discover the project structure at a path as [`discover`] does, reading
+/// only what `access` allows (`REQ-ARC-sources-001`).
+pub fn discover_within(path: &Path, access: &FileAccess) -> Result<DiscoveredProject, Diagnostic> {
     info!("Discovering project structure at: {}", path.display());
 
-    if !path.exists() {
+    if access.is_outside(path) {
+        return Err(access.outside(path, path));
+    }
+    if !access.exists(path) {
         return Err(Diagnostic::problem(
             Problem::CannotReadDirectory,
             Label::file(
@@ -163,7 +172,7 @@ pub fn discover(path: &Path) -> Result<DiscoveredProject, Diagnostic> {
     }
 
     for detect in [detect_twincat, detect_beremiz] {
-        match detect(path) {
+        match detect(path, access) {
             Detection::Detected(project) => {
                 info!(
                     "Detected {:?} project with {} files",
@@ -177,7 +186,7 @@ pub fn discover(path: &Path) -> Result<DiscoveredProject, Diagnostic> {
         }
     }
 
-    Ok(detect_fallback(path))
+    Ok(detect_fallback(path, access))
 }
 
 /// Detect a Beremiz project from a `plc.xml`, named either directly or by
@@ -188,8 +197,8 @@ pub fn discover(path: &Path) -> Result<DiscoveredProject, Diagnostic> {
 /// point of detecting at all, since enumerating the folder instead would
 /// also pick up `beremiz.xml`, an IDE settings file that is not a PLCopen
 /// document.
-fn detect_beremiz(path: &Path) -> Detection {
-    let plc_xml = if path.is_dir() {
+fn detect_beremiz(path: &Path, access: &FileAccess) -> Detection {
+    let plc_xml = if access.is_dir(path) {
         path.join(BEREMIZ_MANIFEST)
     } else if path
         .file_name()
@@ -200,7 +209,10 @@ fn detect_beremiz(path: &Path) -> Detection {
         return Detection::NotDetected;
     };
 
-    if !plc_xml.is_file() {
+    if access.is_outside(&plc_xml) {
+        return Detection::Failed(access.outside(path, &plc_xml));
+    }
+    if !access.is_file(&plc_xml) {
         return Detection::NotDetected;
     }
 
@@ -222,8 +234,8 @@ fn detect_beremiz(path: &Path) -> Detection {
 /// directory), which also rules out symlink cycles. Each directory's
 /// entries are sorted by name before recursing, so the result is
 /// deterministic regardless of filesystem iteration order.
-pub(super) fn walk_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = fs::read_dir(dir) else {
+pub(super) fn walk_files(dir: &Path, access: &FileAccess, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = access.read_dir(dir) else {
         return;
     };
 
@@ -244,7 +256,7 @@ pub(super) fn walk_files(dir: &Path, out: &mut Vec<PathBuf>) {
         };
 
         if file_type.is_dir() {
-            walk_files(&entry.path(), out);
+            walk_files(&entry.path(), access, out);
         } else if file_type.is_file() {
             out.push(entry.path());
         }
@@ -263,9 +275,9 @@ pub(super) fn walk_files(dir: &Path, out: &mut Vec<PathBuf>) {
 ///
 /// Only the given folder is read. Manifests below it are not searched
 /// for: see the module docs.
-fn detect_twincat(path: &Path) -> Detection {
-    let manifest = if path.is_dir() {
-        let manifests = find_manifests(path, TWINCAT_MANIFESTS);
+fn detect_twincat(path: &Path, access: &FileAccess) -> Detection {
+    let manifest = if access.is_dir(path) {
+        let manifests = find_manifests(path, TWINCAT_MANIFESTS, access);
         if manifests.len() != 1 {
             return Detection::NotDetected;
         }
@@ -276,7 +288,10 @@ fn detect_twincat(path: &Path) -> Detection {
         return Detection::NotDetected;
     };
 
-    match resolve_manifest(&manifest) {
+    if access.is_outside(&manifest) {
+        return Detection::Failed(access.outside(path, &manifest));
+    }
+    match resolve_manifest(&manifest, access) {
         Ok(project) => Detection::Detected(Box::new(project)),
         Err(diagnostic) => Detection::Failed(diagnostic),
     }
@@ -296,19 +311,22 @@ pub fn is_twincat_manifest(path: &Path) -> bool {
 ///
 /// A `.sln` reaches its `.plcproj` files through the `.tsproj` files it
 /// lists; a `.plcproj` is already the compilation unit.
-fn resolve_manifest(manifest_path: &Path) -> Result<DiscoveredProject, Diagnostic> {
+fn resolve_manifest(
+    manifest_path: &Path,
+    access: &FileAccess,
+) -> Result<DiscoveredProject, Diagnostic> {
     let manifest_dir = manifest_path.parent().unwrap_or(manifest_path);
 
     let plcproj_paths = if manifest_path
         .extension()
         .is_some_and(|extension| extension.eq_ignore_ascii_case("sln"))
     {
-        resolve_plcproj_via_sln(manifest_path)?
+        resolve_plcproj_via_sln(manifest_path, access)?
     } else {
         vec![manifest_path.to_path_buf()]
     };
 
-    merge_plcproj_projects(manifest_dir, plcproj_paths)
+    merge_plcproj_projects(manifest_dir, plcproj_paths, access)
 }
 
 /// Fallback detection: enumerate the files at `path` that are read on
@@ -324,11 +342,11 @@ fn resolve_manifest(manifest_path: &Path) -> Result<DiscoveredProject, Diagnosti
 /// manifest, which is reported instead (`REQ-TPD-sources-006`). Any other
 /// file the caller named is passed on: letting the parser reject it says
 /// more than silently dropping it here.
-fn detect_fallback(path: &Path) -> DiscoveredProject {
+fn detect_fallback(path: &Path, access: &FileAccess) -> DiscoveredProject {
     let mut errors = Vec::new();
-    let files = if path.is_dir() {
+    let files = if access.is_dir(path) {
         let mut found = Vec::new();
-        walk_files(path, &mut found);
+        walk_files(path, access, &mut found);
         found.retain(|path| FileType::from_path(path).support() == Support::Direct);
         found.sort();
         found
@@ -343,7 +361,7 @@ fn detect_fallback(path: &Path) -> DiscoveredProject {
 
     DiscoveredProject {
         project_type: ProjectType::Unstructured,
-        root_dir: if path.is_dir() {
+        root_dir: if access.is_dir(path) {
             path.to_path_buf()
         } else {
             path.parent().unwrap_or(path).to_path_buf()
@@ -379,6 +397,11 @@ fn outside_project(path: &Path, manifests: &[&str]) -> Diagnostic {
 mod tests {
     use super::fixtures::{tree, tree_file};
     use super::*;
+
+    /// Enumerates with no limit on what may be read.
+    fn detect_fallback(path: &Path) -> DiscoveredProject {
+        super::detect_fallback(path, &FileAccess::unrestricted())
+    }
 
     // Every case points at a checked-in tree under
     // `resources/test/discovery`; see `fixtures.rs`.
@@ -513,7 +536,7 @@ mod tests {
     #[test]
     fn detect_beremiz_when_no_plc_xml_then_not_detected() {
         assert!(matches!(
-            detect_beremiz(&tree("xml_without_plc_xml")),
+            detect_beremiz(&tree("xml_without_plc_xml"), &FileAccess::unrestricted()),
             Detection::NotDetected
         ));
     }
@@ -579,7 +602,7 @@ mod tests {
     #[test]
     fn detect_twincat_when_no_manifest_then_not_detected() {
         assert!(matches!(
-            detect_twincat(&tree("loose_st_files")),
+            detect_twincat(&tree("loose_st_files"), &FileAccess::unrestricted()),
             Detection::NotDetected
         ));
     }

@@ -6,10 +6,10 @@
 use ironplc_analyzer::semantic_type::{ByteSized, SemanticType};
 use ironplc_analyzer::SemanticContext;
 use ironplc_dsl::common::{MemberLayout, TypeName};
-use ironplc_project::project::Project;
 use serde::Serialize;
 
-use super::common::{open_project, serialize_diagnostics, SourceInput};
+use super::common::serialize_diagnostics;
+use super::project::{open_project, OpenProject, ProjectFiles};
 
 /// A single entry in the `types` array.
 #[derive(Debug, Clone, Serialize)]
@@ -74,11 +74,11 @@ impl TypesAllResponse {
 }
 
 /// Builds the `types_all` response from raw inputs.
-pub fn build_response(
-    sources: &[SourceInput],
+pub fn build_response<'a>(
+    files: impl Into<ProjectFiles<'a>>,
     options_value: &serde_json::Value,
 ) -> TypesAllResponse {
-    let mut project = match open_project(sources, options_value) {
+    let mut project = match open_project(files, options_value) {
         Ok(project) => project,
         Err(errs) => {
             return TypesAllResponse::empty(false, serialize_diagnostics(&errs));
@@ -98,7 +98,7 @@ pub fn build_response(
         }
     };
 
-    let mut types = collect_types(context);
+    let mut types = collect_types(&project, context);
     types.sort_by(|a, b| a.name.cmp(&b.name));
 
     TypesAllResponse {
@@ -108,10 +108,15 @@ pub fn build_response(
     }
 }
 
-fn collect_types(context: &SemanticContext) -> Vec<TypeEntry> {
+fn collect_types(project: &OpenProject, context: &SemanticContext) -> Vec<TypeEntry> {
     let mut entries = Vec::new();
 
     for (name, attrs) in context.types().iter_user_defined() {
+        // An activated library's types are not the project's
+        // (REQ-ARC-mcp-016).
+        if project.is_library_file(&name.id.span.file_id) {
+            continue;
+        }
         let entry = match &attrs.representation {
             SemanticType::Enumeration { members, .. } => {
                 let values: Vec<String> = members
@@ -296,6 +301,7 @@ fn render_type(ty: &SemanticType) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tools::common::SourceInput;
     use crate::tools::test_support::{
         ed2_options, source, unnamed_source, with_program, SEMANTIC_ERROR_PROGRAM, VALID_PROGRAM,
     };

@@ -12,6 +12,8 @@ fn main() {
         "project-configuration.md",
         "twincat-project-discovery.md",
         "twincat-task-files.md",
+        // The folders that loading a project may read (`REQ-ARC-sources-*`).
+        "mcp-server.md",
         // Base sets and library definitions (`REQ-BSD-sources-*`): discovery and activation.
         "base-sets-and-library-definitions.md",
     ]);

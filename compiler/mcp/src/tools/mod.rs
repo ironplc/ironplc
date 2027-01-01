@@ -7,6 +7,7 @@ pub mod list_options;
 pub mod parse;
 pub mod pou_lineage;
 pub mod pou_scope;
+pub mod project;
 pub mod project_io;
 pub mod project_manifest;
 pub mod run;

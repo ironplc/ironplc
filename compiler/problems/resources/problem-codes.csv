@@ -111,6 +111,7 @@ P6011,LibraryNotFound,Referenced compatibility library not found
 P6012,ProjectManifestUnresolvable,Project manifest does not resolve to a project
 P6013,FileOutsideProject,File is read only through the project that lists it
 P6014,ProjectConfigurationInvalid,The project configuration file cannot be used
+P6015,PathOutsideAllowedFolders,Path is outside the folders that may be read
 P8001,McpInputValidation,MCP tool input validation error
 P9001,UnsupportedStdLibType,Referenced type is valid but not implemented
 P9002,NoContent,Set of valid source files has no content

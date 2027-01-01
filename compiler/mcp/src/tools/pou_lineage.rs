@@ -15,15 +15,16 @@ use ironplc_dsl::common::{
 use ironplc_dsl::diagnostic::Diagnostic;
 use ironplc_dsl::textual::{FbCall, Function};
 use ironplc_dsl::visitor::Visitor;
-use ironplc_project::project::Project;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::common::{open_project, serialize_diagnostics, SourceInput};
+use super::common::serialize_diagnostics;
+use super::project::{open_project, FilesInput, ProjectFiles};
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct PouLineageInput {
-    pub sources: Vec<SourceInput>,
+    #[serde(flatten)]
+    pub files: FilesInput,
     /// Compiler options (dialect + optional feature-flag overrides).
     #[schemars(schema_with = "super::common::options_schema")]
     pub options: serde_json::Value,
@@ -74,12 +75,12 @@ impl PouLineageResponse {
 }
 
 /// Builds the `pou_lineage` response.
-pub fn build_response(
-    sources: &[SourceInput],
+pub fn build_response<'a>(
+    files: impl Into<ProjectFiles<'a>>,
     options_value: &serde_json::Value,
     pou_name: &str,
 ) -> PouLineageResponse {
-    let mut project = match open_project(sources, options_value) {
+    let mut project = match open_project(files, options_value) {
         Ok(project) => project,
         Err(errs) => {
             return PouLineageResponse::empty(
@@ -404,6 +405,7 @@ fn not_found_diagnostic(pou_name: &str) -> serde_json::Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tools::common::SourceInput;
     use crate::tools::test_support::{
         ed2_options, source, unnamed_source, PROGRAM_USING_FB, PROGRAM_USING_STDLIB_FB,
         VALID_PROGRAM,

@@ -2,10 +2,10 @@
 //!
 //! Runs parse and full semantic analysis, returning structured diagnostics.
 
-use ironplc_project::project::Project;
 use serde::Serialize;
 
-use super::common::{open_project, serialize_diagnostics, SourceInput};
+use super::common::serialize_diagnostics;
+use super::project::{open_project, ProjectFiles};
 
 /// Response returned by the `check` tool.
 #[derive(Debug, Serialize)]
@@ -15,8 +15,11 @@ pub struct CheckResponse {
 }
 
 /// Builds the check response from raw inputs.
-pub fn build_response(sources: &[SourceInput], options_value: &serde_json::Value) -> CheckResponse {
-    let mut project = match open_project(sources, options_value) {
+pub fn build_response<'a>(
+    files: impl Into<ProjectFiles<'a>>,
+    options_value: &serde_json::Value,
+) -> CheckResponse {
+    let mut project = match open_project(files, options_value) {
         Ok(project) => project,
         Err(errs) => {
             return CheckResponse {
@@ -37,6 +40,7 @@ pub fn build_response(sources: &[SourceInput], options_value: &serde_json::Value
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tools::common::SourceInput;
     use crate::tools::test_support::{
         ed2_options, source, unnamed_source, SEMANTIC_ERROR_PROGRAM, SYNTAX_ERROR_PROGRAM,
         VALID_PROGRAM,

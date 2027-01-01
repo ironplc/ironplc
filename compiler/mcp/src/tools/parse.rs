@@ -3,15 +3,12 @@
 //! Syntax-checks source files and returns diagnostics plus a best-effort
 //! `structure` array describing the top-level declarations found.
 
-use ironplc_dsl::core::FileId;
-use ironplc_dsl::diagnostic::Diagnostic;
 use ironplc_parser::declarations::extract_declarations;
-use ironplc_parser::parse_program;
+use ironplc_sources::{parse_source, FileType};
 use serde::Serialize;
 
-use super::common::{
-    parse_options, serialize_diagnostics, validate_sources, SourceInput, StructureEntry,
-};
+use super::common::{serialize_diagnostics, StructureEntry};
+use super::project::{open_project, ProjectFiles};
 
 /// Response returned by the `parse` tool.
 #[derive(Debug, Serialize)]
@@ -22,20 +19,12 @@ pub struct ParseResponse {
 }
 
 /// Builds the parse response from raw inputs.
-pub fn build_response(sources: &[SourceInput], options_value: &serde_json::Value) -> ParseResponse {
-    // Validate sources
-    let source_errors = validate_sources(sources);
-    if !source_errors.is_empty() {
-        return ParseResponse {
-            ok: false,
-            structure: vec![],
-            diagnostics: serialize_diagnostics(&source_errors),
-        };
-    }
-
-    // Parse options
-    let options = match parse_options(options_value) {
-        Ok(opts) => opts,
+pub fn build_response<'a>(
+    files: impl Into<ProjectFiles<'a>>,
+    options_value: &serde_json::Value,
+) -> ParseResponse {
+    let project = match open_project(files, options_value) {
+        Ok(project) => project,
         Err(errs) => {
             return ParseResponse {
                 ok: false,
@@ -46,17 +35,28 @@ pub fn build_response(sources: &[SourceInput], options_value: &serde_json::Value
     };
 
     let mut structure = Vec::new();
-    let mut diagnostics: Vec<Diagnostic> = Vec::new();
+    let mut diagnostics = project.load_diagnostics().to_vec();
 
-    for src in sources {
-        let file_id = FileId::from_string(&src.name);
-        match parse_program(&src.content, &file_id, &options) {
+    for source in project.sources() {
+        let file_id = source.file_id();
+        // A name whose extension is not known is read as Structured Text, so
+        // that a draft needs no particular name.
+        let file_type = match source.file_type() {
+            FileType::Unknown => FileType::StructuredText,
+            known => known,
+        };
+        match parse_source(
+            file_type,
+            source.as_string(),
+            file_id,
+            project.compiler_options(),
+        ) {
             Ok(library) => {
                 for decl in extract_declarations(&library) {
                     structure.push(StructureEntry {
                         kind: decl.kind.to_string(),
                         name: decl.name,
-                        file: src.name.clone(),
+                        file: file_id.to_string(),
                         start: decl.start,
                         end: decl.end,
                     });
@@ -80,6 +80,7 @@ pub fn build_response(sources: &[SourceInput], options_value: &serde_json::Value
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tools::common::SourceInput;
     use crate::tools::test_support::{
         ed2_options, source, unnamed_source, with_program, SYNTAX_ERROR_PROGRAM, VALID_PROGRAM,
     };
@@ -183,5 +184,34 @@ mod tests {
         let entry = &resp.structure[0];
         // "PROGRAM p" — 'p' starts at byte 8
         assert_eq!(entry.start, 8);
+    }
+
+    #[test]
+    fn build_response_when_twincat_file_then_declaration_in_it_listed() {
+        let sources = [SourceInput {
+            name: "FB_Motor.TcPOU".into(),
+            content: r#"<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1"><POU Name="FB_Motor" Id="{0}">
+<Declaration><![CDATA[FUNCTION_BLOCK FB_Motor VAR END_VAR]]></Declaration>
+<Implementation><ST><![CDATA[]]></ST></Implementation></POU></TcPlcObject>"#
+                .into(),
+            project: None,
+        }];
+
+        let resp = build_response(&sources, &serde_json::json!({ "profile": "twincat" }));
+
+        assert!(resp.ok, "{:?}", resp.diagnostics);
+        assert_eq!(resp.structure[0].name.as_deref(), Some("FB_Motor"));
+    }
+
+    #[test]
+    fn build_response_when_name_has_no_extension_then_read_as_structured_text() {
+        let sources = [SourceInput {
+            name: "draft".into(),
+            content: VALID_PROGRAM.into(),
+            project: None,
+        }];
+
+        assert!(build_response(&sources, &ed2_options()).ok);
     }
 }

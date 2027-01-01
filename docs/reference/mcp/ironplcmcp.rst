@@ -10,7 +10,7 @@ ironplcmcp --- IronPLC Model Context Protocol server
 Synopsis
 ========
 
-| :program:`ironplcmcp`
+| :program:`ironplcmcp` [``--allow-dir`` *DIR*]...
 
 Description
 ===========
@@ -26,13 +26,34 @@ launches :program:`ironplcmcp` as a subprocess, writes JSON-RPC requests
 to its standard input, and reads responses from its standard output. Log
 output is written to standard error.
 
-The server takes no command-line options. All per-request parameters
-(source files, compiler dialect, feature flags) are supplied by the
-client in each tool call. See :doc:`tools` for the full catalog.
+All per-request parameters (source files or paths, compiler dialect,
+feature flags) are supplied by the client in each tool call. See
+:doc:`tools` for the full catalog.
 
 The server exits with status 0 when the client disconnects cleanly, or
 with a non-zero status and an error message on standard error if the
 transport fails.
+
+Options
+=======
+
+``--allow-dir`` *DIR*
+   Let tools read the projects in the folder *DIR*, and below it, from
+   disk. Repeat the option to allow several folders. A relative *DIR* is
+   taken from the directory the client starts the server in. The server
+   does not start when *DIR* is not an existing folder.
+
+   Without this option, tools read none of your files, and a call that
+   names ``paths`` is refused. The server never writes to a folder. A
+   file outside the allowed folders is not read even when a project file
+   names it, which is reported as
+   :doc:`P6015 </reference/compiler/problems/P6015>`.
+
+``--version``
+   Print the version and exit.
+
+``--help``
+   Print the options and exit.
 
 Configuration
 =============
@@ -46,7 +67,8 @@ Desktop's :file:`claude_desktop_config.json`:
    {
      "mcpServers": {
        "ironplc": {
-         "command": "ironplcmcp"
+         "command": "ironplcmcp",
+         "args": ["--allow-dir", "/home/me/Machine"]
        }
      }
    }
@@ -62,7 +84,8 @@ Exit Status
    The client disconnected cleanly.
 
 non-zero
-   The stdio transport failed or the server could not start. An error
+   The stdio transport failed or the server could not start, for example
+   because an ``--allow-dir`` folder does not exist. An error
    message is printed to standard error.
 
 See Also

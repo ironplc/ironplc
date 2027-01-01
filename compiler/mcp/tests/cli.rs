@@ -417,3 +417,59 @@ fn run_when_compile_then_run_counter_then_trace_shows_increment(
         .stdout(predicate::str::contains("Main.Counter"));
     Ok(())
 }
+
+// ---------------------------------------------------------------------------
+// Projects on disk
+// ---------------------------------------------------------------------------
+
+#[test]
+fn check_when_folder_allowed_then_reads_project_in_it() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    std::fs::write(dir.path().join("main.st"), VALID_PROGRAM)?;
+    let arguments = serde_json::json!({
+        "paths": [dir.path()],
+        "options": { "dialect": "iec61131-3-ed2" },
+    });
+
+    Command::cargo_bin("ironplcmcp")?
+        .arg("--allow-dir")
+        .arg(dir.path())
+        .write_stdin(mcp_tool_call("check", &arguments.to_string()))
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(r#"\"ok\":true"#))
+        .stdout(predicate::str::contains("`paths` may name projects in"));
+    Ok(())
+}
+
+#[test]
+fn check_when_no_folder_allowed_then_paths_refused() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    std::fs::write(dir.path().join("main.st"), VALID_PROGRAM)?;
+    let arguments = serde_json::json!({
+        "paths": [dir.path()],
+        "options": { "dialect": "iec61131-3-ed2" },
+    });
+
+    Command::cargo_bin("ironplcmcp")?
+        .write_stdin(mcp_tool_call("check", &arguments.to_string()))
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("P8001"))
+        .stdout(predicate::str::contains("This server may not read files"));
+    Ok(())
+}
+
+#[test]
+fn server_when_allowed_folder_missing_then_does_not_start() -> Result<(), Box<dyn std::error::Error>>
+{
+    let dir = tempfile::tempdir()?;
+
+    Command::cargo_bin("ironplcmcp")?
+        .arg("--allow-dir")
+        .arg(dir.path().join("missing"))
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("Invalid --allow-dir"));
+    Ok(())
+}

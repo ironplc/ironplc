@@ -6,10 +6,11 @@ This chapter describes every tool the IronPLC MCP server exposes. Tools
 are grouped by purpose: analysis tools validate source, context tools
 summarise a project, and execution tools produce artifacts.
 
-Every tool that takes source files shares two input fields:
+Every tool that takes source files shares these input fields. A call
+gives either ``sources`` or ``paths``, never both:
 
-``sources`` (array, required)
-   One or more source files. Each entry has a ``name`` (logical file
+``sources`` (array)
+   One or more source files, as text. Each entry has a ``name`` (logical file
    name — non-empty, at most 256 bytes of printable ASCII, unique
    within the array) and a ``content`` string with the full source
    text. An entry may also have a ``project``: the name of the project
@@ -17,6 +18,27 @@ Every tool that takes source files shares two input fields:
    prefix on a type name, such as ``BROTLib.E_Blink``, may name the
    project whose files declare the type
    (:doc:`P2046 </reference/compiler/problems/P2046>`).
+
+``paths`` (array of strings)
+   Absolute paths of projects to read from disk. Each is a project file
+   (:file:`.sln`, :file:`.plcproj` or :file:`plc.xml`), the folder that
+   holds one, or a source file. Several paths are analyzed together, so a
+   project may use another one that it references by name. A path means
+   what it means to :program:`ironplcc`, and the libraries a project
+   references are activated in the same way. The server must allow the
+   folder (see :doc:`ironplcmcp`).
+
+``libraries`` (array of strings, optional)
+   Names of bundled
+   :doc:`vendor libraries </reference/compatibility-libraries/index>` to
+   activate, such as ``Tc2_System``. With ``paths``, they are added to those
+   the projects reference. With ``sources``, this is the only way to
+   activate a library, and a library that uses another needs both named.
+
+``ignored_libraries`` (array of strings, optional)
+   Names of libraries that a project in ``paths`` references and that are
+   to be ignored, as with the ``--ignore-library`` option of
+   :doc:`/reference/compiler/ironplcc`.
 
 ``options`` (object, required)
    Compiler options. Must include a ``profile`` field, a ``dialect``
@@ -32,7 +54,11 @@ Every tool that takes source files shares two input fields:
 All tools return ``diagnostics`` as an array of objects with ``code``,
 ``message``, ``file``, ``start``, ``end``, and ``severity`` fields.
 ``code`` is a problem code documented in
-:doc:`/reference/compiler/problems/index`.
+:doc:`/reference/compiler/problems/index`. ``file`` is the name given in
+``sources``, or the full path of a file read through ``paths``.
+
+Below, *files* stands for the fields ``sources``, ``paths``, ``libraries``
+and ``ignored_libraries``.
 
 Analysis Tools
 ==============
@@ -77,7 +103,7 @@ brackets, and similar mistakes quickly. **Do not** use :literal:`parse`
 to validate a change — it does not catch type errors, undeclared
 symbols, or any other semantic rule. Call :literal:`check` for that.
 
-**Inputs:** ``sources``, ``options``.
+**Inputs:** *files*, ``options``.
 
 **Returns:** an object with ``ok``, a ``structure`` array listing the
 top-level declarations found in each file, and ``diagnostics``.
@@ -93,15 +119,16 @@ the source, and call :literal:`check` again — use
 :literal:`explain_diagnostic` to clarify any unfamiliar problem code
 before editing.
 
-**Inputs:** ``sources``, ``options``.
+**Inputs:** *files*, ``options``.
 
 **Returns:** an object with ``ok`` and ``diagnostics``.
 
 symbols
 -------
 
-Extracts the full symbol table for the supplied sources: programs,
+Extracts the full symbol table of the project's own files: programs,
 functions, function blocks, their variables, and user-defined types.
+What an activated library declares is listed only when ``pou`` names it.
 Large responses are capped at 256 KiB; when the cap is reached the
 response is empty with ``truncated`` set to ``true``. Use the
 ``pou`` filter or one of the context tools below when you only need
@@ -109,7 +136,7 @@ part of the answer.
 
 **Inputs:**
 
-* ``sources`` (required)
+* *files* (required)
 * ``options`` (required)
 * ``pou`` (string, optional) --- Restrict the response to a single
   program, function, or function block by name. Matching is
@@ -126,14 +153,14 @@ Context Tools
 project_manifest
 ----------------
 
-Flat summary of what is declared across the supplied sources: file
+Flat summary of what is declared across the project's own files: file
 names, program / function / function-block names, and user-defined
 types grouped by kind (enumerations, structures, arrays, subranges,
 aliases, strings, references). Use this to orient yourself in an
 unfamiliar project before calling :literal:`symbols` or a more
 targeted context tool.
 
-**Inputs:** ``sources``, ``options``.
+**Inputs:** *files*, ``options``.
 
 **Returns:** an object with ``ok``, ``files``, ``programs``,
 ``functions``, ``function_blocks``, grouped ``types``, and
@@ -147,7 +174,7 @@ observe. This is the right tool to call before planning an execution
 run — for example, to decide which variables to supply as stimuli or
 which to trace.
 
-**Inputs:** ``sources``, ``options``.
+**Inputs:** *files*, ``options``.
 
 **Returns:** an object with ``ok``, ``inputs``, ``outputs``, and
 ``diagnostics``. Each entry has a ``name``, a ``type`` and an
@@ -180,7 +207,7 @@ the same diagnostics.
 
 **Inputs:**
 
-* ``sources`` (required)
+* *files* (required)
 * ``options`` (required)
 * ``include_bytes`` (boolean, optional, default ``false``) --- When
   ``true``, the response includes the compiled container as a

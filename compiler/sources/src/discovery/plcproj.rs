@@ -16,6 +16,7 @@ use std::{
 
 use super::declared_path::{ambiguous_reason, resolve_declared_path, DeclaredPath};
 use super::{DiscoveredProject, NamedProject, ProjectType};
+use crate::file_access::FileAccess;
 use crate::libraries::{LibraryName, LibraryReference};
 use ironplc_dsl::core::FileId;
 use ironplc_dsl::diagnostic::{Diagnostic, Label};
@@ -32,6 +33,7 @@ use ironplc_problems::Problem;
 pub(super) fn merge_plcproj_projects(
     dir: &Path,
     plcproj_paths: Vec<PathBuf>,
+    access: &FileAccess,
 ) -> Result<DiscoveredProject, Diagnostic> {
     // <Compile Include="..."> paths in a .plcproj are always relative to
     // that .plcproj file's own directory, not the (possibly higher, now
@@ -49,7 +51,7 @@ pub(super) fn merge_plcproj_projects(
 
     for plcproj_path in &plcproj_paths {
         let plcproj_dir = plcproj_path.parent().unwrap_or(dir);
-        let project = parse_plcproj(plcproj_path, plcproj_dir)?;
+        let project = parse_plcproj(plcproj_path, plcproj_dir, access)?;
 
         if single {
             merged_root_dir = project.root_dir.clone();
@@ -101,8 +103,12 @@ pub(super) fn merge_plcproj_projects(
 }
 
 /// Parse a `.plcproj` file and extract `<Compile Include="...">` paths.
-fn parse_plcproj(plcproj_path: &Path, root_dir: &Path) -> Result<DiscoveredProject, Diagnostic> {
-    let content = fs::read_to_string(plcproj_path).map_err(|e| {
+fn parse_plcproj(
+    plcproj_path: &Path,
+    root_dir: &Path,
+    access: &FileAccess,
+) -> Result<DiscoveredProject, Diagnostic> {
+    let content = access.read_to_string(plcproj_path).map_err(|e| {
         Diagnostic::problem(
             Problem::CannotReadFile,
             Label::file(
@@ -140,8 +146,12 @@ fn parse_plcproj(plcproj_path: &Path, root_dir: &Path) -> Result<DiscoveredProje
             if let Some(include) = node.attribute("Include") {
                 // Resolve relative to the .plcproj directory, ignoring case
                 // the way TwinCAT's filesystem does (`REQ-TPD-sources-004`).
-                let resolved = match resolve_declared_path(root_dir, include) {
-                    DeclaredPath::Found(path) if path.is_file() => path,
+                let resolved = match resolve_declared_path(root_dir, include, access) {
+                    DeclaredPath::Found(path) if access.is_file(&path) => path,
+                    DeclaredPath::Outside(path) => {
+                        errors.push(access.outside(plcproj_path, &path));
+                        continue;
+                    }
                     DeclaredPath::Found(path) | DeclaredPath::Missing(path) => {
                         errors.push(unreadable_entry(
                             plcproj_path,
