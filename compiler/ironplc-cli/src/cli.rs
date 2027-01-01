@@ -9,6 +9,7 @@ use codespan_reporting::{
     },
 };
 use ironplc_analyzer::value_type::spelling;
+use ironplc_cli_support::color::use_color_on_stderr;
 use ironplc_dsl::{
     common::{Library, LibraryElementKind},
     core::{FileId, Located},
@@ -20,10 +21,7 @@ use ironplc_problems::Problem;
 use log::{error, trace};
 use std::{
     collections::{HashMap, HashSet},
-    env,
-    ffi::OsStr,
     fs::{canonicalize, metadata},
-    io::{stderr, IsTerminal},
     ops::Range,
     path::{Path, PathBuf},
 };
@@ -493,23 +491,6 @@ fn enumerate_project(discovered: Result<DiscoveredProject, Diagnostic>) -> Enume
     }
 }
 
-/// Decides whether to color what is written to standard error.
-///
-/// Color is for a person reading a terminal: escape codes in piped output
-/// are noise to the program reading it. `no_color` and `term` are the values
-/// of those environment variables. `NO_COLOR` counts only when it is not
-/// empty, as <https://no-color.org> specifies; termcolor's own
-/// `ColorChoice::Auto` differs there, and does not look for a terminal.
-fn color_choice(is_terminal: bool, no_color: Option<&OsStr>, term: Option<&OsStr>) -> ColorChoice {
-    let refused = no_color.is_some_and(|value| !value.is_empty());
-    let incapable = term.is_some_and(|value| value == "dumb");
-    if is_terminal && !refused && !incapable {
-        ColorChoice::Always
-    } else {
-        ColorChoice::Never
-    }
-}
-
 /// Prints the diagnostics to standard error unless output is suppressed.
 fn handle_diagnostics(
     diagnostics: &[Diagnostic],
@@ -517,11 +498,11 @@ fn handle_diagnostics(
     suppress_output: bool,
 ) {
     if !suppress_output {
-        let choice = color_choice(
-            stderr().is_terminal(),
-            env::var_os("NO_COLOR").as_deref(),
-            env::var_os("TERM").as_deref(),
-        );
+        let choice = if use_color_on_stderr() {
+            ColorChoice::Always
+        } else {
+            ColorChoice::Never
+        };
         write_diagnostics(
             &mut StandardStream::stderr(choice).lock(),
             diagnostics,

@@ -1,8 +1,6 @@
 //! Tests of the command-line actions in `cli.rs`.
 
-use std::ffi::OsStr;
-
-use codespan_reporting::term::termcolor::{Buffer, ColorChoice};
+use codespan_reporting::term::termcolor::Buffer;
 use ironplc_test::shared_resource_path;
 use rstest::rstest;
 
@@ -50,24 +48,6 @@ fn problem_help_url_when_diagnostic_then_url_tagged_for_cli() {
     assert!(url.contains("&channel=cli"));
     assert!(url.contains("&file=compiler/analyzer/src/rule_example.rs"));
     assert!(url.contains("&line=42"));
-}
-
-/// Color needs a terminal that can show it and a user who has not refused it.
-#[rstest]
-#[case::terminal(true, None, Some("xterm"), ColorChoice::Always)]
-#[case::terminal_without_term(true, None, None, ColorChoice::Always)]
-#[case::empty_no_color(true, Some(""), Some("xterm"), ColorChoice::Always)]
-#[case::no_color(true, Some("1"), Some("xterm"), ColorChoice::Never)]
-#[case::dumb_terminal(true, None, Some("dumb"), ColorChoice::Never)]
-#[case::not_a_terminal(false, None, Some("xterm"), ColorChoice::Never)]
-fn color_choice_when_environment_then_expected(
-    #[case] is_terminal: bool,
-    #[case] no_color: Option<&str>,
-    #[case] term: Option<&str>,
-    #[case] expected: ColorChoice,
-) {
-    let choice = super::color_choice(is_terminal, no_color.map(OsStr::new), term.map(OsStr::new));
-    assert_eq!(choice, expected);
 }
 
 #[rstest]

@@ -26,6 +26,7 @@ ironplc-parser = { path = "../parser", version = "0.267.0" }
 ironplc-project = { path = "../project", version = "0.267.0" }
 ironplc-vm = { path = "../vm", version = "0.267.0", features = ["test-support"] }
 ironplc-test = { path = "../test", version = "0.267.0" }
+rstest = "0.29"
 serde_json = "1.0"
 tempfile = "3"
 
