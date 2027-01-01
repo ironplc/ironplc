@@ -254,7 +254,9 @@ fn declaration(
     place: &Place,
 ) -> Option<(Stored, TypeId)> {
     let root = lowering.variables().get(place.root())?;
-    if let Some((instance, field, _)) = super::instance_field(lowering, root.ty(), place.path()) {
+    if let Some((instance, field, _)) =
+        crate::field_access::body_instance_field(lowering, root.ty(), place.path())
+    {
         let stored = Stored::Field(instance, field);
         let ty = lowering
             .types()
@@ -295,7 +297,7 @@ fn kept(lowering: &Program, declared: TypeId, stmt: &Stmt) -> bool {
     let Some(root) = lowering.variables().get(place.root()) else {
         return true;
     };
-    let path = match super::instance_field(lowering, root.ty(), place.path()) {
+    let path = match crate::field_access::body_instance_field(lowering, root.ty(), place.path()) {
         Some((_, _, rest)) => rest,
         None => place.path(),
     };

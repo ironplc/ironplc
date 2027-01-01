@@ -53,6 +53,7 @@ mod compile_user_call;
 mod debug_names;
 mod emit;
 mod execution;
+mod field_access;
 mod function_directory;
 mod held_instances;
 mod instance_arrays;

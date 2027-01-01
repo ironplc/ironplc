@@ -37,10 +37,11 @@ use ironplc_ir::lowered::{
 use ironplc_ir::Diagnostic;
 
 use super::expr::emit_expr;
-use super::{constant, instance_field, stored_field, stored_variable};
+use super::{constant, stored_variable};
 use crate::access::Named;
 use crate::compile::{CompileContext, FbFieldIndex};
 use crate::emit::Emitter;
+use crate::field_access::{body_instance_field, stored_field, InstanceField};
 use crate::held_instances::{block_of, held_at, layout_of_type, DataOffset};
 use crate::instance_arrays::FbArrayInfo;
 use crate::layout::{element_offset, field_offset, slots};
@@ -117,7 +118,7 @@ pub(super) fn emit_static_stores(
             }
         };
         emit_expr(emitter, ctx, lowering, store.value)?;
-        emitter.emit_fb_store_param(index);
+        InstanceField::at(index).emit_store_keeping(emitter);
     }
     if base.is_some() {
         emitter.emit_pop();
@@ -166,7 +167,7 @@ pub(super) fn element_init_store<'s>(
     let root = lowering.variables().get(place.root())?.ty();
     // A place `init` stores into is a global, or a field of the program
     // instance, which it reaches through the instance itself.
-    let (name, ty, rest) = match instance_field(lowering, root, place.path()) {
+    let (name, ty, rest) = match body_instance_field(lowering, root, place.path()) {
         Some((program, field, rest))
             if matches!(
                 lowering.types().kind(program),

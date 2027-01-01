@@ -38,6 +38,7 @@ use ironplc_ir::{Diagnostic, Label};
 use crate::access::{Named, Stored};
 use crate::compile::{CompileContext, FbFieldIndex};
 use crate::emit::Emitter;
+use crate::field_access::InstanceField;
 use crate::layout::pous::named;
 
 use super::static_place::{emit_static_stores, static_store};
@@ -233,7 +234,7 @@ fn emit_zeroed(
         let count = usize::try_from(count).map_err(|_| Diagnostic::internal_error())?;
         for index in (0..=FbFieldIndex::MAX).take(count) {
             emitter.emit_load_const_i32(zero);
-            emitter.emit_fb_store_param(index);
+            InstanceField::at(index).emit_store_keeping(emitter);
         }
         emitter.emit_pop();
     }
