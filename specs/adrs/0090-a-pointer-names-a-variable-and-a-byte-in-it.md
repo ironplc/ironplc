@@ -2,6 +2,7 @@
 
 status: proposed
 date: 2026-12-27
+amended: 2026-12-30 (postscript: the width of the address in point 1 is decided by ADR-0097)
 
 ## Context and Problem Statement
 
@@ -178,3 +179,12 @@ Which body a call through a pointer to a function block runs is the second
 phase of
 [ADR-0041](0041-staged-method-and-interface-dispatch.md), which is not
 decided. TcUnit needs the body of the instance's own block.
+
+### Postscript (2026-12-30): the width of the address
+
+Point 1 gives the address 32 bits, which left 16 for the variable.
+[ADR-0097](0097-each-field-of-an-instance-is-a-variable-of-its-own.md)
+gives the variable 24 bits and the address 24, because each field of each
+function block instance is a variable. Everything else in this decision
+stands: a pointer assigned to a `DWORD` still gives its address, which now
+fits in 24 bits.

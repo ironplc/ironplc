@@ -187,15 +187,15 @@ It also does not judge an access that uses no reference. An instruction that nam
 A reference says **which variable** it names. The place in that variable is **an address**, which arithmetic can change. Arithmetic never changes the variable. A third part, the call, is for a variable that [lives only during a call](#a-pointer-to-a-variable-that-lives-only-during-a-call).
 
 ```
- 63            48 47            32 31                              0
-+----------------+----------------+---------------------------------+
-|      call      |    variable    |        32-bit address           |
-+----------------+----------------+---------------------------------+
+ 63            48 47                    24 23                     0
++----------------+------------------------+------------------------+
+|      call      |        variable        |     24-bit address     |
++----------------+------------------------+------------------------+
 ```
 
-The [object table](#what-the-check-needs) holds two more things for each entry: how many bytes the variable has and how they map to storage, and a range of 32-bit addresses. The ranges do not overlap, and at least one unused address lies between two of them, so the address one past the end of a variable is never the start of another.
+The [object table](#what-the-check-needs) holds two more things for each entry: how many bytes the variable has and how they map to storage, and a range of addresses. The ranges do not overlap, and at least one unused address lies between two of them, so the address one past the end of a variable is never the start of another.
 
-`ADR(a[i])` and `ADR(s.x)` name the entry of the whole array or structure, at the address of the element or the field. So a pointer may move between the elements and fields of one variable, and never out of it. A field of a function block is a variable of its own.
+`ADR(a[i])` and `ADR(s.x)` name the entry of the whole array or structure, at the address of the element or the field. So a pointer may move between the elements and fields of one variable, and never out of it. A field of a function block is a variable of its own, so a reference has 24 bits for the variable and 24 for the address ([ADR-0097](../adrs/0097-each-field-of-an-instance-is-a-variable-of-its-own.md)). An address reaches 16 MB of storage.
 
 `NULL` has address 0 and names no variable. Adding to it changes the address, but it still names no variable, so an access through it always traps.
 
@@ -208,7 +208,7 @@ The `twincat` dialect enables both flags, as `codesys` and `rusty` do. TcUnit is
 - `p + n` and `p - n` add bytes to the address. The result may lie outside the variable; using it for an access traps.
 - `p - q` is a `DWORD`, the difference of the addresses.
 - `p = q`, `p < q` and the like compare the addresses.
-- A pointer assigned to a `DWORD`, or compared with one, gives its 32-bit address. So `last := p + n` with `last` a `DWORD`, then `p <= last`, works, and `p = 0` is true of `NULL` and of no other pointer.
+- A pointer assigned to a `DWORD`, or compared with one, gives its address as a number. So `last := p + n` with `last` a `DWORD`, then `p <= last`, works, and `p = 0` is true of `NULL` and of no other pointer.
 - A `DWORD` assigned to a pointer is refused. The number no longer says which variable it came from, so an access could not be checked.
 - `p^` of an elementary type reads or writes that type's bytes at the address. It traps unless all of them are in the variable.
 - `p^` of a structure type, and `p^.x`, read or write the bytes of the structure, or of its field, at the address. So a structure can be laid over a buffer of bytes.
