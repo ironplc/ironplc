@@ -28,14 +28,48 @@ END_VAR
    dialect extensions, and the parenthesis form STRING(n) is one. *)
 TYPE T_MaxString : STRING[MAX_STRING_LENGTH]; END_TYPE
 
-(* Logs a message on TwinCAT. IronPLC has no logger and no message box, so
-   the call does nothing visible, for every msgCtrlMask, and returns 0, the
-   documented result on success. *)
+(* The latest 128 messages, which a host that prints messages reads between
+   scans (specs/design/ironplcc-test.md, "The Message Buffer"). Message n,
+   counting from 0, is at index n MOD 128, and __LOG_COUNT is how many there
+   have been. It wraps to 0 after 2^32 - 1, and 128 divides 2^32, so the
+   indexes stay in order.
+
+   These are IronPLC's own names, not part of Tc2_System's interface. The
+   message and its argument are kept apart because putting the argument in the
+   message needs string functions, which a TwinCAT program has only when it
+   references Tc2_Standard. *)
+VAR_GLOBAL
+    __LOG_COUNT : UDINT;
+    __LOG_SEVERITY : ARRAY[0..127] OF STRING[7];
+    __LOG_TEXT : ARRAY[0..127] OF STRING[255];
+    __LOG_ARGUMENT : ARRAY[0..127] OF STRING[255];
+END_VAR
+
+(* Logs a message. It goes to the message buffer, and a host that prints
+   messages, such as ironplcc test, puts strArg in place of %s and prints it.
+   With any other host nothing visible happens. There is no message box. The
+   result is 0, the documented result on success. *)
 FUNCTION ADSLOGSTR : DINT
 VAR_INPUT
     msgCtrlMask : DWORD;      (* message type and destination *)
     msgFmtStr : T_MaxString;  (* the message; %s marks where strArg goes *)
     strArg : T_MaxString;     (* the string inserted at %s *)
 END_VAR
+VAR
+    i : UDINT;                (* where the message goes in the buffer *)
+END_VAR
+i := __LOG_COUNT MOD 128;
+IF (msgCtrlMask AND ADSLOG_MSGTYPE_ERROR) <> 0 THEN
+    __LOG_SEVERITY[i] := 'error';
+ELSIF (msgCtrlMask AND ADSLOG_MSGTYPE_WARN) <> 0 THEN
+    __LOG_SEVERITY[i] := 'warning';
+ELSIF (msgCtrlMask AND ADSLOG_MSGTYPE_HINT) <> 0 THEN
+    __LOG_SEVERITY[i] := 'hint';
+ELSE
+    __LOG_SEVERITY[i] := 'log';
+END_IF;
+__LOG_TEXT[i] := msgFmtStr;
+__LOG_ARGUMENT[i] := strArg;
+__LOG_COUNT := __LOG_COUNT + 1;
 ADSLOGSTR := 0;
 END_FUNCTION

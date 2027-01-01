@@ -221,16 +221,14 @@ Codegen writes a cyclic task's interval in microseconds and its priority to the
 container's task table, and the VM's scheduler runs tasks in priority order at
 their intervals ([VM Task Scheduler](vm-task-scheduler.md)). A host that drives
 the VM on simulated time does so with `VmRunning::advance_to`
-([Advancing the VM to a Host-Given Time](vm-advance-to.md)).
+([Advancing the VM to a Host-Given Time](vm-advance-to.md)), as
+[`ironplcc test`](ironplcc-test.md) does.
 
 What remains outside this design:
 
 - The VM runs one program instance; codegen reports a project with more than one
   `PROGRAM` or more than one instance (#1613). The AstroBROT tests project and
   TcUnit-Verifier each have one.
-- No host runs a program on simulated time yet. Running TcUnit tests at their
-  cycle times needs the test command of
-  [Using TcUnit with IronPLC](tcunit-support.md#the-test-command).
 
 ## Alternatives Considered
 

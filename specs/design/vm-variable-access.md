@@ -57,7 +57,8 @@ Not in scope:
   debugger's `setVariable` and forcing
   ([Writing and Forcing Variables](variable-forcing.md)), the command line. §2 says what each
   takes from this API and what it keeps; each extends the API when it is built.
-- Structures, arrays, function block instances and references (§1.2). `Value`
+- Structures, arrays, function block instances and references (§1.2), except
+  reading one string of an array (§1.3.1). `Value`
   is `#[non_exhaustive]`, so adding them later does not break a caller.
 - Finding a variable of a function or function block by name. They can be
   listed (§1.1.3).
@@ -128,6 +129,8 @@ impl Variable {
     pub fn read_only_reason(&self) -> Option<ReadOnlyReason>;
     pub fn section(&self) -> Option<VarSection>;
     pub fn read(&self, vm: &impl VariableView) -> Result<Value, AccessError>;
+    pub fn read_string_element(&self, vm: &impl VariableView, index: u32)
+        -> Result<String, AccessError>;
     pub fn write(&self, vm: &mut VmRunning<'_>, value: &Value) -> Result<(), AccessError>;
 }
 
@@ -405,6 +408,29 @@ the last day a `time::Date` holds, returns `AccessError::Unrepresentable`, and
 so does an enumeration variable that holds a value none of its members holds.
 A program can compute such a date:
 `ADD_LDT_LTIME(LDT#9999-12-31-23:00:00, LTIME#2d)`.
+
+### 1.3.1 Reading a string of an array
+
+A host that prints the messages a program logs reads them from arrays of
+strings ([The Test Command](ironplcc-test.md), *The Message Buffer*). An array
+is not a `Value`; this reads one of its strings.
+
+**REQ-VA-vm-variables-080** `read_string_element` returns the string at a
+position, counting from 0, of a variable declared `ARRAY OF STRING` or
+`ARRAY OF WSTRING`, in any VM state.
+
+**REQ-VA-vm-variables-081** `read_string_element` of a variable of any other
+type returns `AccessError::Unsupported`.
+
+**REQ-VA-vm-variables-082** `read_string_element` of a position whose storage
+is not a string of the array's capacity and encoding returns
+`AccessError::ContainerMismatch`.
+
+The container does not record an array's bounds for a variable, so the caller
+keeps the position within them. A position past the end can reach another
+variable's string when it happens to have the same layout. The
+[Variable Inspection Model](variable-inspection-model.md) plans to record the
+bounds.
 
 ### 1.4 Writing
 

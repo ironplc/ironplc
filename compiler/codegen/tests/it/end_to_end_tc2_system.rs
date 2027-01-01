@@ -11,6 +11,7 @@ use ironplc_dsl::core::FileId;
 use ironplc_parser::options::{CompilerOptions, Profile};
 use ironplc_parser::parse_program;
 use ironplc_sources::libraries::{LibraryName, LibraryRegistry};
+use spec_test_macro::spec_test;
 
 use crate::common::{Snapshot, Value};
 
@@ -139,8 +140,8 @@ END_PROGRAM",
     assert_eq!(snapshot.read_as::<u32>("size"), 256);
 }
 
-/// IronPLC's `ADSLOGSTR` logs nothing and returns 0, the documented result
-/// on success, for every message type (`MSGBOX` included). The call is
+/// `ADSLOGSTR` returns 0, the documented result on success, for every message
+/// type (`MSGBOX` included), and leaves its arguments alone. The call is
 /// written as TcUnit writes it, with named arguments and the result kept.
 #[test]
 fn end_to_end_when_adslogstr_called_then_returns_zero_and_changes_nothing() {
@@ -168,6 +169,40 @@ END_PROGRAM",
     assert_eq!(snapshot.read_as::<i32>("positional_result"), 0);
     assert_eq!(snapshot.read("format"), text("Test %s finished"));
     assert_eq!(snapshot.read("argument"), text("A"));
+}
+
+/// A host that never reads the messages, as here, stops nothing: the program
+/// logs on past the 128 messages the library keeps.
+#[spec_test(REQ_TC_codegen_001)]
+fn end_to_end_when_adslogstr_called_more_than_buffer_holds_then_returns_zero() {
+    let snapshot = run_with_tc2_system(
+        "PROGRAM main
+VAR
+    i : DINT;
+    failures : DINT;
+    logged : UDINT;
+    latest : STRING[255];
+    oldest : STRING[255];
+END_VAR
+FOR i := 1 TO 300 DO
+    IF i = 300 THEN
+        failures := failures + ADSLOGSTR(ADSLOG_MSGTYPE_HINT, 'last', '');
+    ELSIF i = 173 THEN
+        failures := failures + ADSLOGSTR(ADSLOG_MSGTYPE_HINT, 'first kept', '');
+    ELSE
+        failures := failures + ADSLOGSTR(ADSLOG_MSGTYPE_HINT, 'other', '');
+    END_IF;
+END_FOR;
+logged := __LOG_COUNT;
+latest := __LOG_TEXT[299 MOD 128];
+oldest := __LOG_TEXT[172 MOD 128];
+END_PROGRAM",
+    );
+
+    assert_eq!(snapshot.read_as::<i32>("failures"), 0);
+    assert_eq!(snapshot.read_as::<u32>("logged"), 300);
+    assert_eq!(snapshot.read("latest"), text("last"));
+    assert_eq!(snapshot.read("oldest"), text("first kept"));
 }
 
 /// The seven message types have the documented values, are `DWORD`s that OR

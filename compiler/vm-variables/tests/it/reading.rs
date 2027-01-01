@@ -98,3 +98,67 @@ fn read_when_wstring_holds_unpaired_surrogate_then_unrepresentable() {
         );
     });
 }
+
+const ARRAYS: &str = "
+PROGRAM main
+  VAR
+    texts : ARRAY[1..3] OF STRING[5];
+    wide : ARRAY[0..1] OF WSTRING[4];
+    counts : ARRAY[0..1] OF DINT;
+    plain : STRING[5] := 'plain';
+  END_VAR
+  texts[1] := 'one';
+  texts[3] := 'three';
+  wide[1] := \"w\u{e9}\";
+  counts[0] := 1;
+END_PROGRAM
+";
+
+#[spec_test(REQ_VA_vm_variables_080)]
+fn read_string_element_when_array_of_strings_then_string_at_position() {
+    let container = compile(ARRAYS);
+    let mut bufs = VmBuffers::from_container(&container);
+    let mut vm = start(&container, &mut bufs);
+    vm.run_round(Duration::ZERO).unwrap();
+
+    let read = |name: &str, index| {
+        variable(&container, name)
+            .read_string_element(&*vm, index)
+            .unwrap()
+    };
+    assert_eq!(read("texts", 0), "one");
+    assert_eq!(read("texts", 1), "");
+    assert_eq!(read("texts", 2), "three");
+    assert_eq!(read("wide", 1), "w\u{e9}");
+}
+
+#[spec_test(REQ_VA_vm_variables_081)]
+fn read_string_element_when_not_array_of_strings_then_unsupported() {
+    let container = compile(ARRAYS);
+    let mut bufs = VmBuffers::from_container(&container);
+    let vm = start(&container, &mut bufs);
+
+    for name in ["counts", "plain"] {
+        let error = variable(&container, name)
+            .read_string_element(&*vm, 0)
+            .unwrap_err();
+        assert!(matches!(error, AccessError::Unsupported { .. }), "{error}");
+    }
+}
+
+#[spec_test(REQ_VA_vm_variables_082)]
+fn read_string_element_when_position_outside_storage_then_container_mismatch() {
+    let container = compile(ARRAYS);
+    let mut bufs = VmBuffers::from_container(&container);
+    let vm = start(&container, &mut bufs);
+
+    for index in [1_000, u32::MAX] {
+        let error = variable(&container, "texts")
+            .read_string_element(&*vm, index)
+            .unwrap_err();
+        assert!(
+            matches!(error, AccessError::ContainerMismatch { .. }),
+            "{error}"
+        );
+    }
+}

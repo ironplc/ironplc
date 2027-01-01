@@ -1,6 +1,6 @@
 # Design: Using TcUnit with IronPLC
 
-status: proposed
+status: partially implemented
 date: 2026-12-05
 
 ## Overview
@@ -8,8 +8,12 @@ date: 2026-12-05
 This document defines the **user experience** of testing TwinCAT code with
 TcUnit in IronPLC: what a user does, and what they see. Where the experience
 needs a new command, it also defines that command's contract. It does not design
-how IronPLC implements the experience. That is the next step. Requirement IDs
-will be added once the experience is agreed and the owning crates are known.
+how IronPLC implements the experience.
+
+What is built: the first pass of `ironplcc test`, which
+[The Test Command](ironplcc-test.md) designs with its requirements. What is
+not: TcUnit itself does not compile yet, and neither the report nor an exit
+status that reflects the tests exists (*Second Pass: the Report*).
 
 [TcUnit](https://github.com/tcunit/TcUnit) is an MIT-licensed unit-testing
 framework for TwinCAT 3. Its latest release is 1.3.1, and its README describes it
@@ -304,11 +308,12 @@ ironplcc test [OPTIONS] <PATHS>... --duration <DURATION>
 The `<PATHS>` and the compiler options (`--dialect`, `--library`, `--allow-*`)
 are those of `ironplcc compile`.
 
-First-pass contract:
+First-pass contract, which [The Test Command](ironplcc-test.md) designs in
+detail:
 
 - **Time.** Simulated. Each round's time is the time the round is due, and the
-  command never waits for the wall clock. How time advances for a task with no
-  interval is to be defined.
+  command never waits for the wall clock. A task with no interval needs
+  `--freewheeling-interval` (**D9**).
 - **Messages.** Each message the program logs (TwinCAT's `ADSLOGSTR`) is written
   to standard output as one line, with its severity, in the order logged.
 - **Storage.** None in the first pass. A file operation fails as it does on a
@@ -316,7 +321,8 @@ First-pass contract:
   to use storage, so a user whose project enables TcUnit's report is not misled
   by TcUnit's export message.
 - **End.** The run ends when `<DURATION>` of simulated time has passed, or when
-  the program traps.
+  the program traps. A scan that never finishes traps when its fuel is spent
+  (**D10**).
 - **Exit status.**
 
   | Status | Meaning |
@@ -325,7 +331,8 @@ First-pass contract:
   | 1 | The program trapped. |
   | 2 | An input or output error. |
 
-  A project that does not compile fails as `ironplcc compile` does.
+  A project that does not compile fails as `ironplcc compile` does, with
+  status 1. That includes a source file that cannot be read.
 - **Output.** After the program's messages, the command writes one line saying
   how the run ended and how much simulated time passed.
 
@@ -352,12 +359,14 @@ results.
   (*Runtime Responsibilities* in the
   [backend guide](../steering/backend-guide.md)). Simulated time is therefore the
   host's choice. Compiled code is the same whether it runs under test or not.
-- **Messages and storage.** Library bodies reach host services through
-  `__`-prefixed compiler intrinsics
+- **Messages.** A library body writes them to a buffer in the program's memory,
+  which every backend has and its host reads
+  ([ADR-0098](../adrs/0098-a-library-keeps-log-messages-in-the-programs-memory.md)).
+- **Storage.** Library bodies reach it through `__`-prefixed compiler intrinsics
   ([ADR-0042](../adrs/0042-library-functions-over-compiler-intrinsics.md)). Each
   backend maps those to its host: the bytecode VM to its runtime, a WebAssembly
-  module to functions its host supplies. WASI's output streams and pre-opened
-  directories already have this shape.
+  module to functions its host supplies. WASI's pre-opened directories already
+  have this shape.
 - **Choosing the host.** `ironplcc` already chooses the backend (*Wire in* in the
   backend guide's walkthrough), so `ironplcc test` can choose the matching host.
 - **End and exit status.** The host decides both from what it observes:
@@ -476,6 +485,17 @@ Decided by Garret Fick on 2026-12-05:
   - A separate runner binary beside `ironplcvmd`, because it needs two commands
     per run and a runner for each backend's artifact.
 
+Decided by Garret Fick on 2027-01-01, for the first pass:
+
+- **D9: a task with no interval needs an option.** The command refuses to run a
+  program with such a task unless `--freewheeling-interval` gives the time
+  between its scans. It assumes no rate.
+- **D10: each scan has a fuel limit by default.** A scan that spends it ends the
+  run as a trap. `--fuel-per-scan` changes the limit.
+- **D11: the VM crate does not change for the test command.** The program's
+  messages are in its own memory.
+- **The second pass waits.** Only the first pass is built. D6 and D7 stay open.
+
 ### Deferred to the Second Pass
 
 #### D6: What file access a program gets
@@ -534,9 +554,9 @@ The items come from TcUnit 1.3.1's source, and all are first pass unless marked.
   `_AppInfo`) and instance paths that match TwinCAT's.
 - **Task configuration.** The test project's tasks and cycle times, read from the
   TwinCAT project files. Designed in [TwinCAT Task Files](twincat-task-files.md).
-- **Host services (std).** Simulated time and messages with severity. Storage is
-  second pass.
-- **The command.** The test command, first-pass contract.
+- **Host services (std).** Simulated time and messages with severity are built
+  ([The Test Command](ironplcc-test.md)). Storage is second pass.
+- **The command.** Built, with the first-pass contract.
 - **Second pass.** Storage confined to a directory, path mapping, and reading the
   report.
 

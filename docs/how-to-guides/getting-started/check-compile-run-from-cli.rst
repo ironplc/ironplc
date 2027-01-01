@@ -106,6 +106,7 @@ After enough scan cycles, ``Q`` becomes ``TRUE`` and the buzzer turns on.
 See Also
 --------------------------------------
 
+- :doc:`test-a-program` — run a program on simulated time, and in CI
 - :doc:`/reference/compiler/ironplcc` — full :program:`ironplcc` command
   reference
 - :doc:`/reference/runtime/ironplcvm` — full :program:`ironplcvm` command
