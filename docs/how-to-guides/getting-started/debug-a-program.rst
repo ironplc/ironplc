@@ -145,6 +145,9 @@ When the Debugger Does Not Start
    * - The session stops with compiler errors
      - The file did not compile. Check the :guilabel:`IronPLC Debug` output
        channel. See :doc:`/reference/editor/problems/E0006`.
+   * - "File is not part of the open project"
+     - The project the file belongs to is not open. See
+       :doc:`/reference/editor/problems/E0008`.
    * - "Debug server not found"
      - :program:`ironplcvmd` was not found next to the compiler. Set
        ``ironplc.debugServerPath``. See

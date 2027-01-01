@@ -37,7 +37,9 @@ No :file:`launch.json` is required. When you press :kbd:`F5` with no debug
 configuration, the extension debugs the active file.
 
 The extension compiles the file to a temporary ``.iplc`` container, starts
-:program:`ironplcvmd`, and runs the program. Compiler output appears in the
+:program:`ironplcvmd`, and runs the program. A file that belongs to a project is
+compiled with the whole project, so you can start from any of the project's
+files. Any other file is compiled on its own. Compiler output appears in the
 :guilabel:`IronPLC Debug` output channel
 (:menuselection:`View --> Output --> IronPLC Debug`).
 

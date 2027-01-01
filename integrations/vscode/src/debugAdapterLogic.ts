@@ -156,6 +156,52 @@ export function containerOutputPath(program: string, tmpDir: string): string {
 }
 
 /**
+ * The language server's answer to `ironplc/compilePaths`. Empty `paths` mean
+ * that the file is read only through a project, and the open one does not list
+ * it.
+ */
+export interface CompilePathsResult {
+  paths?: string[];
+}
+
+/** Asks the language server what to compile for the file at `program`. */
+export type CompilePathsRequest = (program: string) => Promise<CompilePathsResult>;
+
+/**
+ * What to compile to debug the source file at `program`: what the language
+ * server answers, which is the whole project for a file that belongs to one,
+ * and nothing when that project is not open. The file itself when the server
+ * has no answer, such as when it is not running.
+ */
+export async function resolveCompileInputs(
+  program: string,
+  request: CompilePathsRequest,
+): Promise<readonly string[]> {
+  try {
+    const { paths } = await request(program);
+    return paths ?? [program];
+  }
+  catch {
+    return [program];
+  }
+}
+
+/**
+ * The line logged when compiling `inputs` to debug `program` fails. A file
+ * compiled on its own fails when it uses what another file declares.
+ */
+export function compileFailedMessage(
+  program: string,
+  inputs: readonly string[],
+  code: number | null,
+): string {
+  const failed = `Compilation failed (exit ${code}).`;
+  return inputs.length === 1 && inputs[0] === program
+    ? `${failed} The program must compile on its own — a file that references POUs or types from other files will not compile in isolation.`
+    : failed;
+}
+
+/**
  * Resolves the [`DEBUG_SERVER_BINARY`] executable. The resolution order is
  * environment variable, then setting, then bundled (alongside the discovered
  * `ironplcc` compiler, whose directory is `compilerDir`), matching
