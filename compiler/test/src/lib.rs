@@ -3,6 +3,11 @@ use std::{fs, path::PathBuf};
 pub mod fixtures;
 pub mod manifest;
 pub mod rule_conventions;
+#[cfg(feature = "sarif")]
+mod sarif;
+
+#[cfg(feature = "sarif")]
+pub use sarif::assert_valid_sarif;
 
 /// Extracts the inner value from a tuple enum variant, panicking with a
 /// descriptive message if the variant does not match.

@@ -9,4 +9,5 @@
 
 pub mod clock;
 pub mod logger;
+pub mod problem_report;
 pub mod variable_history;

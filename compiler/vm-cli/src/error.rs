@@ -2,6 +2,7 @@
 
 use std::fmt;
 
+use ironplc_cli_support::problem_report::Problem;
 use ironplc_vm::error::Trap;
 use ironplc_vm::FaultLocation;
 
@@ -51,6 +52,19 @@ impl VmError {
             v_code,
             exit_code: IO_EXIT_CODE,
             message,
+        }
+    }
+
+    /// Converts the error to report it to another program. It has no
+    /// location because it does not say which line raised it.
+    #[allow(dead_code)] // `ironplcvmd` reports errors over its own protocol.
+    pub fn to_problem(&self) -> Problem {
+        Problem {
+            code: self.v_code.to_string(),
+            summary: None,
+            message: self.message.clone(),
+            location: None,
+            related: vec![],
         }
     }
 

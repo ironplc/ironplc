@@ -5,6 +5,7 @@ use clap::Parser;
 use ironplc_cli::cli;
 use ironplc_cli::logger;
 use ironplc_cli::lsp;
+use ironplc_cli_support::problem_report::ErrorArgs;
 use ironplc_parser::options::{
     describe_dialects, describe_profiles, BaseSetName, BcdInvalidDigit, BcdOverflow,
     BehaviorPolicy, CompilerOptions, Dialect, EnEno, FTrigFirstCall, LibraryGlobalConflict,
@@ -800,6 +801,9 @@ enum Action {
         /// project uses nothing from. Does not affect `--library`.
         #[arg(long = "ignore-library")]
         ignored_libraries: Vec<LibraryName>,
+
+        #[command(flatten)]
+        error_args: ErrorArgs,
     },
     /// Compiles source files into a bytecode container (.iplc) file.
     ///
@@ -835,6 +839,9 @@ enum Action {
         /// (repeatable). See `check --ignore-library`.
         #[arg(long = "ignore-library")]
         ignored_libraries: Vec<LibraryName>,
+
+        #[command(flatten)]
+        error_args: ErrorArgs,
     },
     /// The echo action reads (parses) the libraries and writes the context to the
     /// standard output.
@@ -891,12 +898,13 @@ pub fn main() -> Result<(), String> {
             file_args,
             libraries,
             ignored_libraries,
+            error_args,
         } => cli::check(
             &file_args.files,
             file_args.compiler_options(),
             &libraries,
             &ignored_libraries,
-            false,
+            Some(error_args.error_format),
         ),
         Action::Compile {
             file_args,
@@ -905,6 +913,7 @@ pub fn main() -> Result<(), String> {
             oip_fuel_per_scan,
             libraries,
             ignored_libraries,
+            error_args,
         } => cli::compile(
             &file_args.files,
             &output,
@@ -915,7 +924,7 @@ pub fn main() -> Result<(), String> {
             file_args.compiler_options(),
             &libraries,
             &ignored_libraries,
-            false,
+            Some(error_args.error_format),
         ),
         Action::Echo {
             file_args,

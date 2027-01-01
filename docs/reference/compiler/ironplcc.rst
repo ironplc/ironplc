@@ -152,6 +152,19 @@ Options
 
    .. include:: /includes/ignore-library-risk.rst
 
+``--error-format`` *FORMAT*
+   Select how the ``check`` and ``compile`` commands report problems:
+
+   .. include:: /includes/error-format.rst
+
+   File names in a SARIF log are absolute ``file://`` URIs, and columns count
+   Unicode code points from 1. A problem that is not about a file has no
+   ``locations``, and GitHub code scanning does not show it.
+
+   The exit code is 1 when there are problems. A failure that is not a
+   problem in the source, such as an output file that cannot be written, is
+   always reported as text on standard error.
+
 .. include:: /includes/allow-flags.rst
 
 
@@ -298,6 +311,12 @@ Examples
    .. code-block:: shell
 
       ironplcc profiles
+
+10. Write the problems as a SARIF log for another program to read:
+
+   .. code-block:: shell
+
+      ironplcc check --error-format sarif src/ > problems.sarif
 
 See Also
 ========

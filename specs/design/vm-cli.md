@@ -51,6 +51,7 @@ ironplcvm run [OPTIONS] <FILE>
 |--------|-------------|
 | `--dump-vars [PATH]` | After the VM stops, write all variable values to `PATH`. If `PATH` is omitted or `-`, write to stdout. |
 | `--scans <N>` | Run exactly `N` scheduling rounds then stop. When omitted, runs continuously until SIGINT (Ctrl+C). |
+| `--error-format <FORMAT>` | How to report errors: `text` (the default) or `sarif` (see [Error format](#error-format)). |
 
 **Behavior:**
 
@@ -75,6 +76,7 @@ ironplcvm benchmark [OPTIONS] <FILE>
 |--------|---------|-------------|
 | `--cycles <N>` | 10000 | Number of measured scan rounds. |
 | `--warmup <M>` | 1000 | Number of unmeasured warmup rounds before measurement. |
+| `--error-format <FORMAT>` | `text` | How to report errors: `text` or `sarif` (see [Error format](#error-format)). |
 
 **Behavior:**
 
@@ -93,6 +95,19 @@ ironplcvm version
 ```
 
 Output: `ironplcvm version <VERSION>` followed by a newline on stdout.
+
+### Error format
+
+`run` and `benchmark` report errors as `ironplcc` does
+([ADR-0099](../adrs/0099-problems-are-reported-to-programs-as-sarif.md)). The
+requirements above that name stderr describe the default, `text`.
+
+- **REQ-VC-vm-cli-018** With `--error-format sarif`, an error of `run` or `benchmark` is written to stdout as a SARIF 2.1.0 log with one result, whose `ruleId` is the V-code. Nothing is written to stderr, and the exit code is the same as with `text`.
+- **REQ-VC-vm-cli-019** With `--error-format sarif`, a run without an error writes no log.
+- **REQ-VC-vm-cli-020** `--error-format sarif` with a `--dump-vars` that writes to stdout is a usage error: the command exits with code 2 and runs nothing.
+
+A result has no location, because the error does not say which source line
+raised it.
 
 ## Variable Dump Format
 

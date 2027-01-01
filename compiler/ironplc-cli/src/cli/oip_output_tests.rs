@@ -48,7 +48,7 @@ fn run_with_fuel(
         CompilerOptions::default(),
         &[],
         &[],
-        true,
+        None,
     );
     (result, output)
 }
@@ -85,7 +85,7 @@ fn compile_when_oip_format_and_any_profile_then_writes_module() {
             CompilerOptions::from_profile(*profile),
             &[],
             &[],
-            true,
+            None,
         )
         .unwrap_or_else(|error| panic!("{profile}: {error}"));
         assert!(dir.path().join("line.wasm").exists(), "{profile}");
