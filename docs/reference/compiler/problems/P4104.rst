@@ -8,8 +8,7 @@ This error occurs when an enumerated value is written ``Type.value`` without
 the ``--allow-dotted-enum-value`` compiler flag.
 
 IEC 61131-3 writes a qualified enumerated value with a number sign,
-``Type#value``. Writing it with a period, as TwinCAT and CODESYS do, is an
-extension.
+``Type#value``. Writing it with a period is an extension.
 
 Example
 -------

@@ -11,7 +11,7 @@ not enabled.
 IEC 61131-3 defines the four functions for the bit strings ``BYTE``,
 ``WORD``, ``DWORD`` and ``LWORD``. An integer is a number rather than a
 sequence of bits, and the standard does not say what shifting one gives.
-CODESYS, TwinCAT and RuSTy accept an integer as an extension.
+Accepting an integer is an extension.
 
 Example
 -------

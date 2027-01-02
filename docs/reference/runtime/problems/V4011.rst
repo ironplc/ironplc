@@ -12,7 +12,7 @@ the default without a vendor profile. Shifting an integer is an extension that
 
 A right shift of a negative integer has no single result. Filling the vacated
 positions with zeros gives a large positive number, and filling them with the
-sign bit gives a negative one. CODESYS documents that the result depends on
+sign bit gives a negative one. On some platforms the result depends on
 the processor, so by default IronPLC stops the program rather than computing a
 number that can differ from the one the program was written for.
 

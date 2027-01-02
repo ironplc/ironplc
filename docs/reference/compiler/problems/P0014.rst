@@ -10,8 +10,8 @@ seconds, such as ``TOD#12:30`` or ``DT#2000-01-01-00:00``, without the
 
 IEC 61131-3 requires the hours, the minutes and the seconds in the time part
 of a ``TIME_OF_DAY``, ``LTIME_OF_DAY``, ``DATE_AND_TIME`` or
-``LDATE_AND_TIME`` literal. TwinCAT and CODESYS also accept the literal
-without the seconds.
+``LDATE_AND_TIME`` literal. A literal without the
+seconds is an extension.
 
 Example
 -------

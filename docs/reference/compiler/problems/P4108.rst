@@ -8,7 +8,7 @@ This error occurs when a ``PROGRAM`` declares a ``METHOD`` or ``PROPERTY``
 without the ``--allow-program-methods`` compiler flag.
 
 IEC 61131-3:2013 declares methods and properties in a function block, but
-not in a program. CODESYS, TwinCAT and RuSTy also accept them in a program.
+not in a program. Accepting them in a program is an extension.
 
 Example
 -------

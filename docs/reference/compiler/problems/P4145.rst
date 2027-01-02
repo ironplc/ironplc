@@ -10,7 +10,7 @@ and passes the rest by position, without the
 
 IEC 61131-3 has two call forms: a formal call names every input, and a
 non-formal call gives every input by position. A call that names some inputs
-and passes others by position is neither. TwinCAT accepts this one shape: the
+and passes others by position is neither. One shape of it is an extension: the
 named inputs come first and are the callee's first inputs, in order, and the
 positional inputs supply the inputs after them.
 

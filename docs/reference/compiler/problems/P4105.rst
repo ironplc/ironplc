@@ -9,8 +9,7 @@ This error occurs when a type name has a library prefix, such as
 ``--allow-qualified-names`` compiler flag.
 
 IEC 61131-3 Edition 2 names a type by its bare identifier. Writing the
-library a type comes from before its name, as TwinCAT and CODESYS do, is an
-extension. With the extension enabled, the prefix must name the library that
+library a type comes from before its name is an extension. With the extension enabled, the prefix must name the library that
 declares the type (:doc:`P2046 </reference/compiler/problems/P2046>`).
 
 Example

@@ -10,8 +10,8 @@ input or ``Error=> ,`` for an output) without the
 
 The IEC 61131-3 standard grammar (Annex B) gives every formal argument a value
 (``name := expression``) or a variable (``name => variable``). Writing the name
-and the operator with nothing after them, which TwinCAT uses for an
-unconnected parameter, is an extension. It is the same as leaving the argument
+and the operator with nothing after them, for an unconnected parameter, is an
+extension. It is the same as leaving the argument
 out.
 
 Example

@@ -15,7 +15,7 @@ member, and writing one member changes what the others read.
    :widths: 30 70
 
    * - **IEC 61131-3**
-     - Not part of the standard (CODESYS and Beckhoff TwinCAT extension)
+     - Not part of the standard (extension)
    * - **Support**
      - Parsed and analyzed: a union can be the type of a variable, a
        structure field or an array element, and its members are reached with

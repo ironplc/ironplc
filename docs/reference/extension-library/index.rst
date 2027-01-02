@@ -4,7 +4,7 @@ Extension Library
 
 IronPLC provides extension functions, function blocks, and variables
 that go beyond the IEC 61131-3 standard. Some of these extensions are commonly
-supported by other PLC environments such as CODESYS, TwinCAT, and RuSTy, while
+supported by other PLC environments, while
 others (such as the ``__SYSTEM_UP_TIME`` globals) are IronPLC's own conventions.
 
 .. tip::

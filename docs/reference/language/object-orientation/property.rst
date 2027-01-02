@@ -29,7 +29,7 @@ dialect that enables |flag| enables too. Without it, a declaration is
    :widths: 30 70
 
    * - **IEC 61131-3**
-     - Object-oriented extension, as used by CODESYS and TwinCAT
+     - Object-oriented extension
    * - **Support**
      - Parsed and analyzed: a function block that declares properties
        compiles, and the accessor bodies are checked. Reading or writing a
@@ -69,8 +69,8 @@ order and combination rules as those of a method. They are recorded but
 have no effect on what the property does. An ``ABSTRACT`` property is
 parsed, but what it requires of its function block is not checked yet.
 
-In a TwinCAT ``.TcPOU`` file, a property is a ``<Property>`` element with
-``<Get>`` and ``<Set>`` children. IronPLC reads both forms.
+A source format can store a property in a form of its own. See the page of each
+:doc:`source format </reference/compiler/source-formats/index>`.
 
 Example
 -------

@@ -18,7 +18,7 @@ is what :doc:`P2046 </reference/compiler/problems/P2046>` checks.
 .. include:: /includes/library-prefix-libraries.rst
 
 A library records the libraries it references in its manifest. A project
-records them in its ``.plcproj``, each with its ``<Namespace>``.
+records them in its project file, each with its ``<Namespace>``.
 
 The level is reported when:
 

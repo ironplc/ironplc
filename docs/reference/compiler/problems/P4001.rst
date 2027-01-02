@@ -19,7 +19,7 @@ The following code will generate error P4001:
        Input2: BOOL;
    END_VAR
    END_FUNCTION_BLOCK
-   
+
    FUNCTION_BLOCK Caller
    VAR
        FbInstance : Callee;
@@ -39,7 +39,7 @@ To fix this error, use either all named or all positional arguments:
        Input2: BOOL;
    END_VAR
    END_FUNCTION_BLOCK
-   
+
    FUNCTION_BLOCK Caller
    VAR
        FbInstance : Callee;
@@ -68,8 +68,8 @@ The same applies to a function call:
        x := Diff(1, 2);           (* Correct: All positional arguments *)
    END_PROGRAM
 
-CODESYS and TwinCAT also accept a call whose positional inputs all come before
-its named ones, as in ``Diff(1, B := 2)``. The positional inputs supply the
+As an extension, a call's positional inputs can all come before its named ones,
+as in ``Diff(1, B := 2)``. The positional inputs supply the
 first inputs, in declaration order, and the named ones the rest. A positional
 input after a named one is still an error:
 
@@ -81,7 +81,7 @@ input after a named one is still an error:
 .. |flag| replace:: ``--allow-positional-prefix-call``
 .. include:: /includes/enabled-by-flag.rst
 
-TwinCAT also accepts a call that names its first inputs, in declaration order,
+Another extension is a call that names its first inputs, in declaration order,
 and passes the rest by position, as in ``Diff(A := 1, 2)``. Without
 ``--allow-positional-after-named-call`` that call is
 :doc:`P4145 </reference/compiler/problems/P4145>`, not this error. Named

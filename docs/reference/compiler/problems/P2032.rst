@@ -52,7 +52,7 @@ The following code will generate error P2032:
    END_PROGRAM
 
 A reference holds where a variable is, so a number, or a variable of another
-type, is not something it can hold. This applies to a CODESYS
+type, is not something it can hold. This applies to a
 ``POINTER TO`` as well: ``p := 0`` is an error, in every dialect.
 
 To fix this error, assign ``NULL`` for a reference that refers to nothing,
@@ -145,8 +145,8 @@ A type that is stored differently
 A read or a write through a reference treats the variable as the type the
 reference refers to. That is only sound when the two types are stored the
 same way, so the compiler reports P2032 for any other pair in every dialect,
-with ``--allow-ref-type-punning`` too. CODESYS and TwinCAT do not check the
-type a pointer refers to; this is a limit of IronPLC.
+with ``--allow-ref-type-punning`` too. Some
+platforms do not check the type a pointer refers to; this is a limit of IronPLC.
 
 The following code will generate error P2032 twice, in the ``codesys``
 dialect:

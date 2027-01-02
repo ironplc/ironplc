@@ -15,8 +15,8 @@ No Syntax Highlighting
    See :doc:`/reference/editor/overview` for the full list of supported languages and extensions.
 
 2. **Check language mode**: Look at the bottom-right corner of the window. It
-   should show "IEC 61131-3", "Structured Text", "TwinCAT POU", or "PLCopen XML".
-   Click it to change the language mode if needed.
+   should show the language of the file, such as "Structured Text". See
+   :doc:`/reference/editor/overview` for the names. Click it to change the language mode if needed.
 
 3. **Reload the window**: Run "Developer: Reload Window" from the Command Palette.
 
@@ -36,9 +36,9 @@ No Diagnostics Appearing
 3. **Enable debug logging**: Set ``ironplc.logLevel`` to ``DEBUG`` and check the
    Output panel for error messages.
 
-4. **Check the status bar for TwinCAT files**: IronPLC checks a TwinCAT file
+4. **Check the status bar**: IronPLC checks a file that belongs to a project
    only when the loaded project lists it, and the status bar says when it does
-   not. See :doc:`/how-to-guides/coming-from/twincat/check-twincat-projects`.
+   not. Open the folder that holds the project file.
 
 Extension Not Activating
 ========================

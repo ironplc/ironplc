@@ -34,7 +34,7 @@ automatically detect file names with the :file:`.st` extension as IEC
 61131-3 programs.
 
 .. seealso::
-   IronPLC also supports PLCopen XML and TwinCAT formats. See
+   IronPLC reads other source formats too. See
    :doc:`source-formats/index` for all supported formats.
 
 In the same terminal, enter the commands in :ref:`Create Hello World Program <compiler-create-hello-world>`

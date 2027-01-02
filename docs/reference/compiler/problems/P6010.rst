@@ -22,17 +22,17 @@ A manifest that omits a required field triggers this error:
 .. code-block:: toml
 
    # Missing the required `default_version` field
-   name = "Tc2_Math"
-   vendor = "Beckhoff Automation GmbH"
+   name = "Example_Math"
+   vendor = "Example GmbH"
    references = [ "https://example.com/reference" ]
 
 To fix this error, ensure the manifest declares every required field:
 
 .. code-block:: toml
 
-   name = "Tc2_Math"
-   vendor = "Beckhoff Automation GmbH"
+   name = "Example_Math"
+   vendor = "Example GmbH"
    default_version = "1.0.0"
    references = [
-     "https://infosys.beckhoff.com/content/1033/tcplclib_tc2_math/ — Global constants",
+     "https://example.com/reference — Global constants",
    ]

@@ -8,8 +8,7 @@ This error occurs when a function call has a library prefix, such as
 ``Tc2_Math.LTRUNC(x)``, without the ``--allow-qualified-names`` compiler flag.
 
 IEC 61131-3 Edition 2 names a function by its bare identifier. Writing the
-library a function comes from before its name, as TwinCAT and CODESYS do, is
-an extension. With the extension enabled, the prefix must name the library
+library a function comes from before its name is an extension. With the extension enabled, the prefix must name the library
 that declares the function (:doc:`P2048 </reference/compiler/problems/P2048>`).
 
 ``Lib.F(x)`` is a call with a prefix only when no variable, function block

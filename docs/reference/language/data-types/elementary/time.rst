@@ -50,8 +50,7 @@ it:
        and ``oip`` profiles, as Siemens S7 stores it
    * - ``unsigned-ms``
      - ``T#0ms`` to ``T#49d17h2m47s295ms``
-     - the ``twincat``, ``codesys`` and ``rusty`` profiles, as TwinCAT
-       documents it
+     - the ``twincat``, ``codesys`` and ``rusty`` profiles
 
 A literal outside the selected range is reported as
 :doc:`P2039 </reference/compiler/problems/P2039>`. The timers

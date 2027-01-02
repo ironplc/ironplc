@@ -81,7 +81,7 @@ outside the valid range raises
 :doc:`P4025 </reference/compiler/problems/P4025>`.
 
 IEC 61131-3 defines partial access on the bit-string types; IronPLC also
-accepts it on integers, in every dialect, as CODESYS and TwinCAT do. Any
+accepts it on integers, in every dialect, which is an extension. Any
 other type has no bits to select, and bit or partial access on it raises
 :doc:`P4069 </reference/compiler/problems/P4069>`: ``BOOL``, ``REAL``,
 ``STRING``, ``TIME``, an enumeration, a structure, a function block instance,

@@ -10,8 +10,7 @@ This error occurs when a function declares a ``PERSISTENT`` or
 A ``PERSISTENT`` variable keeps its value through a download, a reset and a
 power cycle, so it needs storage that lasts from one call to the next. A
 function keeps no values between calls, so it has nowhere to keep a
-persistent value. TwinCAT also rejects ``PERSISTENT`` on a function's
-inputs.
+persistent value. The same applies to a function's inputs.
 
 Example
 -------

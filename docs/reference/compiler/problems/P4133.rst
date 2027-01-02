@@ -10,8 +10,8 @@ This error occurs when the selector of a ``CASE`` statement is a bit string
 
 IEC 61131-3 defines the ``CASE`` statement over an integer or an enumeration.
 A bit string is a sequence of bits rather than a number, and the standard does
-not list it as a selector. CODESYS and TwinCAT count the four types among
-their integer types, and accept them as an extension.
+not list it as a selector. Some platforms count the four types among
+their integer types, so accepting them is an extension.
 
 Example
 -------

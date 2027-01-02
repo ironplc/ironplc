@@ -132,8 +132,8 @@ nothing between calls. An initial value on an input is not a default:
 To fix this error, supply every input: ``s.SCALE(V := 3, K := 2)``.
 
 ``CONCAT`` takes two or more inputs with the IEC 61131-3 base sets, and
-exactly two with the ``codesys`` base set and TwinCAT's ``Tc2_Standard``, as
-those toolchains declare it. There, nest the calls:
+exactly two with the ``codesys`` base set and the
+:doc:`Tc2_Standard </reference/compatibility-libraries/tc2-standard>` library. There, nest the calls:
 
 .. code-block::
 

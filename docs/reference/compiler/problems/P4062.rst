@@ -10,7 +10,7 @@ This error occurs when a function block declaration carries a qualifier
 without the ``--allow-fb-inheritance`` compiler flag.
 
 The qualifiers are part of the object-oriented extension that IEC
-61131-3:2013 (Edition 3), CODESYS and TwinCAT add to function blocks. The
+61131-3:2013 (Edition 3) adds to function blocks. The
 Edition 2 grammar has no qualifiers on a function block.
 
 Example

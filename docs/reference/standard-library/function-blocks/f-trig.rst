@@ -57,7 +57,7 @@ The first call has no previous call to compare with, and real platforms
 disagree about it. IEC 61131-3 Edition 2 and Edition 3 declare ``F_TRIG``
 as though ``CLK`` had been ``TRUE`` before the first call, so a first call
 with ``CLK`` ``FALSE`` is a falling edge. Edition 1 declared it as though
-``CLK`` had been ``FALSE``, and CODESYS, TwinCAT and RuSTy still behave that
+``CLK`` had been ``FALSE``, and some platforms still behave that
 way. The ``--policy-f-trig-first-call`` behavior policy selects which, at
 compile time. A profile selects the alternative its platform uses, and the
 flag replaces the profile's selection.

@@ -15,8 +15,7 @@ where ``signed_integer`` is a *decimal* digit sequence, and a
 ``subrange`` is two of them (``signed_integer '..' signed_integer``).
 Radix-prefixed
 bit-string literals are separate productions that the standard does not
-include as case labels, so accepting them is an extension used by
-TwinCAT and CODESYS.
+include as case labels, so accepting them is an extension.
 
 A plain decimal label (``5:``) is standard syntax and is always allowed.
 

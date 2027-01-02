@@ -16,7 +16,7 @@ variable.
 
 .. note::
 
-   Beckhoff TwinCAT and CODESYS spell references ``REFERENCE TO`` and bind them
+   Some platforms spell references ``REFERENCE TO`` and bind them
    with the ``REF=`` operator (``r REF= x;``) rather than ``REF_TO`` and
    ``r := REF(x);``. Enable this variant with ``--allow-reference-to``, or a
    dialect that includes it. It describes the same underlying reference,
@@ -35,7 +35,7 @@ variable.
 
 .. note::
 
-   Beckhoff TwinCAT and CODESYS also have a pointer type, spelled
+   Some platforms also have a pointer type, spelled
    ``POINTER TO`` and bound with the
    :doc:`ADR() </reference/extension-library/functions/adr>` address-of
    operator. Enable it with ``--allow-pointer-to`` and ``--allow-adr``, or a
@@ -160,8 +160,8 @@ A reference to a reference is checked at each level: ``rr^`` is a
 ``REF_TO INT`` and takes only ``REF()``, ``NULL`` or another reference to an
 ``INT``, and ``rr^^`` is the ``INT``. Storing a reference to a reference where
 a reference to a value is expected, as ``r := REF(r)`` does, is
-:doc:`/reference/compiler/problems/P2032`. The TwinCAT ``REFERENCE TO`` does
-not nest, as in TwinCAT: see :doc:`/reference/compiler/problems/P2036`.
+:doc:`/reference/compiler/problems/P2032`. A ``REFERENCE TO`` does
+not nest: see :doc:`/reference/compiler/problems/P2036`.
 
 .. _ref-returning-a-reference:
 
@@ -170,8 +170,7 @@ Returning a reference
 
 With ``--allow-reference-to`` or ``--allow-pointer-to``, or a dialect that
 includes them, a function, method or property can spell its return type as
-``REFERENCE TO`` or ``POINTER TO`` in place, as Beckhoff TwinCAT and CODESYS
-allow. The body binds the result as it would bind a variable of that type:
+``REFERENCE TO`` or ``POINTER TO`` in place. The body binds the result as it would bind a variable of that type:
 ``REF=`` for ``REFERENCE TO`` and ``ADR()`` for ``POINTER TO``. The caller
 gets the reference itself:
 
@@ -203,8 +202,7 @@ Binding the reference a call returns
 ------------------------------------
 
 With ``--allow-reference-to``, or a dialect that includes it, ``REF=`` binds a
-``REFERENCE TO`` variable to the reference a function or method returns, as
-Beckhoff TwinCAT and CODESYS allow. The function or method returns a
+``REFERENCE TO`` variable to the reference a function or method returns. The function or method returns a
 reference type, and binds its result with ``REF=`` in its body:
 
 .. code-block::

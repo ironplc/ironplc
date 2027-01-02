@@ -21,8 +21,8 @@ naming a library. Platforms differ here, so the profile selects the base set of
 its platform. ``--base-set`` replaces that selection.
 
 The ``twincat`` base set, for example, has ``ABS`` but not ``LEN`` or ``TON``.
-In TwinCAT, the string functions and the function blocks come from a library,
-so a program has them only when it references
+With it, the string functions and the function blocks come from a library, so a
+program has them only when it references
 :doc:`Tc2_Standard </reference/compatibility-libraries/tc2-standard>`.
 
 The pages in this section show each name as IEC 61131-3 declares it. A base

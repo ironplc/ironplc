@@ -86,8 +86,7 @@ An instance of ``FB_Derived`` has exactly one ``state``, the ``INT`` it
 inherits, and the derived type's body and methods use that one. A derived
 type that needs another value declares it under a new name. Edition 3
 inheritance gives a derived type a single set of variables and no way to
-hold a second one of an inherited name; CODESYS and TwinCAT reject the
-same code as a duplicate definition.
+hold a second one of an inherited name.
 
 This is the same rule as declaring a name twice in one place, applied
 across the ``EXTENDS`` chain: two declarations of one name in a single

@@ -67,7 +67,7 @@ position are discarded.
 Shifting a Negative Integer
 ---------------------------
 
-Shifting an integer is an extension. CODESYS documents that the result of
+Shifting an integer is an extension. On some platforms the result of
 ``SHR`` for a negative integer depends on the processor, so a behavior policy
 selects it at compile time.
 
