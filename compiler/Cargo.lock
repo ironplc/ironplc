@@ -1293,6 +1293,7 @@ dependencies = [
  "ironplc-lowering",
  "ironplc-parser",
  "ironplc-spec-requirements-gen",
+ "ironplc-test",
  "ironplc-vm",
  "ironplc-vm-variables",
  "log",

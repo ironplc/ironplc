@@ -55,6 +55,12 @@ pub enum Command {
     StackTrace,
     Scopes,
     Variables,
+    /// The `ironplc/variableList` custom request: the variables of the
+    /// program.
+    VariableList,
+    /// The `ironplc/variableHistory` custom request: the current values of some
+    /// variables, and what they were in the latest scans.
+    VariableHistory,
     Continue,
     Next,
     StepIn,
@@ -85,6 +91,8 @@ impl Command {
             "stackTrace" => Command::StackTrace,
             "scopes" => Command::Scopes,
             "variables" => Command::Variables,
+            "ironplc/variableList" => Command::VariableList,
+            "ironplc/variableHistory" => Command::VariableHistory,
             "continue" => Command::Continue,
             "next" => Command::Next,
             "stepIn" => Command::StepIn,
@@ -115,7 +123,9 @@ pub fn legal(phase: Phase, command: Command) -> bool {
         // Inspection: at any pause, including the terminal trap pause. The scan
         // count is inspected through the `Runtime` scope, so it needs no
         // request of its own — `scopes`/`variables` already carry it.
-        Threads | StackTrace | Scopes | Variables => matches!(phase, Paused | Faulted),
+        Threads | StackTrace | Scopes | Variables | VariableList | VariableHistory => {
+            matches!(phase, Paused | Faulted)
+        }
         // Execution control: only at a non-terminal pause. Scan stepping is
         // execution control like the rest — it just measures in cycles.
         Continue | Next | StepIn | StepOut | StepScan => phase == Paused,
@@ -139,7 +149,7 @@ mod tests {
         Phase::Faulted,
     ];
 
-    const ALL_COMMANDS: [Command; 18] = [
+    const ALL_COMMANDS: [Command; 20] = [
         Command::Initialize,
         Command::Launch,
         Command::SetBreakpoints,
@@ -148,6 +158,8 @@ mod tests {
         Command::StackTrace,
         Command::Scopes,
         Command::Variables,
+        Command::VariableList,
+        Command::VariableHistory,
         Command::Continue,
         Command::Next,
         Command::StepIn,
@@ -171,7 +183,9 @@ mod tests {
             Launch => &[Configuring],
             ConfigurationDone => &[Configuring],
             SetBreakpoints => &[Configuring, Paused],
-            Threads | StackTrace | Scopes | Variables => &[Paused, Faulted],
+            Threads | StackTrace | Scopes | Variables | VariableList | VariableHistory => {
+                &[Paused, Faulted]
+            }
             Continue | Next | StepIn | StepOut | StepScan => &[Paused],
             Disconnect => &[
                 Initialized,
@@ -262,10 +276,18 @@ mod tests {
             Some(Command::ConfigurationDone)
         );
         assert_eq!(Command::from_request("stepIn"), Some(Command::StepIn));
-        // The one custom (non-DAP-standard) request the server models.
+        // The custom (non-DAP-standard) requests the server models.
         assert_eq!(
             Command::from_request("ironplc/stepScan"),
             Some(Command::StepScan)
+        );
+        assert_eq!(
+            Command::from_request("ironplc/variableList"),
+            Some(Command::VariableList)
+        );
+        assert_eq!(
+            Command::from_request("ironplc/variableHistory"),
+            Some(Command::VariableHistory)
         );
         // Known-but-cut requests still map, so the caller can answer
         // requestNotApplicable rather than "unknown command".
