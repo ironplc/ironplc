@@ -186,6 +186,17 @@ often as it can.
 The :file:`.tsproj` repeats each task in its own units. IronPLC reads the
 task file and not the :file:`.tsproj`.
 
+-------
+Profile
+-------
+
+IronPLC reads a TwinCAT project with the ``twincat`` profile, so you do not need
+to choose one. Opening a project in the editor creates an
+:doc:`ironplc.toml </reference/compiler/project-configuration>` that names the
+profile beside the :file:`.sln` or :file:`.plcproj`. When several folders or
+paths are read together, one TwinCAT project among them selects the profile for
+all of them. To use another profile, name it in the file or with ``--profile``.
+
 -----------------
 Project Discovery
 -----------------
@@ -195,8 +206,8 @@ Point IronPLC at a TwinCAT project manifest — a :file:`.sln` or a
 
 .. code-block:: shell
 
-   ironplcc check --profile twincat MySolution/MySolution.sln
-   ironplcc check --profile twincat MySolution
+   ironplcc check MySolution/MySolution.sln
+   ironplcc check MySolution
 
 IronPLC reads the directory you name and nothing below it. It does not
 search the tree for :file:`.plcproj` files. Instead it follows the chain

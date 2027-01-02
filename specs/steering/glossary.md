@@ -249,6 +249,11 @@ profile covers a whole compilation, and it activates no
 [compatibility library](#vendor-compatibility-library-vendor-shim): those still
 come from a project's references.
 
+The command line names the profile, or the project's `ironplc.toml` does. With
+none named, a compilation that reads a TwinCAT project uses the `twincat`
+profile, and any other uses `iec61131-3-ed2`
+([ADR-0095](../adrs/0095-a-projects-options-are-in-a-file-every-tool-reads.md)).
+
 A profile is how IronPLC emulates a [vendor](#vendor) or an edition; the vendor
 is the real product. A profile is not a dialect: a dialect is only the
 language.

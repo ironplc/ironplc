@@ -31,7 +31,8 @@ To fix this error, enable IEC 61131-3:2013 support:
 
      ironplcc check --profile iec61131-3-ed3 myprogram.st
 
-* **VS Code:** Set :code:`ironplc.profile` to :code:`iec61131-3-ed3` in your
-  extension settings. See :doc:`/reference/editor/settings` for details.
+* **Project file:** Add :code:`profile = "iec61131-3-ed3"` to the project's
+  :file:`ironplc.toml`, which the editor also reads. See
+  :doc:`/reference/compiler/project-configuration` for details.
 
 See :doc:`/explanation/enabling-dialects-and-features` for more about standard editions.

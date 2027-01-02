@@ -33,8 +33,7 @@ TwinCAT's own behavior.
 The operators that TwinCAT provides to every project without any reference,
 for example ``BOOL_TO_STRING`` and ``TO_STRING``, come with the ``twincat``
 profile, which selects the :doc:`twincat base set </reference/base-sets/twincat>`.
-Pass
-``--profile twincat``.
+IronPLC uses that profile for a TwinCAT project.
 
 -------------------------------------------
 Which Libraries Are Bundled
@@ -63,12 +62,16 @@ name it with ``--ignore-library``:
 
 .. code-block:: shell
 
-   ironplcc check --profile twincat --ignore-library Tc3_Module MySolution
+   ironplcc check --ignore-library Tc3_Module MySolution
 
 The option is repeatable: pass ``--ignore-library`` once per library. Every
-reference you do not name is handled as before. In the editor, list the
-names in the ``ironplc.ignoredLibraries`` setting
-(:doc:`/reference/editor/settings`).
+reference you do not name is handled as before. To give the names once for the
+editor and every command, list them in the project's :file:`ironplc.toml`
+(:doc:`/reference/compiler/project-configuration`):
+
+.. code-block:: toml
+
+   ignore-library = ["Tc3_Module"]
 
 .. include:: ../../../includes/ignore-library-risk.rst
 

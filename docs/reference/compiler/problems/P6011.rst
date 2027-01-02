@@ -32,8 +32,8 @@ To fix this error:
 - If a project file references the library but your project uses nothing
   from it, name the library with ``--ignore-library``, for example
   ``ironplcc check --ignore-library Tc3_Module MyProject``. The reference
-  then activates nothing and reports nothing. In the editor, add the name to
-  the ``ironplc.ignoredLibraries`` setting
-  (:doc:`/reference/editor/settings`).
+  then activates nothing and reports nothing. To do the same in the editor
+  and for everyone, add the name to ``ignore-library`` in the project's
+  :file:`ironplc.toml` (:doc:`/reference/compiler/project-configuration`).
 
 .. include:: /includes/ignore-library-risk.rst

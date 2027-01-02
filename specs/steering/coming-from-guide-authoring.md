@@ -115,7 +115,7 @@ Each task page follows this shape:
 ## Content rules
 
 - **Do not enumerate syntax support.** The product's profile
-  (`--profile <name>`, or the `ironplc.profile` setting in the editor)
+  (`--profile <name>`, or `profile` in the project's `ironplc.toml`)
   makes vendor syntax, behavior and standard functions work by default;
   that is one sentence and a link to
   `docs/explanation/enabling-dialects-and-features.rst`. Commands use

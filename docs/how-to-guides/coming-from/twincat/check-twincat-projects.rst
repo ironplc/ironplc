@@ -10,12 +10,12 @@ Check a Solution from the Command Line
 -------------------------------------------
 
 Point IronPLC at the directory that holds your :file:`.sln` file — or at
-the :file:`.sln` itself — and select the ``twincat`` profile:
+the :file:`.sln` itself:
 
 .. code-block:: shell
 
-   ironplcc check --profile twincat path/to/my-solution
-   ironplcc check --profile twincat path/to/my-solution/MySolution.sln
+   ironplcc check path/to/my-solution
+   ironplcc check path/to/my-solution/MySolution.sln
 
 IronPLC follows the solution layout the same way TwinCAT XAE does. It
 reads the :file:`.sln` to find the :file:`.tsproj` (or :file:`.tspproj`)
@@ -35,11 +35,12 @@ On success, the command produces no output. If there are problems, IronPLC
 prints diagnostics with the file name, line number, and a description of
 each problem.
 
-The ``--profile twincat`` option matters: it tells IronPLC that the code
-is written for TwinCAT, so TwinCAT syntax works, the standard functions
-behave as they do in TwinCAT, and you do not need to enable individual
-features. See :doc:`/explanation/enabling-dialects-and-features` for what
-a profile selects.
+IronPLC uses the ``twincat`` profile for a TwinCAT project, so TwinCAT
+syntax works, the standard functions behave as they do in TwinCAT, and you
+do not need to enable individual features. To check the project against
+another platform, pass ``--profile``. See
+:doc:`/explanation/enabling-dialects-and-features` for what a profile
+selects.
 
 If your project references Beckhoff libraries such as ``Tc2_System``,
 IronPLC activates its bundled compatibility libraries automatically — see
@@ -52,11 +53,18 @@ Check with the VS Code Extension
 1. Open the folder that holds your :file:`.sln` or :file:`.plcproj` in VS
    Code. IronPLC loads the project and lists its problems in the Problems
    panel, without a source file being opened first.
-2. In the settings (:menuselection:`File --> Preferences --> Settings`),
-   set :guilabel:`Ironplc: Profile` to ``twincat``.
-   Reload the window after changing it.
-3. Open any TwinCAT source file the project lists. The extension highlights
+2. Open any TwinCAT source file the project lists. The extension highlights
    errors in the editor as you type.
+3. Check that the status bar shows ``IronPLC: twincat``.
+
+Opening the project creates an :file:`ironplc.toml` file beside the
+:file:`.sln` or :file:`.plcproj`. It names the ``twincat`` profile, and none of
+your project's own files change. Commit it, so that the editor and your
+pipeline read the project the same way. To change an option, select the profile
+in the status bar. See :doc:`/reference/compiler/project-configuration`.
+
+If the status bar shows another profile, :file:`ironplc.toml` names it, or no
+TwinCAT project is loaded.
 
 If the project does not load, the Problems panel says why, on the project file
 that has the problem. Reload the window after correcting it: IronPLC reads the

@@ -9,6 +9,7 @@ fn main() {
         "compatibility-libraries.md",
         "compatibility-library-format.md",
         "ignored-library-references.md",
+        "project-configuration.md",
         "twincat-project-discovery.md",
         "twincat-task-files.md",
         // Base sets and library definitions (`REQ-BSD-sources-*`): discovery and activation.

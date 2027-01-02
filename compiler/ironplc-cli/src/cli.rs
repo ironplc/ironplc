@@ -27,10 +27,25 @@ use std::{
 };
 
 use ironplc_parser::options::CompilerOptions;
+use ironplc_sources::configuration::Configuration;
 use ironplc_sources::LibraryName;
 
 use ironplc_project::tokenizer;
 use ironplc_project::{FileBackedProject, Project};
+
+/// The configuration file's options for `paths`. A file that cannot be used
+/// stops the command: results made without it would not be the project's.
+pub fn configuration(paths: &[PathBuf]) -> Result<Configuration, String> {
+    Configuration::for_paths(paths).or_else(|diagnostic| {
+        finish(
+            "Reading the project configuration",
+            vec![diagnostic],
+            None,
+            false,
+        )
+        .map(|()| Configuration::default())
+    })
+}
 
 // Checks specified files.
 pub fn check(

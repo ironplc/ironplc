@@ -12,10 +12,10 @@ matches exactly the flags that dialect turns on in options.rs. The per-dialect
 lists are the canonical place to learn which flags a dialect enables (the
 individual flag entries no longer repeat this), so they must not drift.
 
-It also verifies that the editor settings reference lists exactly the
+It also verifies that the project configuration reference lists exactly the
 profiles (Profile::cli_name() in options/profile.rs) and the base sets
 (BaseSetName::as_str() in the base-sets crate) as the values of the
-``ironplc.profile`` and ``ironplc.baseSet`` settings.
+``profile`` and ``base-set`` keys of ``ironplc.toml``.
 
 The build fails if any flag or dialect is missing from its doc file(s), or if a
 dialect's documented flag list disagrees with the source of truth, ensuring
@@ -154,7 +154,7 @@ def validate_dialects(app, config):
 
     The `Dialect` set is the source of truth in options.rs. Several doc pages
     re-list the dialects by hand; this guard ties the "Supported Dialects"
-    explanation and the editor settings reference back to `cli_name()` so a new
+    explanation and the project configuration reference back to `cli_name()` so a new
     dialect cannot ship undocumented (mirrors the --allow-* flag guard above).
     """
     srcdir, options_text = _options_text(app)
@@ -185,7 +185,7 @@ def validate_dialects(app, config):
     # Verify each dialect appears in both dialect doc pages.
     doc_files = [
         'explanation/enabling-dialects-and-features.rst',
-        'reference/editor/settings.rst',
+        'reference/compiler/project-configuration.rst',
     ]
     missing = []
     for doc_rel in doc_files:
@@ -201,7 +201,7 @@ def validate_dialects(app, config):
         exit(1)
 
 
-SETTINGS_DOC = 'reference/editor/settings.rst'
+SETTINGS_DOC = 'reference/compiler/project-configuration.rst'
 
 
 def _names_in_fn(source, fn_name, enum_name):
@@ -237,8 +237,8 @@ def validate_profiles_and_base_sets(app, config):
     settings_text = (srcdir / SETTINGS_DOC).read_text()
 
     expected = {
-        'ironplc.profile': _names_in_fn(profile_text, 'cli_name', 'Profile'),
-        'ironplc.baseSet': _names_in_fn(base_set_text, 'as_str', 'BaseSetName'),
+        'profile': _names_in_fn(profile_text, 'cli_name', 'Profile'),
+        'base-set': _names_in_fn(base_set_text, 'as_str', 'BaseSetName'),
     }
     problems = []
     for setting, names in expected.items():
