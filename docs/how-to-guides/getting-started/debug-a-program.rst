@@ -128,7 +128,7 @@ higher. Anything your program accumulates --- a counter, a timer --- moves
 with it.
 
 To see what led to a stop, select the :guilabel:`Variables History` tab in the
-panel. It shows a graph of each variable over the last 200 scans. See
+panel. It shows a graph of each variable over the most recent scans. See
 :ref:`debugging-variables-history`.
 
 --------------------------------------

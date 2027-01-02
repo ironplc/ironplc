@@ -135,27 +135,27 @@ While the program is running, the code lens changes to :guilabel:`Stop` and
 
 The :guilabel:`Variables History` view opens in the panel and lists the
 program's variables and global variables with their types. Beside each value is
-a graph of what the variable held in the last 200 scans, with the newest scan at
-the right. The values and graphs update while the program runs, and stay when it
-ends. If the program does not compile or stops at a fault, the view shows why at
-the top.
+a graph of what the variable held in the most recent scans, with the newest scan
+at the right. The values and graphs update while the program runs, and stay when
+it ends. If the program does not compile or stops at a fault, the view shows why
+at the top.
 
 .. figure:: /images/screenshots/variables-history.png
    :alt: The Variables History view with a graph beside each variable, and the value of one scan under the mouse
    :width: 600px
 
-   Variables History with graphs of the last 200 scans. The mouse is on the
-   graph of ``Level``.
+   Variables History with a graph of each variable. The mouse is on the graph of
+   ``Level``.
 
 The top also shows how many scans the graphs cover, and how much program time
-that is, for example ``200 scans (20 s)``.
+that is, for example ``50 scans (4.9 s)``.
 
 Each graph has its own scale, from the lowest to the highest value it shows. A
 value that does not change is a line at mid-height, except that a :code:`BOOL`
 is always at the bottom for ``FALSE`` and at the top for ``TRUE``. A graph of a
 :code:`STRING` steps whenever the text changes. Structures, arrays, and function
 block instances have no graph. A screen reader reads a description of each graph,
-such as ``10 changes in 200 scans, from FALSE to TRUE, last changed 3 scans ago``.
+such as ``10 changes in 50 scans, from FALSE to TRUE, last changed 3 scans ago``.
 
 Point at a graph to see the number of the scan, its program time, and the value
 in that scan. A dot after the end of a line is a value from a scan that did not

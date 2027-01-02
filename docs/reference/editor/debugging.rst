@@ -317,14 +317,14 @@ State the virtual machine owns rather than your program:
 Variables History
 -----------------
 
-The :guilabel:`Variables History` tab of the panel shows a graph of the last 200
-scans beside the value of each variable, so you can see what led to the stop.
+The :guilabel:`Variables History` tab of the panel shows a graph of the most
+recent scans beside the value of each variable, so you can see what led to the
+stop.
 Starting the debugger does not bring it to the front. Select the tab, or run
 :guilabel:`IronPLC: Show Variables History` from the Command Palette.
 
 .. figure:: /images/screenshots/debugging-variables-history.png
    :alt: VS Code paused at a breakpoint, with the Variables History view below the source
-   :width: 600px
 
    Paused in the middle of a scan. That scan has already changed ``Tank`` and
    ``Level``, which the dots after their lines show.

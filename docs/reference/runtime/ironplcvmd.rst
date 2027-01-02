@@ -135,7 +135,7 @@ Supported Requests
        of DAP.
    * - ``ironplc/variableHistory``
      - For each variable in ``evaluateNames``, its current value and the
-       changes in the last 200 scans. With ``after``, a scan number, only the
+       changes in the most recent scans. With ``after``, a scan number, only the
        later ones. Not part of DAP.
    * - ``continue``, ``next``, ``stepIn``, ``stepOut``
      - Accepted while paused.
