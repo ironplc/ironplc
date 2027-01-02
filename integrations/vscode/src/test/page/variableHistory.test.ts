@@ -168,7 +168,9 @@ suite('Variable History page', () => {
   let page: Page;
   let problems: string[];
 
-  suiteSetup(async () => {
+  suiteSetup(async function () {
+    // The first start after an install takes seconds, and later ones do not.
+    this.timeout(30_000);
     browser = await chromium.launch();
   });
   suiteTeardown(() => browser.close());
