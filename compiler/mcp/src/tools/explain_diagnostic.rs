@@ -48,7 +48,7 @@ pub struct ExplainDiagnosticResponse {
 /// is no diagnostic here — the tool is given a bare code — so there is no Rust
 /// source location to append.
 fn problem_help_url(code: &str) -> String {
-    ironplc_dsl::diagnostic::problem_help_url(code, env!("CARGO_PKG_VERSION"), "mcp", None, None)
+    ironplc_problems::docs_url::problem_help_url(code, env!("CARGO_PKG_VERSION"), "mcp", None, None)
 }
 
 /// Builds the explain_diagnostic response.
