@@ -83,7 +83,6 @@ reference/language/object-orientation/property.rst
 reference/language/pous/function-block.rst
 reference/language/pous/program.rst
 reference/language/structured-text/bit-access.rst
-reference/language/structured-text/return.rst
 reference/language/variables/retention.rst
 reference/mcp/tools.rst
 reference/runtime/problems/V4006.rst

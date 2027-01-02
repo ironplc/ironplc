@@ -6,7 +6,8 @@ general page describes the concept and links to the vendor's own page. See
 "Write for One Environment at a Time" in specs/steering/doc-standards.md.
 
 Links, and sections that only list them, may name a vendor: they are how a
-reader gets to that vendor's page.
+reader gets to that vendor's page. So may the profile that a playground example
+runs with, which the reader does not see.
 
 Files that named a vendor before this check existed are listed in
 vendor_neutral_allowlist.txt. Remove a file from it when the file is rewritten.
@@ -76,6 +77,14 @@ def _is_link(node):
     return False
 
 
+def _visible(text):
+    """What the reader sees of `text`. Raw HTML, such as the frame a playground
+    example runs in, holds its settings in its tags."""
+    if isinstance(text.parent, nodes.raw):
+        return re.sub(r'<[^>]*>', ' ', text.astext())
+    return text.astext()
+
+
 def _source(node):
     """The file and line `node` was written in, which can be an include."""
     source = line = None
@@ -96,7 +105,7 @@ def find_vendor_names(doctree, srcdir):
     """The first vendor name in each source file of `doctree`, by file."""
     found = {}
     for text in doctree.findall(nodes.Text):
-        match = VENDOR_NAMES.search(text.astext())
+        match = VENDOR_NAMES.search(_visible(text))
         if match is None or isinstance(text.parent, nodes.comment) or _is_link(text):
             continue
         source, line = _source(text)
@@ -106,7 +115,13 @@ def find_vendor_names(doctree, srcdir):
     return found
 
 
-def check_vendor_names(app, env):
+def check_vendor_names(app, exception):
+    # Runs on every build. Sphinx skips env-check-consistency when no page
+    # changed, which would miss a change to the allowlist.
+    if exception:
+        return
+
+    env = app.env
     srcdir = Path(app.srcdir).resolve()
     found = {}
     for docname in sorted(env.found_docs):
@@ -132,7 +147,7 @@ def check_vendor_names(app, env):
 
 
 def setup(app):
-    app.connect('env-check-consistency', check_vendor_names)
+    app.connect('build-finished', check_vendor_names)
     return {
         'version': '0.1',
         'parallel_read_safe': True,

@@ -148,6 +148,7 @@ Beremiz project never needs to read about TwinCAT, and the other way round.
 2. **Put what is specific to a vendor on that vendor's own pages:** its "Coming from" section, its source format, its base set and its compatibility libraries. Those pages use the vendor's own words, file names and menus.
 3. **"If you have X" means the text is in the wrong place.** Move it to X's page. On a problem page, it can mean that the problem needs [a code for each environment](problem-code-management.md#one-code-for-each-cause-and-fix).
 4. **Links are welcome anywhere.** A "See Also" or "References" section, and a link within the text, may name a vendor. They are how a reader gets to the right page.
+5. **A playground example may set a vendor's profile.** The example needs the `:profile:` option to run, and the reader does not see it. The text and the code around it still follow rule 1.
 
 Exceptions:
 
