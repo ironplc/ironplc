@@ -90,7 +90,7 @@ information from your build of :program:`ironplcc`.
    Strict IEC 61131-3:2003 (Edition 2). No extensions are enabled.
    This is the dialect of the default profile.
 
-   **Enables:** nothing beyond strict IEC 61131-3 (no extensions).
+   .. dialect-flags:: iec61131-3-ed2
 
 
 **iec61131-3-ed3**
@@ -106,12 +106,7 @@ information from your build of :program:`ironplcc`.
    (``EXTENDS``, ``IMPLEMENTS``, ``ABSTRACT``, ``INTERFACE``, ``METHOD``,
    ``PROPERTY``, ``THIS``, and ``SUPER``). No extensions.
 
-   **Enables:** ``--allow-long-time-types``, ``--allow-ref-to`` (the
-   Edition 3 keywords), ``--allow-partial-access-syntax``,
-   ``--allow-fb-inheritance``, ``--allow-property``,
-   ``--allow-this-pointer``, ``--allow-enum-explicit-values``,
-   ``--allow-continue``, ``--allow-variable-length-arrays``, and
-   ``--allow-sub-millisecond-units``.
+   .. dialect-flags:: iec61131-3-ed3
 
 
 **rusty**
@@ -119,30 +114,7 @@ information from your build of :program:`ironplcc`.
    names like :doc:`LDT </reference/language/data-types/elementary/ldate-and-time>` remain available as identifiers) and enables
    :doc:`REF_TO </reference/language/data-types/derived/reference-types>` support together with the extensions that RuSTy accepts (listed below).
 
-   **Enables:** ``--allow-c-style-comments``, ``--allow-missing-semicolon``,
-   ``--allow-top-level-var-global``, ``--allow-constant-type-params``,
-   ``--allow-empty-var-blocks``, ``--allow-time-as-function-name``,
-   ``--allow-ref-to``, ``--allow-ref-arithmetic``,
-   ``--allow-ref-stack-variables``, ``--allow-ref-type-punning``,
-   ``--allow-sizeof``, ``--allow-system-uptime-global``,
-   ``--allow-system-time-of-day-global``, ``--allow-cross-family-widening``,
-   ``--allow-cross-family-conversion``, ``--allow-untyped-int-to-bit-string``,
-   ``--allow-bit-string-arithmetic``, ``--allow-integer-bit-shift``,
-   ``--allow-partial-access-syntax``, ``--allow-pragmas``,
-   ``--allow-short-circuit-operators``,
-   ``--allow-mixed-located-var-declarations``,
-   ``--allow-structure-member-address``,
-   ``--allow-constant-initializer-expressions``,
-   ``--allow-radix-case-labels``, ``--allow-paren-string-length``,
-   ``--allow-typed-case-labels``,
-   ``--allow-string-length-expression``,
-   ``--allow-struct-initializer-expressions``,
-   ``--allow-fb-inheritance``, ``--allow-property``,
-   ``--allow-this-pointer``, ``--allow-enum-explicit-values``,
-   ``--allow-enum-base-type``, ``--allow-continue``,
-   ``--allow-keywords-as-names``, ``--allow-radix-subrange-bounds``,
-   ``--allow-typed-subrange-default``,
-   ``--allow-var-temp-fb-instances``, and ``--allow-program-methods``.
+   .. dialect-flags:: rusty
 
 
 **codesys**
@@ -157,43 +129,7 @@ information from your build of :program:`ironplcc`.
    so this dialect does not enable them. The ``codesys`` base set does,
    because its function ``TIME()`` reads them.
 
-   **Enables:** ``--allow-c-style-comments``, ``--allow-missing-semicolon``,
-   ``--allow-top-level-var-global``, ``--allow-constant-type-params``,
-   ``--allow-empty-var-blocks``, ``--allow-time-as-function-name``,
-   ``--allow-long-time-types``,
-   ``--allow-ref-to``, ``--allow-reference-to``, ``--allow-pointer-to``,
-   ``--allow-adr``, ``--allow-persistent-var``, ``--allow-var-inst``,
-   ``--allow-var-stat``, ``--allow-ref-arithmetic``,
-   ``--allow-ref-stack-variables``, ``--allow-ref-type-punning``,
-   ``--allow-sizeof``,
-   ``--allow-cross-family-widening``,
-   ``--allow-cross-family-conversion``, ``--allow-untyped-int-to-bit-string``,
-   ``--allow-bit-string-arithmetic``, ``--allow-integer-bit-shift``, ``--allow-partial-access-syntax``,
-   ``--allow-pragmas``, ``--allow-short-circuit-operators``,
-   ``--allow-mixed-located-var-declarations``,
-   ``--allow-constant-initializer-expressions``,
-   ``--allow-radix-case-labels``, ``--allow-bit-string-case-selector``,
-   ``--allow-typed-case-labels``,
-   ``--allow-paren-string-length``,
-   ``--allow-struct-initializer-expressions``,
-   ``--allow-fb-inheritance``, ``--allow-property``,
-   ``--allow-this-pointer``, ``--allow-enum-explicit-values``,
-   ``--allow-enum-base-type``, ``--allow-continue``,
-   ``--allow-keywords-as-names``, ``--allow-radix-subrange-bounds``,
-   ``--allow-typed-subrange-default``,
-   ``--allow-conditional-return``, ``--allow-omitted-call-argument``,
-   ``--allow-trailing-call-comma``, ``--allow-positional-prefix-call``,
-   ``--allow-dotted-enum-value``,
-   ``--allow-qualified-names``, ``--allow-var-temp-fb-instances``,
-   ``--allow-program-methods``, ``--allow-unary-plus``,
-   ``--allow-function-call-statement``, ``--allow-union``,
-   ``--allow-function-without-return-type``,
-   ``--allow-array-subrange-element``,
-   ``--allow-subrange-return-type``, ``--allow-in-out-constant``,
-   ``--allow-input-constant``, ``--allow-bit-type``,
-   ``--allow-variable-length-arrays``,
-   ``--allow-time-of-day-without-seconds``, and
-   ``--allow-sub-millisecond-units``.
+   .. dialect-flags:: codesys
 
 
 **twincat**
@@ -213,46 +149,9 @@ information from your build of :program:`ironplcc`.
    the implicit
    :doc:`__SYSTEM_UP_TIME </reference/extension-library/variables/system-uptime>`
    globals are an IronPLC runtime convention that this dialect does not
-   enable, and the ``twincat`` base set does.
+   enable, and the base set of the same name does.
 
-   **Enables:** ``--allow-c-style-comments``, ``--allow-missing-semicolon``,
-   ``--allow-top-level-var-global``, ``--allow-constant-type-params``,
-   ``--allow-empty-var-blocks``, ``--allow-time-as-function-name``,
-   ``--allow-long-time-types``,
-   ``--allow-reference-to``, ``--allow-pointer-to``, ``--allow-adr``,
-   ``--allow-persistent-var``, ``--allow-var-inst``, ``--allow-var-stat``,
-   ``--allow-sizeof``, ``--allow-cross-family-widening``,
-   ``--allow-cross-family-conversion``, ``--allow-untyped-int-to-bit-string``,
-   ``--allow-bit-string-arithmetic``, ``--allow-integer-bit-shift``,
-   ``--allow-partial-access-syntax``, ``--allow-pragmas``,
-   ``--allow-short-circuit-operators``,
-   ``--allow-mixed-located-var-declarations``,
-   ``--allow-structure-member-address``,
-   ``--allow-constant-initializer-expressions``,
-   ``--allow-radix-case-labels``, ``--allow-bit-string-case-selector``,
-   ``--allow-typed-case-labels``,
-   ``--allow-paren-string-length``,
-   ``--allow-struct-initializer-expressions``,
-   ``--allow-fb-inheritance``, ``--allow-property``,
-   ``--allow-this-pointer``, ``--allow-enum-explicit-values``,
-   ``--allow-enum-base-type``, ``--allow-continue``,
-   ``--allow-keywords-as-names``, ``--allow-radix-subrange-bounds``,
-   ``--allow-typed-subrange-default``,
-   ``--allow-conditional-return``, ``--allow-pou-header-semicolon``,
-   ``--allow-omitted-call-argument``, ``--allow-trailing-call-comma``,
-   ``--allow-positional-prefix-call``,
-   ``--allow-positional-after-named-call``,
-   ``--allow-dotted-enum-value``, ``--allow-qualified-names``,
-   ``--allow-var-temp-fb-instances``, ``--allow-program-methods``,
-   ``--allow-unary-plus``, ``--allow-function-call-statement``,
-   ``--allow-union``, ``--allow-function-without-return-type``,
-   ``--allow-array-subrange-element``, ``--allow-subrange-return-type``,
-   ``--allow-in-out-constant``, ``--allow-input-constant``,
-   ``--allow-bit-type``, ``--allow-array-element-fb-call``,
-   ``--allow-array-element-for-control``,
-   ``--allow-function-fb-instances``, ``--allow-variable-length-arrays``,
-   ``--allow-time-of-day-without-seconds``, and
-   ``--allow-sub-millisecond-units``.
+   .. dialect-flags:: twincat
 
 
 **oip**
@@ -263,23 +162,7 @@ information from your build of :program:`ironplcc`.
    about ``--output-format oip``, which works with any dialect. See
    :doc:`/reference/compiler/oip-profile`.
 
-   **Enables:** ``--allow-missing-semicolon``,
-   ``--allow-top-level-var-global``, ``--allow-constant-type-params``,
-   ``--allow-long-time-types``, ``--allow-ref-to``,
-   ``--allow-persistent-var``, ``--allow-ref-stack-variables``,
-   ``--allow-partial-access-syntax``, ``--allow-pragmas``,
-   ``--allow-mixed-located-var-declarations``,
-   ``--allow-structure-member-address``,
-   ``--allow-constant-initializer-expressions``,
-   ``--allow-typed-case-labels``, ``--allow-paren-string-length``,
-   ``--allow-string-length-expression``, ``--allow-fb-inheritance``,
-   ``--allow-enum-explicit-values``, ``--allow-continue``,
-   ``--allow-enum-base-type``, ``--allow-keywords-as-names``,
-   ``--allow-at-as-name``, ``--allow-typed-subrange-default``,
-   ``--allow-omitted-call-argument``, ``--allow-dotted-enum-value``,
-   ``--allow-qualified-names``, ``--allow-in-out-constant``,
-   ``--allow-input-constant``, ``--allow-array-element-fb-call``,
-   ``--allow-variable-length-arrays``, and ``--allow-sub-millisecond-units``.
+   .. dialect-flags:: oip
 
 
 Editions are additive — enabling a later edition includes all features from

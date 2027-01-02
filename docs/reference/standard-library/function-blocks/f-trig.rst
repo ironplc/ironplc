@@ -65,11 +65,11 @@ flag replaces the profile's selection.
 ``edge`` *(default)*
    A first call with ``CLK`` ``FALSE`` sets ``Q`` to ``TRUE``; ``Q`` is
    ``FALSE`` after the next call if ``CLK`` stays ``FALSE``. Selected by
-   ``iec61131-3-ed2`` and ``iec61131-3-ed3``.
+   the :profiles-selecting:`--policy-f-trig-first-call edge`.
 
 ``no-edge``
-   ``Q`` stays ``FALSE`` until ``CLK`` has been ``TRUE``. Selected by
-   ``rusty``, ``codesys``, ``twincat`` and ``oip``.
+   ``Q`` stays ``FALSE`` until ``CLK`` has been ``TRUE``. Selected by the
+   :profiles-selecting:`--policy-f-trig-first-call no-edge`.
 
 Under both alternatives, a first call with ``CLK`` ``TRUE`` leaves ``Q``
 ``FALSE``, and every later call behaves as described under `Behavior`_.

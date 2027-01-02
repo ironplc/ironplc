@@ -132,22 +132,22 @@ nothing between calls. An initial value on an input is not a default:
 To fix this error, supply every input: ``s.SCALE(V := 3, K := 2)``.
 
 ``CONCAT`` takes two or more inputs with the IEC 61131-3 base sets, and
-exactly two with the ``codesys`` base set and the
+exactly two with the :base-sets-with:`two-input CONCAT` and the
 :doc:`Tc2_Standard </reference/compatibility-libraries/tc2-standard>` library. There, nest the calls:
 
 .. code-block::
 
-   s := CONCAT(a, b, c);          (* Error in codesys and twincat *)
+   s := CONCAT(a, b, c);          (* Error there *)
    s := CONCAT(CONCAT(a, b), c);  (* Valid with every base set *)
 
 ``GT``, ``GE``, ``EQ``, ``LE`` and ``LT`` take two or more inputs with the
-IEC 61131-3 base sets, and exactly two with the ``codesys`` and ``twincat``
-base sets. There, compare each input with the next and join the results with
+IEC 61131-3 base sets, and exactly two with the
+:base-sets-with:`two-input GT`. There, compare each input with the next and join the results with
 ``AND``:
 
 .. code-block::
 
-   q := GT(a, b, c);              (* Error in codesys and twincat *)
+   q := GT(a, b, c);              (* Error there *)
    q := GT(a, b) AND GT(b, c);    (* Valid with every base set *)
 
 ``NE`` takes exactly two inputs with every base set.

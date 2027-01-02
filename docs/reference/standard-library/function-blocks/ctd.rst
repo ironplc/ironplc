@@ -66,7 +66,7 @@ use the corresponding integer type for ``PV`` and ``CV``.
 ``CTD_INT`` is the name IEC 61131-3 Edition 3 also gives ``CTD``, and it
 behaves exactly as ``CTD`` does. Edition 2 does not have this name.
 
-.. |base_set| replace:: ``iec61131-3-ed3`` and ``rusty``
+.. |base_set| replace:: :base-sets-with:`CTD_INT`
 .. include:: /includes/in-base-set.rst
 
 Example

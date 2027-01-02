@@ -85,8 +85,8 @@ Access the system uptime variables using ``VAR_EXTERNAL``:
        elapsed := __SYSTEM_UP_TIME;
    END_PROGRAM
 
-The ``codesys`` and ``twincat`` :doc:`base sets </reference/base-sets/index>`
-declare a function ``TIME()`` that returns ``__SYSTEM_UP_TIME``.
+The :base-sets-with:`__SYSTEM_UP_TIME` (see
+:doc:`/reference/base-sets/index`) declare a function ``TIME()`` that returns ``__SYSTEM_UP_TIME``.
 
 See Also
 --------

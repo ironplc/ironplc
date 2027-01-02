@@ -79,7 +79,7 @@ comes from before its name, as in ``BROTLib.E_Blink`` or
 checks that the prefix names the library that declares it: an activated
 compatibility library, or a project loaded alongside the one being compiled.
 Names compare ignoring case. A prefix needs ``--allow-qualified-names``, which
-the ``codesys`` and ``twincat`` dialects enable. A prefix that names another
+the :dialects-enabling:`--allow-qualified-names` enable. A prefix that names another
 library, or none, is :doc:`P2046 </reference/compiler/problems/P2046>` before
 a type and :doc:`P2048 </reference/compiler/problems/P2048>` before a function.
 A project does not write its own name before its own types and functions:

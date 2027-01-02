@@ -31,7 +31,7 @@ The prefix is reported when:
   to no project
 
 A prefix needs the ``--allow-qualified-names`` flag, which the
-``codesys`` and ``twincat`` dialects enable
+:dialects-enabling:`--allow-qualified-names` enable
 (:doc:`P4105 </reference/compiler/problems/P4105>`). A prefix that names the
 project the name is written in is
 :doc:`P2047 </reference/compiler/problems/P2047>`, even when that project

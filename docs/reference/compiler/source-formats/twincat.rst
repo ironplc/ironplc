@@ -125,11 +125,11 @@ means:
    * - ``ambiguous``
      - Using the name reports
        :doc:`P4132 </reference/compiler/problems/P4132>`.
-     - ``iec61131-3-ed2``, ``iec61131-3-ed3``, ``rusty``
+     - the :profiles-selecting:`--policy-library-global-conflict ambiguous`
    * - ``project-first``
      - The name is the project's variable. In the library's own code it is
        the library's.
-     - ``codesys``, ``twincat``
+     - the :profiles-selecting:`--policy-library-global-conflict project-first`
 
 -----
 Tasks

@@ -46,6 +46,8 @@ ironplc-spec-requirements-gen = { path = "../spec_requirements_gen" }
 
 [dev-dependencies]
 spec_test_macro = { path = "../spec_test_macro" }
+# For the data the documentation is generated from (tests/docs_profiles.rs).
+ironplc-base-sets = { path = "../base-sets", version = "0.267.0" }
 ironplc-test = { path = "../test", version = "0.267.0" }
 # `test-support` gives the tests the shared container fixtures. Dev-dependency
 # only, so it never reaches a normal build.

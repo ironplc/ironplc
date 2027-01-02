@@ -43,7 +43,7 @@ profile
 -------
 
 :Type: String
-:Values: ``iec61131-3-ed2``, ``iec61131-3-ed3``, ``rusty``, ``codesys``, ``twincat``, ``oip``
+:Values: :option-values:`profile`
 
 The platform the code was written for. A profile selects a dialect, the
 behavior policies and a base set.
@@ -54,7 +54,7 @@ dialect
 -------
 
 :Type: String
-:Values: ``iec61131-3-ed2``, ``iec61131-3-ed3``, ``rusty``, ``codesys``, ``twincat``, ``oip``
+:Values: :option-values:`dialect`
 
 Replaces the profile's dialect: the edition of IEC 61131-3 and the extensions
 the code may use. The profile's behavior policies and base set stay.
@@ -63,7 +63,7 @@ base-set
 --------
 
 :Type: String
-:Values: ``iec61131-3-ed2``, ``iec61131-3-ed3``, ``rusty``, ``codesys``, ``twincat``, ``oip``
+:Values: :option-values:`base-set`
 
 Replaces the profile's :doc:`base set </reference/base-sets/index>`: the
 standard functions and function blocks a program has without naming a library.

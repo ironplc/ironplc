@@ -1,2 +1,3 @@
 *.st linguist-language=IEC61131
 * text=auto eol=lf
+docs/extensions/profiles.json linguist-generated=true

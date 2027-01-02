@@ -31,7 +31,7 @@ The level is reported when:
   reference ``CmpErrors``)
 
 A prefix needs the ``--allow-qualified-names`` flag, which the
-``codesys`` and ``twincat`` dialects enable
+:dialects-enabling:`--allow-qualified-names` enable
 (:doc:`P4105 </reference/compiler/problems/P4105>`).
 
 Example

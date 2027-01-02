@@ -457,7 +457,7 @@ supports this as an extension behind three flags, one per rule:
 ``--allow-cross-family-conversion`` for the equal-width pairs, and
 ``--allow-untyped-int-to-bit-string`` for an integer whose width its context
 decides. All three are
-enabled by default in the ``rusty``, ``codesys`` and ``twincat`` dialects. See
+enabled by default in the :dialects-enabling:`--allow-cross-family-widening`. See
 :doc:`/explanation/enabling-dialects-and-features` for how to enable them.
 
 When the flag is enabled, a bit-string type can widen to an integer type of

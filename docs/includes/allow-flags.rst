@@ -32,8 +32,8 @@
 ``--allow-time-as-function-name``
    Allow ``TIME`` to be used as a function name (e.g., ``TIME()``).
    Required for programs such as the OSCAT library that call the vendor
-   function ``TIME()``, which the ``codesys``, ``twincat`` and ``rusty``
-   :doc:`base sets </reference/base-sets/index>` declare. This is an extension, not part of the IEC 61131-3 standard.
+   function ``TIME()``, which the
+   :base-sets-with:`TIME` declare (see :doc:`/reference/base-sets/index`). This is an extension, not part of the IEC 61131-3 standard.
 
 ``--allow-long-time-types``
    Allow the IEC 61131-3:2013 long-time-type keywords
@@ -160,7 +160,7 @@
    ``w := TRUNC(r)`` where ``w`` is a ``WORD``. An integer literal such as
    ``16#A5`` is accepted as a bit string without this flag. See
    :doc:`/explanation/type-conversions`. This is an extension; the
-   ``codesys``, ``twincat`` and ``rusty`` dialects enable it.
+   :dialects-enabling:`--allow-untyped-int-to-bit-string` enable it.
 
 ``--allow-bit-string-arithmetic``
    Allow the arithmetic operators ``+``, ``-``, ``*``, ``/`` and ``MOD`` (and

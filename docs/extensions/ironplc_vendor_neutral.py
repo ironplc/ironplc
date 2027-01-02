@@ -103,6 +103,14 @@ def _source(node):
     return source, line
 
 
+def source_file(node, doctree, srcdir):
+    """The file `node` was written in, relative to `srcdir`, and the line."""
+    source, line = _source(node)
+    # A docutils include gives a path relative to the working directory.
+    path = Path(source or doctree['source']).resolve()
+    return path.relative_to(srcdir).as_posix(), line
+
+
 def find_vendor_names(doctree, srcdir):
     """The first vendor name in each source file of `doctree`, by file."""
     found = {}
@@ -110,14 +118,12 @@ def find_vendor_names(doctree, srcdir):
         match = VENDOR_NAMES.search(_visible(text))
         if match is None or isinstance(text.parent, nodes.comment) or _is_link(text):
             continue
-        source, line = _source(text)
-        # A docutils include gives a path relative to the working directory.
-        path = Path(source or doctree['source']).resolve()
-        found.setdefault(path.relative_to(srcdir).as_posix(), (match.group(), line))
+        file, line = source_file(text, doctree, srcdir)
+        found.setdefault(file, (match.group(), line))
     return found
 
 
-def _is_vendor_page(file):
+def is_vendor_page(file):
     return any(
         file.startswith(page) if page.endswith('/') else file == page
         for page in VENDOR_PAGES
@@ -138,7 +144,7 @@ def check_vendor_names(app, exception):
             found.setdefault(file, where)
 
     for file, (name, line) in sorted(found.items()):
-        if _is_vendor_page(file):
+        if is_vendor_page(file):
             continue
         logger.warning(
             f'a general page names "{name}". Describe the concept and link to '

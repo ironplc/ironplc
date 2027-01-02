@@ -145,8 +145,8 @@ Beremiz project never needs to read about TwinCAT, and the other way round.
 1. **A general page names no vendor, product or vendor file type.** Describe the concept and link to the page that has the details.
    - ✅ "A file that belongs to a project is compiled with the whole project."
    - ❌ "A TwinCAT file is compiled with the `.plcproj` that lists it."
-2. **Do not credit a vendor in passing.** The reader needs to know that something is an extension and what enables it, not who else has it. Profile names are values of an IronPLC option, so they are welcome.
-   - ✅ "Writing it with a period is an extension, which the `codesys` and `twincat` dialects enable."
+2. **Do not credit a vendor in passing.** The reader needs to know that something is an extension and what enables it, not who else has it. Name what enables it with a [generated list](#generate-lists-of-profiles).
+   - ✅ "Writing it with a period is an extension, which the `` :dialects-enabling:`--allow-dotted-enum-value` `` enable."
    - ❌ "Writing it with a period, as TwinCAT and CODESYS do, is an extension."
 3. **Put what is specific to a vendor on that vendor's own pages:** its "Coming from" section, its source format, its base set and its compatibility libraries. Those pages use the vendor's own words, file names and menus.
 4. **"If you have X" means the text is in the wrong place.** Move it to X's page. On a problem page, it can mean that the problem needs [a code for each environment](problem-code-management.md#one-code-for-each-cause-and-fix).
@@ -160,6 +160,22 @@ To check a sentence, ask whether it would still be true and useful if IronPLC su
 The same applies to text outside the website, such as a message, a tooltip or a command's help: show a vendor's name only to someone who uses that vendor's product.
 
 The documentation build enforces rules 1 and 2 (`docs/extensions/ironplc_vendor_neutral.py`), which lists the pages that may name vendors. Add a page to the list only when its whole subject qualifies, never to get a sentence past the check.
+
+### Generate Lists of Profiles
+
+Never write by hand which profiles, dialects or base sets have a feature. A new profile, or a flag turned on in one more, makes the list wrong, and nobody knows which pages to fix. Ask the question with a role, and the build fills in the names:
+
+| To say | Write |
+|---|---|
+| which dialects enable a flag | `` :dialects-enabling:`--allow-persistent-var` `` |
+| which profiles select an alternative | `` :profiles-selecting:`--policy-en-eno ordinary` `` |
+| which base sets declare a name | `` :base-sets-with:`ATAN2` `` |
+| every value of an option | `` :option-values:`profile` `` |
+| every flag a dialect enables | `.. dialect-flags:: codesys` |
+
+Each list ends with its noun, as in "`codesys` and `twincat` dialects", so a sentence reads "the `` :dialects-enabling:`…` `` enable it".
+
+The names come from `docs/extensions/profiles.json`, which the compiler writes: run `cd compiler && just docs-profiles` after changing what a profile selects. A compiler test fails when the file is out of date, and the documentation build fails when a page lists two or more profiles by hand. Naming one profile, as an example, is fine.
 
 ### Edition-Gated Features
 

@@ -7,9 +7,9 @@ which the profile selects:
 
    * - Profile
      - Default length
-   * - ``iec61131-3-ed2``, ``iec61131-3-ed3``
+   * - :profiles-selecting:`--policy-default-string-length 254`
      - 254 characters
-   * - ``rusty``, ``codesys``, ``twincat``, ``oip``
+   * - :profiles-selecting:`--policy-default-string-length 80`
      - 80 characters
 
 ``--policy-default-string-length`` replaces the profile's length with any

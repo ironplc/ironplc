@@ -20,13 +20,13 @@ write are the ones that count reaches:
    * - **TIME**
      - 32-bit milliseconds
      - ``T#-24d20h31m23s648ms`` to ``T#24d20h31m23s647ms``, or ``T#0ms`` to
-       ``T#49d17h2m47s295ms`` under the ``twincat``, ``codesys`` and
-       ``rusty`` profiles (see
+       ``T#49d17h2m47s295ms`` under the
+       :profiles-selecting:`--policy-time-storage unsigned-ms` (see
        :doc:`/reference/language/data-types/elementary/time`)
    * - **LTIME**
      - 64-bit nanoseconds
-     - about ±292 years, or 0 to about 584 years under the ``twincat``,
-       ``codesys`` and ``rusty`` profiles (see
+     - about ±292 years, or 0 to about 584 years under the
+       :profiles-selecting:`--policy-ltime-storage unsigned-ns` (see
        :doc:`/reference/language/data-types/elementary/ltime`)
 
 Under the strict profiles a duration is signed, because it can be negative:

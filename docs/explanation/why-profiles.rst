@@ -95,11 +95,11 @@ Behavior
 Platforms can accept the same code and run it differently:
 
 - ``F_TRIG`` detects a falling edge. When its input is ``FALSE`` on the very
-  first call, the strict profiles report an edge. The ``twincat``, ``codesys``
-  and ``rusty`` profiles do not. In a real program, that is the difference
+  first call, the strict profiles report an edge. The
+  :profiles-selecting:`--policy-f-trig-first-call no-edge` do not. In a real program, that is the difference
   between an action running at startup or not.
-- A ``STRING`` declared without a length holds 80 characters under
-  ``twincat``, ``codesys`` and ``rusty``, and 254 under the strict profiles.
+- A ``STRING`` declared without a length holds 80 characters under the
+  :profiles-selecting:`--policy-default-string-length 80`, and 254 under the strict profiles.
   Longer text is cut.
 
 In a profile, these choices are the **behavior policies**.

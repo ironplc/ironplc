@@ -21,7 +21,7 @@ When adding new syntax, ensure every applicable item is complete:
 - [ ] **Non-standard gating**: If not standard IEC 61131-3, gate behind `--allow-x` flag
 - [ ] **Problem code**: If a new `--allow-x` flag, give its rejection a new problem code of its own that names the flag (see [A Problem Code for Each Flag](#a-problem-code-for-each-flag))
 - [ ] **LSP integration**: If a new `--allow-x` flag, add to LSP `extract_compiler_options`
-- [ ] **Documentation**: If a new `--allow-x` flag, add its entry to `docs/includes/allow-flags.rst` and add it to each dialect's `**Enables:**` list in `docs/explanation/enabling-dialects-and-features.rst` that turns it on
+- [ ] **Documentation**: If a new `--allow-x` flag, add its entry to `docs/includes/allow-flags.rst` and run `cd compiler && just docs-profiles`, which updates the lists of what each dialect enables
 
 Not every syntax change requires all items. A new operator might not need new tokens. A token-level fix might not need codegen changes. Use judgment, but **always** include both round-trip and execution tests when the syntax produces executable code.
 
@@ -285,7 +285,7 @@ Which flags each one enables is **not** listed here, for the same reason the
 flags themselves are not: a mirrored table drifts. Run `ironplcc dialects`, or
 read the per-dialect `**Enables:**` lists in
 [`docs/explanation/enabling-dialects-and-features.rst`](../../docs/explanation/enabling-dialects-and-features.rst),
-which a build-time check keeps in step with `options.rs`.
+which are generated from the compiler.
 
 ### Grouping Guidance
 
@@ -399,7 +399,7 @@ The rejection gets a new problem code of its own; see [A Problem Code for Each F
 
 Update these files to document the new flag:
 - `docs/includes/allow-flags.rst` — add the flag's entry. Both `docs/reference/compiler/ironplcc.rst` and `docs/explanation/enabling-dialects-and-features.rst` include this file, so do not describe the flag on either page directly
-- `docs/explanation/enabling-dialects-and-features.rst` — add the flag to the `**Enables:**` list of each dialect that turns it on
+- `docs/extensions/profiles.json` — run `cd compiler && just docs-profiles`. The list of flags each dialect enables is [generated from it](doc-standards.md#generate-lists-of-profiles)
 
 ## plc2plc Round-Trip Testing
 

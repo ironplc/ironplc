@@ -29,8 +29,8 @@ The prefix is reported when:
 block instance, type or program in scope is named ``Lib``. Otherwise the
 prefix is not checked: the call is a call of the method ``F``.
 
-A prefix needs the ``--allow-qualified-names`` flag, which the ``codesys``
-and ``twincat`` dialects enable
+A prefix needs the ``--allow-qualified-names`` flag, which the
+:dialects-enabling:`--allow-qualified-names` enable
 (:doc:`P4111 </reference/compiler/problems/P4111>`). A prefix that names the
 project the call is written in is
 :doc:`P2049 </reference/compiler/problems/P2049>`, even when that project

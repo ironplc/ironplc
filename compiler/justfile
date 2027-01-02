@@ -38,6 +38,14 @@ test:
 coverage:
   cargo llvm-cov --quiet --ignore-filename-regex "cargo|dsl_macro_derive|container_derive|rustup" --workspace --fail-under-lines 85 --show-missing-lines --lcov --output-path lcov.info
 
+# Update the data the documentation is generated from, after changing what a
+# profile, a dialect or a base set selects. A test fails until this is run.
+docs-profiles:
+  #!/usr/bin/env bash
+  set -euo pipefail
+  cd "{{justfile_directory()}}"
+  IRONPLC_UPDATE_DOCS=1 cargo test --quiet -p ironplc-cli --test docs_profiles
+
 # Fix linting errors.
 format:
   cargo clippy --all-targets --fix

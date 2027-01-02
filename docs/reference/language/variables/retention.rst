@@ -55,8 +55,8 @@ PERSISTENT
 
 The ``PERSISTENT`` qualifier marks variables whose values survive a
 download and a reset as well as a power cycle. Enable it with the
-``--allow-persistent-var`` flag; the ``codesys`` and ``twincat`` dialects
-enable it.
+``--allow-persistent-var`` flag; the
+:dialects-enabling:`--allow-persistent-var` enable it.
 
 .. list-table::
    :header-rows: 1

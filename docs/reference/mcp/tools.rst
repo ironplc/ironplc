@@ -21,8 +21,7 @@ Every tool that takes source files shares two input fields:
 ``options`` (object, required)
    Compiler options. Must include a ``profile`` field, a ``dialect``
    field, or both, each set to one of the identifiers returned by
-   :literal:`list_options` (for example, ``iec61131-3-ed2``,
-   ``iec61131-3-ed3``, ``twincat``). A ``dialect`` replaces only the
+   :literal:`list_options`, such as ``iec61131-3-ed3``. A ``dialect`` replaces only the
    language of the ``profile``: its behavior policies and base set stay.
    May also include a ``base_set`` field naming a
    base set, and boolean feature-flag overrides

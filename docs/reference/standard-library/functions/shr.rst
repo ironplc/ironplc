@@ -79,7 +79,7 @@ selects it at compile time.
 
    ``sign-fill``
       Fill the vacated positions with the sign bit, so ``SHR(INT#-8, 1)`` is
-      ``-4``. The ``rusty``, ``codesys`` and ``twincat`` profiles select this
+      ``-4``. The :profiles-selecting:`--policy-shr-negative sign-fill` select this
       alternative, because the OSCAT library, written for those platforms,
       depends on it. A processor that fills with zeros gives another result;
       select ``trap`` to find each such shift.

@@ -55,8 +55,9 @@ A Name That a Library Declares
 
 A GVL of the project and a library that the project references may declare the
 same name, such as ``PI`` in Tc2_System. The error is reported for it under
-``--policy-library-global-conflict ambiguous``. The ``codesys`` and ``twincat``
-profiles select ``project-first`` instead, which uses the project's variable.
+``--policy-library-global-conflict ambiguous``. The
+:profiles-selecting:`--policy-library-global-conflict project-first` select
+``project-first`` instead, which uses the project's variable.
 
 See Also
 --------

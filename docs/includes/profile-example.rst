@@ -13,9 +13,9 @@ IronPLC gives the result of the platform you choose:
 
    * - Profile
      - Result
-   * - ``iec61131-3-ed2``, ``iec61131-3-ed3``
+   * - :profiles-selecting:`--policy-string-to-num-failure trap`
      - Stops with runtime error :doc:`V4006 </reference/runtime/problems/V4006>`
-   * - ``rusty``
+   * - :profiles-selecting:`--policy-string-to-num-non-numeric reject, --policy-string-to-num-failure zero`
      - 0
-   * - ``codesys``, ``twincat``, ``oip``
+   * - :profiles-selecting:`--policy-string-to-num-non-numeric ignore-trailing`
      - 12

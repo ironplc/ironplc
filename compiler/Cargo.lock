@@ -958,6 +958,7 @@ dependencies = [
  "encoding_rs",
  "env_logger",
  "ironplc-analyzer",
+ "ironplc-base-sets",
  "ironplc-cli-support",
  "ironplc-codegen",
  "ironplc-container",

@@ -128,8 +128,7 @@ Options
    Replace the profile's dialect: the IEC 61131-3 edition and the
    extensions the code may use. The profile's behavior policies and base
    set stay. Applied after ``--profile`` and before the options below. Available values:
-   ``iec61131-3-ed2``, ``iec61131-3-ed3``, ``rusty``, ``codesys``,
-   ``twincat``, ``oip``; run :program:`ironplcc dialects` for what each enables.
+   :option-values:`dialect`; run :program:`ironplcc dialects` for what each enables.
 
 ``--base-set`` *BASE_SET*
    Replace the base set that the profile selects: the

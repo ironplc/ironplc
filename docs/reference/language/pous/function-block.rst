@@ -260,16 +260,16 @@ platform uses, and the flag replaces the profile's selection.
 
 ``execution-control`` *(default)*
    ``EN`` decides whether the body runs, and ``ENO`` says whether it ran.
-   Selected by ``iec61131-3-ed2``, ``iec61131-3-ed3`` and ``codesys``.
+   Selected by the :profiles-selecting:`--policy-en-eno execution-control`.
 
 ``ordinary``
    ``EN`` and ``ENO`` are variables like any other: the body runs on every
-   call, and ``ENO`` is only what the body assigns it. Selected by ``rusty``
-   and ``twincat``.
+   call, and ``ENO`` is only what the body assigns it. Selected by the
+   :profiles-selecting:`--policy-en-eno ordinary`.
 
 ``EN`` and ``ENO`` are keywords. They name the enable input and output, and
 anywhere else are names only with ``--allow-keywords-as-names``, which the
-``rusty``, ``codesys`` and ``twincat`` dialects enable. Under
+:dialects-enabling:`--allow-keywords-as-names` enable. Under
 ``execution-control``, a function or a method that declares them, and a
 function block that inherits them, do not compile yet.
 

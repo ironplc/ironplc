@@ -619,7 +619,7 @@ not part of an integer literal: ``STRING_TO_INT('12.5')`` is a failure under
      - 0
      - 0
 
-The ``iec61131-3-ed2`` and ``iec61131-3-ed3`` profiles select the defaults,
+The :profiles-selecting:`--policy-string-to-num-failure trap` select the defaults,
 ``reject`` and ``trap``.
 
 A literal outside the target's range is a failure under every non-numeric

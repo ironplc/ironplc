@@ -283,7 +283,7 @@ passes an array for such a parameter yet. A program that declares such a
 function or method compiles as long as it does not call it.
 
 The ``--allow-variable-length-arrays`` flag enables variable-length arrays, as
-do the ``iec61131-3-ed3``, ``codesys`` and ``twincat`` dialects. Without it,
+do the :dialects-enabling:`--allow-variable-length-arrays`. Without it,
 such an array is reported as
 :doc:`P4128 </reference/compiler/problems/P4128>`.
 

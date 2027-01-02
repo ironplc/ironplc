@@ -70,9 +70,9 @@ Returns a new string formed by appending *IN2* to the end of *IN1*, then
 each further input in order. ``CONCAT(a, b, c)`` is the same string as
 ``CONCAT(CONCAT(a, b), c)``.
 
-IEC 61131-3 declares ``CONCAT`` extensible, and so do the ``iec61131-3-ed2``,
-``iec61131-3-ed3``, ``rusty`` and ``oip`` base sets. Some platforms declare it with exactly
-two inputs: with the ``codesys`` base set, or the library
+IEC 61131-3 declares ``CONCAT`` extensible, and so do the
+:base-sets-with:`extensible CONCAT`. Some platforms declare it with exactly
+two inputs: with the :base-sets-with:`two-input CONCAT`, or the library
 :doc:`Tc2_Standard </reference/compatibility-libraries/tc2-standard>`, a third
 input is :doc:`P4018 </reference/compiler/problems/P4018>`; nest the calls
 instead. The base set decides the form: see

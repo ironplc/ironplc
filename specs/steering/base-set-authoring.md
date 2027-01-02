@@ -130,8 +130,9 @@ A new base set needs a name in code, and a profile when it is a new product:
   `ALL`, `as_str`, `description`, `file` and, for each ST source, `source`.
 - `compiler/parser/src/options/profile.rs`: a `Profile` that selects it, with
   the product's dialect and behavior policies, when the product is new.
-- `docs/reference/compiler/project-configuration.rst`: the values of `base-set`,
-  and of `profile` for a new profile. The documentation build checks them.
+- `docs/extensions/profiles.json`: run `cd compiler && just docs-profiles`. The
+  documentation [generates](doc-standards.md#generate-lists-of-profiles) every
+  list of profiles and base sets from it.
 
 `ironplcc profiles`, the MCP server's option list and the playground read
 `BaseSetName::ALL`, so they need no change; their tests that list every name
