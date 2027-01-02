@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use ironplc_parser::options::{CompilerOptions, Dialect};
 use ironplc_vm_variables::{History, ScanNumber};
+use spec_test_macro::spec_test;
 
 use crate::common::{var_index, variable, with_running};
 
@@ -72,14 +73,12 @@ fn assert_numbers(cases: &[(&str, u64, Option<f64>, &str)]) {
     }
 }
 
-/// REQ-VH-vm-variables-010.
-#[test]
+#[spec_test(REQ_VH_vm_variables_010)]
 fn number_when_bool_then_zero_or_one() {
     assert_numbers(&[("b", 0, Some(0.0), "FALSE"), ("b", 1, Some(1.0), "TRUE")]);
 }
 
-/// REQ-VH-vm-variables-011.
-#[test]
+#[spec_test(REQ_VH_vm_variables_011)]
 fn number_when_integer_subrange_or_bit_string_then_value() {
     assert_numbers(&[
         ("si", u64::MAX, Some(-1.0), "-1"),
@@ -101,8 +100,8 @@ fn number_when_integer_subrange_or_bit_string_then_value() {
     ]);
 }
 
-/// REQ-VH-vm-variables-011: the number is the nearest one, the text is exact.
-#[test]
+/// The number is the nearest one, the text is exact.
+#[spec_test(REQ_VH_vm_variables_011)]
 fn number_when_integer_beyond_exact_range_then_nearest() {
     let above_2_to_53 = 9_007_199_254_740_993;
     assert_numbers(&[
@@ -121,8 +120,7 @@ fn number_when_integer_beyond_exact_range_then_nearest() {
     ]);
 }
 
-/// REQ-VH-vm-variables-012.
-#[test]
+#[spec_test(REQ_VH_vm_variables_012)]
 fn number_when_real_then_value_if_finite() {
     let tenth = 0.1f32;
     assert_numbers(&[
@@ -135,8 +133,7 @@ fn number_when_real_then_value_if_finite() {
     ]);
 }
 
-/// REQ-VH-vm-variables-013.
-#[test]
+#[spec_test(REQ_VH_vm_variables_013)]
 fn number_when_time_then_milliseconds_with_fraction() {
     assert_numbers(&[
         ("t", 1_500, Some(1_500.0), "T#1500ms"),
@@ -144,8 +141,7 @@ fn number_when_time_then_milliseconds_with_fraction() {
     ]);
 }
 
-/// REQ-VH-vm-variables-014.
-#[test]
+#[spec_test(REQ_VH_vm_variables_014)]
 fn number_when_enumeration_then_that_of_member() {
     assert_numbers(&[
         ("level", 1, Some(1.0), "LOW (1)"),
@@ -154,8 +150,7 @@ fn number_when_enumeration_then_that_of_member() {
     ]);
 }
 
-/// REQ-VH-vm-variables-015.
-#[test]
+#[spec_test(REQ_VH_vm_variables_015)]
 fn number_when_date_then_seconds_since_1970() {
     let day_after_calendar_ends = 253_402_300_800;
     assert_numbers(&[
@@ -168,8 +163,7 @@ fn number_when_date_then_seconds_since_1970() {
     ]);
 }
 
-/// REQ-VH-vm-variables-009.
-#[test]
+#[spec_test(REQ_VH_vm_variables_009)]
 fn number_when_time_of_day_then_milliseconds_since_midnight() {
     let one_o_clock_the_next_day = 90_000_000;
     assert_numbers(&[
@@ -184,8 +178,7 @@ fn number_when_time_of_day_then_milliseconds_since_midnight() {
     ]);
 }
 
-/// REQ-VH-vm-variables-017.
-#[test]
+#[spec_test(REQ_VH_vm_variables_017)]
 fn changes_when_type_cannot_be_read_then_no_history() {
     for name in ["place", "list", "timer", "target"] {
         assert_eq!(recorded(name, 0), [], "{name}");

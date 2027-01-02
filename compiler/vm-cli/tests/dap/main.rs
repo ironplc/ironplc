@@ -22,6 +22,14 @@ use ironplc_parser::options::{CompilerOptions, Dialect};
 use serde_json::{json, Value};
 use tempfile::NamedTempFile;
 
+mod history;
+
+/// Spec-conformance requirements generated from `specs/design/`. Referenced by
+/// `#[spec_test(REQ_VH_vm_cli_NNN)]`. See vm-cli/build.rs.
+mod spec_requirements {
+    include!(concat!(env!("OUT_DIR"), "/spec_requirements.rs"));
+}
+
 fn a_var_name() -> VarNameEntry {
     VarNameEntry {
         var_index: VarIndex::new(0),

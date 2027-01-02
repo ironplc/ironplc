@@ -11,6 +11,7 @@ use ironplc_vm::{VariableView, VmBuffers};
 use ironplc_vm_variables::{
     AccessError, ChartNumber, CurrentValue, History, RecordedScan, ScanNumber, Variables,
 };
+use spec_test_macro::spec_test;
 
 use crate::common::{compile, start, storage, var_index, variable};
 use crate::instances;
@@ -109,9 +110,8 @@ fn dints(count: u16) -> Container {
         .build()
 }
 
-/// REQ-VH-vm-variables-001: the variables `Variables::iter` lists, and no
-/// others.
-#[test]
+/// The variables `Variables::iter` lists, and no others.
+#[spec_test(REQ_VH_vm_variables_001)]
 fn changes_when_variable_not_listed_then_no_history() {
     let container = compile(instances::PROGRAM);
     let two = instances::two_instances(&container);
@@ -131,8 +131,8 @@ fn changes_when_variable_not_listed_then_no_history() {
     assert_eq!(history.changes(&second, None).count(), 0);
 }
 
-/// REQ-VH-vm-variables-002: a point for the oldest scan and for each change.
-#[test]
+/// A point for the oldest scan and for each change.
+#[spec_test(REQ_VH_vm_variables_002)]
 fn changes_when_no_after_then_oldest_scan_and_each_change() {
     let container = compile(PROGRAM);
     let history = history_after(&container, 6, 10);
@@ -147,8 +147,8 @@ fn changes_when_no_after_then_oldest_scan_and_each_change() {
     );
 }
 
-/// REQ-VH-vm-variables-002: a different value, not a different slot.
-#[test]
+/// A different value, not a different slot.
+#[spec_test(REQ_VH_vm_variables_002)]
 fn changes_when_slots_differ_but_value_does_not_then_no_point() {
     let container = compile(PROGRAM);
     let mut history = History::new(&container, scans(10)).unwrap();
@@ -167,8 +167,8 @@ fn changes_when_slots_differ_but_value_does_not_then_no_point() {
     );
 }
 
-/// REQ-VH-vm-variables-003: the text `VariableRenderer` gives.
-#[test]
+/// The text `VariableRenderer` gives.
+#[spec_test(REQ_VH_vm_variables_003)]
 fn changes_when_any_type_then_text_is_that_of_renderer() {
     let container = compile(PROGRAM);
     let renderer = VariableRenderer::new(&container);
@@ -190,8 +190,8 @@ fn changes_when_any_type_then_text_is_that_of_renderer() {
     }
 }
 
-/// REQ-VH-vm-variables-004: only the points of scans later than `after`.
-#[test]
+/// Only the points of scans later than `after`.
+#[spec_test(REQ_VH_vm_variables_004)]
 fn changes_when_after_recorded_scan_then_only_later_points() {
     let container = compile(PROGRAM);
     let history = history_after(&container, 6, 10);
@@ -210,8 +210,8 @@ fn changes_when_after_recorded_scan_then_only_later_points() {
     }
 }
 
-/// REQ-VH-vm-variables-004: every point when the scan after `after` is gone.
-#[test]
+/// Every point when the scan after `after` is gone.
+#[spec_test(REQ_VH_vm_variables_004)]
 fn changes_when_oldest_scan_later_than_after_then_every_point() {
     let container = compile(PROGRAM);
     // Scans 5 to 7 are left of the 7.
@@ -229,8 +229,8 @@ fn changes_when_oldest_scan_later_than_after_then_every_point() {
     }
 }
 
-/// REQ-VH-vm-variables-005: recording changes nothing in the VM.
-#[test]
+/// Recording changes nothing in the VM.
+#[spec_test(REQ_VH_vm_variables_005)]
 fn record_when_vm_runs_then_changes_nothing_in_it() {
     let container = compile(PROGRAM);
     let mut history = History::new(&container, scans(2)).unwrap();
@@ -242,8 +242,8 @@ fn record_when_vm_runs_then_changes_nothing_in_it() {
     assert_eq!(storage(&*vm), before);
 }
 
-/// REQ-VH-vm-variables-006: each recorded scan once, with its program time.
-#[test]
+/// Each recorded scan once, with its program time.
+#[spec_test(REQ_VH_vm_variables_006)]
 fn scans_when_recorded_with_gaps_then_each_once_with_its_time() {
     let container = dints(1);
     let bufs = VmBuffers::from_container(&container);
@@ -284,9 +284,9 @@ fn record_when_scan_not_later_than_newest_then_left_out() {
     assert_eq!(recorded(&history), [3]);
 }
 
-/// REQ-VH-vm-variables-020 and REQ-VH-vm-variables-021: the last scans asked
-/// for, or as many as fit in 16 MiB.
-#[test]
+/// The last scans asked for, or as many as fit in 16 MiB.
+#[spec_test(REQ_VH_vm_variables_020)]
+#[spec_test(REQ_VH_vm_variables_021)]
 fn capacity_when_scans_do_not_fit_then_keeps_as_many_as_do() {
     for (variables, asked, expected) in [
         (2, 3, 3),
@@ -306,8 +306,8 @@ fn capacity_when_scans_do_not_fit_then_keeps_as_many_as_do() {
     }
 }
 
-/// REQ-VH-vm-variables-007: what the VM holds now, not what was recorded.
-#[test]
+/// What the VM holds now, not what was recorded.
+#[spec_test(REQ_VH_vm_variables_007)]
 fn current_when_no_scan_recorded_value_then_text_and_number() {
     let container = compile(PROGRAM);
     let renderer = VariableRenderer::new(&container);

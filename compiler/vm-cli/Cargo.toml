@@ -53,6 +53,7 @@ ironplc-codegen = { path = "../codegen", version = "0.267.0" }
 ironplc-lowering = { path = "../lowering", version = "0.267.0" }
 ironplc-dsl = { path = "../dsl", version = "0.267.0" }
 ironplc-parser = { path = "../parser", version = "0.267.0" }
+ironplc-test = { path = "../test", version = "0.267.0" }
 blake3 = "1"
 predicates = { version = "3.1" }
 tempfile = "3"
