@@ -62,10 +62,10 @@ reference/compiler/problems/P6011.rst
 reference/compiler/problems/P6012.rst
 reference/compiler/problems/P6013.rst
 reference/compiler/problems/P9005.rst
+reference/compiler/project-configuration.rst
 reference/compiler/source-formats/plcopen-xml.rst
 reference/editor/debugging.rst
 reference/editor/overview.rst
-reference/editor/settings.rst
 reference/extension-library/functions/adr.rst
 reference/extension-library/functions/isvalidref.rst
 reference/extension-library/functions/sizeof.rst

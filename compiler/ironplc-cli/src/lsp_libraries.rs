@@ -2,6 +2,7 @@
 
 use ironplc_parser::options::CompilerOptions;
 use ironplc_project::FileBackedProject;
+use ironplc_sources::configuration::Configuration;
 use ironplc_sources::LibraryName;
 use log::{debug, warn};
 use lsp_types::InitializeParams;
@@ -11,13 +12,16 @@ use lsp_types::InitializeParams;
 const IGNORED_LIBRARIES_KEY: &str = "ignoredLibraries";
 
 /// Creates the project the language server analyzes, applying the
-/// `ignoredLibraries` initialization option to the projects it discovers.
+/// `ignoredLibraries` initialization option and the configuration file's to the projects it discovers.
 pub(crate) fn file_backed_project(
     initialize_params: &InitializeParams,
+    configuration: &Configuration,
     compiler_options: CompilerOptions,
 ) -> FileBackedProject {
     let mut project = FileBackedProject::with_options(compiler_options);
-    project.set_ignored_libraries(ignored_libraries(initialize_params));
+    project.set_ignored_libraries(
+        configuration.ignored_libraries(ignored_libraries(initialize_params)),
+    );
     project
 }
 
@@ -125,7 +129,11 @@ pub(crate) mod tests {
         let options = CompilerOptions::default();
 
         // Without the option, both unused references are diagnosed.
-        let mut project = file_backed_project(&params_with(serde_json::json!({})), options);
+        let mut project = file_backed_project(
+            &params_with(serde_json::json!({})),
+            &Configuration::default(),
+            options,
+        );
         let codes: Vec<String> = project
             .initialize(&dir)
             .into_iter()
@@ -137,7 +145,7 @@ pub(crate) mod tests {
         let params = params_with(serde_json::json!({
             "ignoredLibraries": ["NotBundledOne", "NotBundledTwo"]
         }));
-        let mut project = file_backed_project(&params, options);
+        let mut project = file_backed_project(&params, &Configuration::default(), options);
         let diagnostics = project.initialize(&dir);
         assert!(diagnostics.is_empty(), "unexpected: {diagnostics:?}");
     }

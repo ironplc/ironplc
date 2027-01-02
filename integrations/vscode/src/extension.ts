@@ -21,9 +21,9 @@ import {
 } from './debugAdapter';
 import { registerCustomRequests } from './customRequests';
 import { CompilePathsResult, resolveCompileInputs, sourceExtensionsFromLanguages } from './debugAdapterLogic';
-import { buildInitializationOptions } from './initializationOptions';
 import { registerFileStatusItem } from './fileStatusItem';
 import { MANIFEST_LANGUAGE_IDS } from './projectManifests';
+import { registerProfileStatusItem } from './profileStatusItem';
 import { VariableHistoryView } from './variableHistoryView';
 
 /**
@@ -171,6 +171,7 @@ export function activate(context: vscode.ExtensionContext): ExtensionExports {
   const config = vscode.workspace.getConfiguration('ironplc');
   client = createClient(result.path, config);
   registerFileStatusItem(context, client);
+  registerProfileStatusItem(context, client);
 
   client.start().catch((err) => {
     // Surface the path we actually used so the user can verify it (a common
@@ -367,9 +368,6 @@ function createClient(compilerFilePath: string, config: vscode.WorkspaceConfigur
       // Opening a project file loads the project it names.
       ...MANIFEST_LANGUAGE_IDS.map(language => ({ scheme: 'file', language })),
     ],
-    initializationOptions: buildInitializationOptions(
-      <T>(key: string, defaultValue: T) => config.get<T>(key, defaultValue),
-    ),
   };
 
   // Create the language client and start the client.

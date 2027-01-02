@@ -529,15 +529,17 @@ fn check_when_twincat_solution_has_no_references_then_builtins_resolve(
     Ok(())
 }
 
-/// The same solution with the default base set: discovering the `.plcproj`
+/// The same solution with an IEC base set: discovering the `.plcproj`
 /// activates nothing it does not reference, so `BOOL_TO_STRING` is
 /// undeclared (REQ-BSD-sources-005).
 #[test]
-fn check_when_twincat_solution_and_default_profile_then_bool_to_string_undeclared(
+fn check_when_twincat_solution_and_iec_profile_then_bool_to_string_undeclared(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
 
     cmd.arg("check")
+        .arg("--profile")
+        .arg("iec61131-3-ed2")
         .arg(path_to_test_resource("twincat_builtins_solution"));
     cmd.assert()
         .failure()

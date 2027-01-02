@@ -1,12 +1,15 @@
 //! The language server's own requests, which the Language Server Protocol
-//! does not define: `ironplc/disassemble`, `ironplc/fileStatus`,
-//! `ironplc/compilePaths`, `ironplc/run`, `ironplc/step` and `ironplc/stop`, which run a program for
-//! the VS Code extension, and `ironplc/variableList` and
-//! `ironplc/variableHistory`, which show it.
+//! does not define: `ironplc/disassemble`; `ironplc/fileStatus`, which says
+//! whether a file is checked; `ironplc/compilePaths`, which says what to
+//! compile to run a file; `ironplc/profile`, which says which profile the
+//! project is checked with; `ironplc/run`, `ironplc/step` and `ironplc/stop`,
+//! which run a program for the VS Code extension; and `ironplc/variableList`
+//! and `ironplc/variableHistory`, which show it.
 
 use std::str::FromStr;
 
 use ironplc_cli_support::variable_history::VariableHistoryArguments;
+use ironplc_dsl::core::FileId;
 use ironplc_project::disassemble::disassemble_file;
 use lsp_server::{ErrorCode, Request, RequestId, Response};
 use lsp_types::Uri;
@@ -15,7 +18,7 @@ use serde_json::{json, Value};
 
 use crate::lsp_project::LspProject;
 use crate::lsp_runner::{RunResult, VmRunner, NO_PROGRAM};
-use crate::lsp_uri::to_path_buf;
+use crate::lsp_uri::{to_path_buf, UriKey};
 
 /// Answers `request`, or returns `None` when it is not one of the language
 /// server's own.
@@ -26,6 +29,7 @@ pub(crate) fn respond(project: &mut LspProject, request: &Request) -> Option<Res
         "ironplc/disassemble" => Response::new_ok(id, disassemble(params)),
         "ironplc/compilePaths" => Response::new_ok(id, compile_paths(project, params)),
         "ironplc/fileStatus" => Response::new_ok(id, file_status(project, params)),
+        "ironplc/profile" => Response::new_ok(id, profile(project)),
         "ironplc/run" => Response::new_ok(id, run(project, params)),
         "ironplc/step" => Response::new_ok(id, step(project, params)),
         "ironplc/stop" => Response::new_ok(id, project.run_stop()),
@@ -66,6 +70,22 @@ fn file_status(project: &LspProject, params: &Value) -> Value {
     }
 }
 
+/// The profile the project is checked with, and what chose it
+/// (`REQ-TPD-cli-007`).
+fn profile(project: &LspProject) -> Value {
+    let selected = project.selected_profile();
+    let configuration_file = project
+        .configuration_file()
+        .and_then(|file| UriKey::from_file_id(&FileId::from_path(file)))
+        .map(|key| key.to_uri().as_str().to_string());
+    json!({
+        "profile": selected.profile.cli_name(),
+        "displayName": selected.profile.display_name(),
+        "source": selected.source.as_str(),
+        "configurationFile": configuration_file,
+    })
+}
+
 /// Compiles `source` and loads it, without running a scan.
 fn run(project: &mut LspProject, params: &Value) -> RunResult {
     let source = params["source"].as_str().unwrap_or("");
@@ -95,11 +115,16 @@ fn show<T: Serialize>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::lsp_project::NewProject;
     use ironplc_container::test_support::steel_thread_single_function_container;
     use ironplc_container::{Container, ContainerBuilder};
+    use ironplc_parser::options::{CompilerOptions, Profile};
     use ironplc_project::FileBackedProject;
+    use ironplc_sources::discovery::{ProfileSource, SelectedProfile};
     use ironplc_test::read_shared_resource;
     use rstest::rstest;
+    use spec_test_macro::spec_test;
+    use std::path::PathBuf;
 
     /// Divides by zero in its third scan.
     const FAULTING_PROGRAM: &str = "
@@ -184,6 +209,42 @@ END_PROGRAM
             response.response_result.unwrap(),
             json!({"error": "Invalid URI"})
         );
+    }
+
+    /// REQ-TPD-cli-007: `ironplc/profile` says which profile the project is
+    /// checked with, and what chose it.
+    #[spec_test(REQ_TPD_cli_007)]
+    fn cli_spec_req_tpd_007_profile_request_answers_profile_and_source() {
+        for (source, name) in [
+            (ProfileSource::Given, "given"),
+            (ProfileSource::Configuration, "configuration"),
+            (ProfileSource::Project, "project"),
+            (ProfileSource::Default, "default"),
+        ] {
+            let mut project = LspProject::with_factory(Box::new(move |_| NewProject {
+                project: Box::new(FileBackedProject::default()),
+                compiler_options: CompilerOptions::from_profile(Profile::TwinCat),
+                selected_profile: SelectedProfile {
+                    profile: Profile::TwinCat,
+                    source,
+                },
+                configuration_file: Some(PathBuf::from("/plc/ironplc.toml")),
+                diagnostics: vec![],
+            }));
+            let request = Request::new(1.into(), "ironplc/profile".to_string(), json!({}));
+
+            let response = respond(&mut project, &request).unwrap();
+
+            assert_eq!(
+                response.response_result.unwrap(),
+                json!({
+                    "profile": "twincat",
+                    "displayName": "Beckhoff TwinCAT 3",
+                    "source": name,
+                    "configurationFile": "file:///plc/ironplc.toml",
+                })
+            );
+        }
     }
 
     fn examples() -> Value {

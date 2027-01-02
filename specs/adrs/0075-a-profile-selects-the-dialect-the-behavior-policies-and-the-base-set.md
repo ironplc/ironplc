@@ -133,9 +133,9 @@ the base set**.
 
 Not decided here:
 
-* Whether discovering a vendor's project file selects its profile. ADR-0049
-  has TwinCAT project discovery select policies; no discovery selects a dialect
-  today.
+* Whether discovering a vendor's project file selects its profile.
+  [ADR-0095](0095-a-projects-options-are-in-a-file-every-tool-reads.md) decides it
+  for TwinCAT.
 * `--allow-system-uptime-global` declares variables, so it is neither language
   nor a base set function. It stays a flag.
 

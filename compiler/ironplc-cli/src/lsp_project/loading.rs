@@ -67,9 +67,23 @@ impl LspProject {
 
     /// Replaces the project with the one `paths` name, keeping the problems
     /// found on the way for `semantic_all` to report (`REQ-TPD-cli-003`).
+    ///
+    /// The paths decide the profile, so the options are selected again
+    /// (`REQ-TPD-cli-006`).
     fn load(&mut self, paths: &[&Path]) {
         self.loaded_paths = paths.iter().map(|path| path.to_path_buf()).collect();
-        self.load_diagnostics = self.wrapped.initialize_many(paths);
+        if let Some(factory) = &self.factory {
+            let new = factory(paths);
+            self.wrapped = new.project;
+            self.compiler_options = new.compiler_options;
+            self.selected_profile = new.selected_profile;
+            self.configuration_file = new.configuration_file;
+            self.load_diagnostics = new.diagnostics;
+        } else {
+            self.load_diagnostics.clear();
+        }
+        self.load_diagnostics
+            .extend(self.wrapped.initialize_many(paths));
     }
 
     /// Records that the editor opened the document at `uri`.

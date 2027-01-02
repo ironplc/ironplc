@@ -26,8 +26,9 @@ Choose a Profile
 ---------------------------------
 
 Run ``ironplcc profiles`` to list the profiles, with the dialect and base
-set each selects. If you do not choose one, IronPLC uses
-``iec61131-3-ed2``, strict IEC 61131-3:2003.
+set each selects.
+
+.. include:: /includes/automatic-profile.rst
 
 Command Line
 ^^^^^^^^^^^^
@@ -40,25 +41,19 @@ Pass ``--profile`` when running :program:`ironplcc`:
 
 See :doc:`/reference/compiler/ironplcc` for all compiler options.
 
-Visual Studio Code
-^^^^^^^^^^^^^^^^^^
+Project Configuration
+^^^^^^^^^^^^^^^^^^^^^
 
-Set the :code:`ironplc.profile` setting:
+Name the profile in a file called :file:`ironplc.toml` in the project's folder:
 
-1. Open :menuselection:`File --> Preferences --> Settings`
-   (or :menuselection:`Code --> Preferences --> Settings` on macOS).
-2. Search for ``ironplc``.
-3. Change :guilabel:`Profile` to the platform your code was written for.
+.. code-block:: toml
 
-Or add it directly to your :file:`settings.json`:
+   profile = "iec61131-3-ed3"
 
-.. code-block:: json
-
-   {
-     "ironplc.profile": "twincat"
-   }
-
-See :doc:`/reference/editor/settings` for all extension settings.
+Visual Studio Code and :program:`ironplcc` both read the file, so you choose
+the profile once. When the type of a project says which profile it needs, opening
+the project in the editor creates the file for you. See :doc:`/reference/compiler/project-configuration` for every option the
+file takes.
 
 ---------------------------------
 Change What a Profile Selects

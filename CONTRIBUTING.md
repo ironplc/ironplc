@@ -1,139 +1,105 @@
 # Contributing
 
-Contributions are very welcome. This guide will help you understand how to
-contribute to IronPLC. The guide assumes you are familiar with Git source code
-control, especially on GitHub.
+Contributions are very welcome, and many of the useful ones need no code. You
+don't need to know Rust, or the whole IEC 61131-3 standard, to help.
 
-There are several components to IronPLC and you can think of this repository
-as a single repository that hosts all of components:
+## Ways to Help
 
-* the [compiler](compiler/CONTRIBUTING.md)
-* the [Visual Studio Code Extension](integrations/vscode/CONTRIBUTING.md)
-* the [documentation website](docs/CONTRIBUTING.md)
-* the [interactive playground](playground/CONTRIBUTING.md)
+**Without writing code:**
 
-See below for common recommendations or follow the links above for information
-about how to develop each component.
+* **Report a wrong or surprising result.** If a program gives a result you
+  didn't expect, [open a bug report](https://github.com/ironplc/ironplc/issues/new?template=bug_report.md)
+  with the smallest program that shows it. Say what you expected, and what
+  another PLC platform does if you know.
+* **Report a compatibility gap.** If a program should compile in IronPLC but
+  doesn't, [open a compatibility gap](https://github.com/ironplc/ironplc/issues/new?template=compatibility_gap.md).
+  Only include code that you wrote.
+* **Tell us how you use IronPLC.** If you build on it, teach with it or are
+  trying it out, [get in touch](https://github.com/ironplc/ironplc/issues/new?template=contact_request.md).
+  What works and what gets in your way are both useful to hear.
 
-## Code Standards and Project Conventions
+**With a pull request:** fix a bug, improve the documentation, or add something
+that IronPLC is missing. The [open issues](https://github.com/ironplc/ironplc/issues)
+and the [roadmap](ROADMAP.md) show what is wanted. Comment on an issue before
+you start on it, so that two people don't do the same work.
 
-IronPLC has detailed coding standards and architectural patterns defined in
-steering files under `specs/steering/`. These apply to all contributors:
+The [Code of Conduct](CODE_OF_CONDUCT.md) applies everywhere in the project.
 
-* **[Development Standards](specs/steering/development-standards.md)** - Development process, specs directory structure, prefactoring, and duplication rules
-* **[Compiler Architecture](specs/steering/compiler-architecture.md)** - Patterns for implementing language features and semantic analysis
-* **[Problem Code Management](specs/steering/problem-code-management.md)** - Guidelines for error handling and diagnostic creation
-* **[IEC 61131-3 Compliance](specs/steering/iec-61131-3-compliance.md)** - Standards compliance and validation rules
-* **[Compatibility Library Authoring](specs/steering/compatibility-library-authoring.md)** - Licensing risk tiers, allowed/forbidden inputs, and the clean-room provenance record required for bundled compatibility libraries
-* **[Common Tasks](specs/steering/common-tasks.md)** - Full command reference for day-to-day development
+## Set Up Your Environment
 
-The steering files provide the detailed implementation guidance; this
-CONTRIBUTING.md focuses on the development workflow and setup process.
+Install:
 
-## Developing
-
-Cross-platform development is an exercise in patience and frustration. If easy
-isn't possible, then we've tried to make it straightforward. The following
-steps outline a process that should work on any environment provided. You need
-to install:
-
-* Git (obviously)
+* Git
 * Docker
 * Visual Studio Code with the Dev Containers extension
 
-Things are even easier if you also install:
+The container has the other tools you need. Working directly on your own machine
+is possible, but you install those tools yourself.
 
-* [Just command runner](https://just.systems/man/en/)
-
-Then follow these steps to check that you have a working environment:
-
-1. Checkout this repository to a local directory.
-1. Open the project in Visual Studio Code. Visual Studio Code should prompt
-   to enable the Dev Container.
-1. After the container loads, then in the Visual Studio Code Terminal, execute
-   the following to run some tests:
+1. Clone this repository.
+1. Open the folder in Visual Studio Code, and accept the prompt to reopen it in
+   the Dev Container.
+1. After the container loads, check that everything builds. In the Visual Studio
+   Code terminal, run:
 
    ```sh
    just devenv-smoke
    ```
 
-   💡 Running directly on your local machine (as opposed to the
-      docker container) requires multiple other dependencies.
+   The environment works if the output ends with `SMOKE PASSED`.
 
-   When the task completes, you will see
+Then follow the guide for the part you want to change:
 
-   ```sh
-   "SMOKE PASSED"
-   ```
+* the [compiler](compiler/CONTRIBUTING.md)
+* the [Visual Studio Code extension](integrations/vscode/CONTRIBUTING.md)
+* the [documentation website](docs/CONTRIBUTING.md)
+* the [interactive playground](playground/CONTRIBUTING.md)
 
-   indicating you have a mostly (or perhaps 100%) working environment.
+## Open a Pull Request
 
-Follow the steps for each component to continue your development
-environment.
+Review takes time, and `main` moves quickly. These habits make it more likely
+that your work merges as you wrote it:
 
-## Planning and Opening Pull Requests
+* **Keep it small.** Put one fix or one idea in each pull request. A small one is
+  easier to review and less likely to run into conflicts.
+* **Open an issue before a large change.** Agree on the approach before you put
+  the time in.
+* **Follow the [Development Process](specs/steering/development-standards.md#development-process).**
+  It says how to split a larger change, which decisions to raise first, and what
+  to run before you open a pull request. [Common Tasks](specs/steering/common-tasks.md)
+  lists the commands.
 
-Follow the [Development Process](specs/steering/development-standards.md#development-process).
-It says which pull requests to open, in what order, and what to run before
-opening each one. People and AI assistants follow the same process.
+The detailed coding standards are in [`specs/steering/`](specs/steering/). You
+don't need to read them all: each component guide says what applies to it.
 
-## Automated Changes
+**Expect a license check.** A check from [cla-assistant.io](https://cla-assistant.io/ironplc/ironplc)
+runs on each pull request. If you haven't signed the project's contributor
+license agreement, it asks you to read and sign it.
 
-We allow certain well-established automated systems:
+## Using AI Agents
 
-* Dependabot (dependency updates)
-* Internal CI/CD systems
-* GitHub Actions from this repository
+You may use AI agents to work on IronPLC, including to write code. An agent
+doesn't replace the person behind the contribution, so these limits apply:
 
-All other changes must have a human as the author. This includes:
+* **A named person is responsible for every pull request.** Before you ask for
+  review, read the whole change and make sure you can explain it. Answer review
+  comments yourself; don't pass them to an agent and post its replies.
+* **Say that you used an agent.** A line in the pull request description is
+  enough.
+* **An agent may use its own account** if the pull request description names the
+  person responsible for it.
+* **Have at most three pull requests open at once.** Yours and your agent's count
+  together.
+* **Don't leave an agent to open issues or pull requests in bulk.** Check each
+  one yourself, and check that a reported problem is real.
+* **Start with an issue for anything large**, and for anything that needs one of
+  the [decisions a person makes](specs/steering/development-standards.md#decisions-a-person-makes).
+  Wait until the maintainer agrees to the approach before an agent writes the
+  code.
+* **Only a person merges.**
 
-* Custom bots or scripts
-* External services
-* Automated agents
+Agents follow the same [Development Process](specs/steering/development-standards.md#development-process)
+as people. It also says what an agent does when there is no one to ask.
 
-If you use an LLM or AI tool to write code, you (the human) must submit the PR
-under your own account.
-
-## Code Quality Expectations
-
-### Testing Standards
-
-All tests use BDD-style naming:
-
-```
-function_when_condition_then_expected_result
-```
-
-Example:
-
-```rust
-#[test]
-fn parse_when_input_is_empty_then_returns_error() {
-    // ...
-}
-```
-
-Coverage is enforced at **85%** by `just coverage` in the compiler. Add tests
-for any new code paths.
-
-### Error Handling
-
-All compiler errors use the shared problem code system. Every new problem
-code requires documentation at
-`docs/reference/compiler/problems/P####.rst`. See the [Problem Code
-Management](specs/steering/problem-code-management.md) steering file for the
-full lifecycle and requirements.
-
-### Architecture Compliance
-
-The compiler follows specific architectural patterns for semantic analysis
-and type checking. **Modules must stay under 1000 lines of code.** See the
-[Compiler Architecture](specs/steering/compiler-architecture.md) steering
-file for detailed guidance.
-
-### IEC 61131-3 Compliance
-
-All language features must follow IEC 61131-3 standard compliance rules with
-configurable validation levels. See the [IEC 61131-3
-Compliance](specs/steering/iec-61131-3-compliance.md) steering file for
-implementation requirements.
+These limits don't apply to the project's own automation: Dependabot, the CI
+systems and the GitHub Actions in this repository.

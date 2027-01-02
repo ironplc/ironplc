@@ -1,7 +1,7 @@
 //! Adapts data types between what is required by the compiler
 //! and the language server protocol.
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 use ironplc_analyzer::extractors::TypeSymbolKind;
@@ -21,7 +21,24 @@ use crate::lsp_runner::{RunResult, VmRunner, NO_PROGRAM};
 use crate::lsp_uri::{to_path_buf, UriKey};
 use crate::semantic_tokens::to_semantic_tokens;
 use ironplc_cli_support::variable_history::HistoryId;
+use ironplc_parser::options::CompilerOptions;
 use ironplc_project::Project;
+use ironplc_sources::discovery::SelectedProfile;
+
+/// An empty project, and the options the language server selected for it.
+pub(crate) struct NewProject {
+    pub project: Box<dyn Project + Send>,
+    pub compiler_options: CompilerOptions,
+    /// The profile `compiler_options` started from, and what chose it.
+    pub selected_profile: SelectedProfile,
+    /// The configuration file the options came from, if there is one.
+    pub configuration_file: Option<PathBuf>,
+    /// Problems found in the configuration file.
+    pub diagnostics: Vec<ironplc_dsl::diagnostic::Diagnostic>,
+}
+
+/// Makes the project that the given paths are loaded into.
+pub(crate) type ProjectFactory = Box<dyn Fn(&[&Path]) -> NewProject + Send>;
 
 /// The LSP project provides a view onto a project that accepts
 /// and returns LSP types.
@@ -32,18 +49,25 @@ pub struct LspProject {
     /// Identifies the history of the program run last.
     history_id: HistoryId,
     /// Compiler options used for compilation (cached for runner).
-    compiler_options: ironplc_parser::options::CompilerOptions,
+    compiler_options: CompilerOptions,
     /// Key for the most recently changed text document. Used as a
     /// fallback so that diagnostics that have no file (e.g. `BuiltIn`)
     /// still surface in the editor
     /// instead of being silently dropped.
     last_changed_uri_key: Option<UriKey>,
+    /// The profile `compiler_options` started from, and what chose it.
+    selected_profile: SelectedProfile,
+    /// The configuration file the options came from, if there is one.
+    configuration_file: Option<PathBuf>,
     /// Problems found while loading the project from disk: a manifest that
     /// does not resolve, a library that is not bundled, a listed file that
     /// is missing. Analysis cannot find these again, so they are kept and
     /// reported with every analysis until a project is loaded again
     /// (`REQ-TPD-cli-003`).
     load_diagnostics: Vec<ironplc_dsl::diagnostic::Diagnostic>,
+    /// Makes the project anew for the paths being loaded, whose profile
+    /// depends on them. `None` keeps the project given at construction.
+    factory: Option<ProjectFactory>,
     /// The paths the project was loaded from.
     loaded_paths: Vec<PathBuf>,
 }
@@ -54,26 +78,51 @@ impl LspProject {
             wrapped: project,
             runner: None,
             history_id: HistoryId::default(),
-            compiler_options: ironplc_parser::options::CompilerOptions::default(),
+            compiler_options: CompilerOptions::default(),
             last_changed_uri_key: None,
+            selected_profile: SelectedProfile::default(),
+            configuration_file: None,
             load_diagnostics: Vec::new(),
+            factory: None,
             loaded_paths: Vec::new(),
         }
     }
 
-    pub fn with_options(
-        project: Box<dyn Project + Send>,
-        options: ironplc_parser::options::CompilerOptions,
-    ) -> Self {
+    pub fn with_options(project: Box<dyn Project + Send>, options: CompilerOptions) -> Self {
         Self {
             wrapped: project,
             runner: None,
             history_id: HistoryId::default(),
             compiler_options: options,
             last_changed_uri_key: None,
+            selected_profile: SelectedProfile::default(),
+            configuration_file: None,
             load_diagnostics: Vec::new(),
+            factory: None,
             loaded_paths: Vec::new(),
         }
+    }
+
+    /// A project with no files, which `factory` makes, and makes anew each
+    /// time a project is loaded.
+    pub(crate) fn with_factory(factory: ProjectFactory) -> Self {
+        let new = factory(&[]);
+        Self {
+            selected_profile: new.selected_profile,
+            configuration_file: new.configuration_file,
+            factory: Some(factory),
+            ..Self::with_options(new.project, new.compiler_options)
+        }
+    }
+
+    /// The profile the project's options started from, and what chose it.
+    pub(crate) fn selected_profile(&self) -> SelectedProfile {
+        self.selected_profile
+    }
+
+    /// The configuration file the options came from, if there is one.
+    pub(crate) fn configuration_file(&self) -> Option<&Path> {
+        self.configuration_file.as_deref()
     }
 
     /// Records the editor's text for the document at `uri`.

@@ -6,6 +6,7 @@ fn main() {
     // (`REQ-OIP-cli-*`).
     ironplc_spec_requirements_gen::generate(&[
         "ignored-library-references.md",
+        "project-configuration.md",
         "twincat-project-discovery.md",
         "twincat-task-files.md",
         "oip-controller-module.md",
