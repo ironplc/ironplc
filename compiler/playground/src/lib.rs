@@ -17,8 +17,9 @@ use base64::Engine;
 use ironplc_container::debug_format::VariableRenderer;
 use ironplc_container::Container;
 use ironplc_dsl::core::FileId;
-use ironplc_dsl::diagnostic::{Diagnostic, LineColumn, DOCS_SECTIONS};
+use ironplc_dsl::diagnostic::{Diagnostic, LineColumn};
 use ironplc_parser::options::{BaseSetName, CompilerOptions, FeatureDescriptor, Profile};
+use ironplc_problems::docs_url::DOCS_SECTIONS;
 use ironplc_project::{MemoryBackedProject, PreparsedLibrary};
 use ironplc_sources::{parse_source, FileType, LibraryName};
 use ironplc_vm::error::Trap;
@@ -1861,7 +1862,7 @@ END_PROGRAM
 
     #[test]
     fn doc_sections_when_called_then_agrees_with_docs_section_for_every_family() {
-        use ironplc_dsl::diagnostic::docs_section;
+        use ironplc_problems::docs_url::docs_section;
 
         let map: std::collections::BTreeMap<String, String> =
             serde_json::from_str(&doc_sections()).unwrap();
