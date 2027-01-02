@@ -1,0 +1,50 @@
+=====
+P6016
+=====
+
+.. problem-summary:: P6016
+
+This error occurs when a :file:`.plcproj` references a library that IronPLC does
+not bundle and that no other project you named provides. The message names the
+library, which explains any undeclared names that follow from it.
+
+Library names match exactly and case-sensitively, so IronPLC never uses the
+wrong library.
+
+Example
+-------
+
+The following reference generates error P6016, because IronPLC does not bundle
+``Tc3_Module``:
+
+.. code-block:: xml
+
+   <PlaceholderReference Include="Tc3_Module">
+     <DefaultResolution>Tc3_Module, * (Beckhoff Automation GmbH)</DefaultResolution>
+     <Namespace>Tc3_Module</Namespace>
+   </PlaceholderReference>
+
+How to fix this error depends on the library:
+
+- **The project uses nothing from it.** Projects often carry a reference they do
+  not need. Ignore it in the project's
+  :doc:`ironplc.toml </reference/compiler/project-configuration>`, which the
+  editor and every command read:
+
+  .. code-block:: toml
+
+     ignore-library = ["Tc3_Module"]
+
+- **It is a library of your own.** Name its project on the command line as well,
+  for example ``ironplcc check MyApp MyLibrary``. The project's ``<Name>`` must be the name you
+  reference.
+- **The project uses it.** IronPLC cannot check the code that does. See
+  :doc:`/reference/compatibility-libraries/index` for the libraries it bundles.
+
+.. include:: /includes/ignore-library-risk.rst
+
+See Also
+--------
+
+- :doc:`/how-to-guides/coming-from/twincat/use-beckhoff-libraries` — use the
+  libraries your project references

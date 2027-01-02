@@ -800,7 +800,7 @@ struct LibraryArgs {
 
     /// Ignore a library the project file references, by its exact name
     /// (repeatable), e.g. `--ignore-library Tc3_Module`. The reference
-    /// activates nothing and reports no P6011. Use only for a library the
+    /// activates nothing and reports nothing. Use only for a library the
     /// project uses nothing from. Does not affect `--library`.
     #[arg(long = "ignore-library")]
     ignored_libraries: Vec<LibraryName>,

@@ -139,7 +139,7 @@ pub(crate) mod tests {
             .into_iter()
             .map(|d| d.code)
             .collect();
-        assert_eq!(codes, [Problem::LibraryNotFound.code(); 2]);
+        assert_eq!(codes, [Problem::TwinCatLibraryNotFound.code(); 2]);
 
         // With both named, the project opens with no problem.
         let params = params_with(serde_json::json!({

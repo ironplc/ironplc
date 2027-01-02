@@ -147,8 +147,7 @@ Options
 ``--ignore-library`` *NAME*
    Ignore a library that a discovered project file references, by its exact,
    case-sensitive name (for example ``--ignore-library Tc3_Module``). The
-   reference activates no library and does not report
-   :doc:`P6011 </reference/compiler/problems/P6011>`, even when IronPLC bundles
+   reference activates no library and reports nothing, even when IronPLC bundles
    a library of that name. Repeat the option to ignore several libraries.
    Applies to the ``check`` and ``compile`` commands. It does not affect
    ``--library`` or what the base set declares.

@@ -4,15 +4,15 @@ P6012
 
 .. problem-summary:: P6012
 
-This error occurs when a project manifest was found but does not resolve to a
-project. The manifest may be unreadable, malformed, or may name files that do
-not exist.
+This error occurs when IronPLC cannot follow a TwinCAT solution or project file
+to a PLC project. TwinCAT XAE records a project in a chain of files: the
+``.sln`` names a ``.tsproj``, which names a ``.plcproj``, which names the source
+files. One of the first links may be unreadable, malformed, or may name a file
+that does not exist.
 
-A manifest is authoritative: it is the record of which files belong to the
-project. When one is present but cannot be followed, the compiler reports the
-failure rather than falling back to enumerating whatever source files happen to
-be nearby — that would compile the project's files while ignoring the manifest
-that says which of them belong.
+These files are the record of which source files belong to the project. When one
+cannot be followed, IronPLC reports it rather than reading whatever source files
+happen to be nearby, which may not be the project's.
 
 Causes
 ------
@@ -44,8 +44,9 @@ Example
 
 To fix this error:
 
-- Restore or correct the file the manifest names.
-- Repair the malformed manifest.
+- Restore the missing file, or remove the project from the solution in
+  TwinCAT XAE and add it again.
+- Repair the malformed file, for example from version control.
 - If the solution has no PLC project, point the compiler at one that does.
 
 A directory holding *more than one* ``.sln`` or ``.plcproj`` is not this error.

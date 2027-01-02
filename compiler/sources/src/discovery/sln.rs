@@ -77,7 +77,7 @@ pub(super) fn resolve_plcproj_via_sln(sln_path: &Path) -> Result<Vec<PathBuf>, D
 
     let mut plcproj_paths = Vec::new();
     for tsproj_path in &tsproj_paths {
-        require_exists(sln_path, tsproj_path, Problem::ProjectManifestUnresolvable)?;
+        require_exists(sln_path, tsproj_path, Problem::TwinCatProjectUnresolvable)?;
         plcproj_paths.extend(resolve_plcproj_via_tsproj(tsproj_path)?);
     }
 
@@ -170,7 +170,7 @@ fn resolve_plcproj_via_tsproj(tsproj_path: &Path) -> Result<Vec<PathBuf>, Diagno
     let mut plcproj_paths = plcproj_paths_in_tsproj(&content, tsproj_path)?;
     require_each_plcproj_exists(tsproj_path, &plcproj_paths)?;
     for xti_path in plc_xti_paths_in_tsproj(&content, tsproj_path)? {
-        require_exists(tsproj_path, &xti_path, Problem::ProjectManifestUnresolvable)?;
+        require_exists(tsproj_path, &xti_path, Problem::TwinCatProjectUnresolvable)?;
         plcproj_paths.extend(resolve_plcproj_via_xti(&xti_path)?);
     }
 
@@ -202,9 +202,9 @@ fn require_each_plcproj_exists(
     manifest_path: &Path,
     plcproj_paths: &[PathBuf],
 ) -> Result<(), Diagnostic> {
-    plcproj_paths
-        .iter()
-        .try_for_each(|path| require_exists(manifest_path, path, Problem::CannotReadFile))
+    plcproj_paths.iter().try_for_each(|path| {
+        require_exists(manifest_path, path, Problem::TwinCatProjectFileNotFound)
+    })
 }
 
 /// Requires `named`, a file `manifest_path` names, to exist, and otherwise
@@ -329,7 +329,7 @@ fn has_extension(declared_path: &str, extension: &str) -> bool {
 /// project. Never a reason to fall back to a heuristic.
 pub(super) fn unresolvable(manifest_path: &Path, reason: &str) -> Diagnostic {
     Diagnostic::problem(
-        Problem::ProjectManifestUnresolvable,
+        Problem::TwinCatProjectUnresolvable,
         Label::file(
             FileId::from_path(manifest_path),
             format!("{} does not resolve to a project: {reason}", {

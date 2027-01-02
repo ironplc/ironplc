@@ -189,7 +189,7 @@ fn parse_plcproj(plcproj_path: &Path, root_dir: &Path) -> Result<DiscoveredProje
 /// file, reported against the `.plcproj` that declares it.
 fn unreadable_entry(plcproj_path: &Path, message: String) -> Diagnostic {
     Diagnostic::problem(
-        Problem::CannotReadFile,
+        Problem::TwinCatProjectFileNotFound,
         Label::file(FileId::from_path(plcproj_path), message),
     )
 }

@@ -693,7 +693,7 @@ mod tests {
         assert_eq!(errors.len(), 1, "unexpected: {errors:?}");
         assert_eq!(
             errors[0].code,
-            ironplc_problems::Problem::CannotReadFile.code()
+            ironplc_problems::Problem::TwinCatProjectFileNotFound.code()
         );
         assert_eq!(project.len(), 1);
     }

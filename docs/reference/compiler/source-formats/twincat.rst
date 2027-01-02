@@ -252,8 +252,10 @@ the :file:`_Config/PLC/` folder beside the :file:`.tsproj`, and the
 
 Every file in the chain is parsed, so every file in the chain must be
 correct. A manifest that cannot be read, that is not well-formed, or that
-names a file that does not exist reports
-:doc:`P6012 </reference/compiler/problems/P6012>`. IronPLC reports the
+does not lead to a PLC project reports
+:doc:`P6012 </reference/compiler/problems/P6012>`, and one that names a missing
+source file or :file:`.plcproj` reports
+:doc:`P6015 </reference/compiler/problems/P6015>`. IronPLC reports the
 broken manifest rather than looking for the sources another way: the
 manifest is the record of which files belong to the project.
 
@@ -320,7 +322,7 @@ reference whose name matches a bundled
 :doc:`compatibility library </reference/compatibility-libraries/index>`
 activates that library automatically; a reference to a library IronPLC
 does not bundle reports problem
-:doc:`P6011 </reference/compiler/problems/P6011>`. Names are matched
+:doc:`P6016 </reference/compiler/problems/P6016>`. Names are matched
 exactly and case-sensitively; the declared version is not used to select
 a package. Precompiled library files (:file:`.library` /
 :file:`.compiled-library`) are not read.

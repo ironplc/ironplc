@@ -75,7 +75,7 @@ fn cli_spec_req_cl_001_ignore_library_repeatable_on_check_and_compile(
 }
 
 /// Each `--ignore-library` names one reference: the reference not named is
-/// still reported as P6011, and naming none reports both.
+/// still reported as P6016, and naming none reports both.
 #[test]
 fn check_when_one_of_two_unused_references_ignored_then_other_reported(
 ) -> Result<(), Box<dyn std::error::Error>> {
@@ -89,7 +89,7 @@ fn check_when_one_of_two_unused_references_ignored_then_other_reported(
         .assert()
         .failure()
         .stderr(
-            predicate::str::contains("P6011")
+            predicate::str::contains("P6016")
                 .and(predicate::str::contains("NotBundledTwo"))
                 .and(predicate::str::contains("NotBundledOne").not()),
         );

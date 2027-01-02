@@ -336,7 +336,7 @@ fn sources_spec_req_cl_003_reference_matched_by_strict_name() {
     let (activated, diagnostics) = registry.resolve_references(&[reference("tc2_system", "*")]);
     assert!(activated.is_empty(), "case-insensitive match leaked in");
     assert_eq!(diagnostics.len(), 1);
-    assert_eq!(diagnostics[0].code, Problem::LibraryNotFound.code());
+    assert_eq!(diagnostics[0].code, Problem::TwinCatLibraryNotFound.code());
 }
 
 /// REQ-CL-sources-004: If a project references a library IronPLC does not
@@ -361,7 +361,7 @@ fn sources_spec_req_cl_004_diagnoses_unshipped_library() {
 
     assert!(activated.is_empty());
     assert_eq!(diagnostics.len(), 1);
-    assert_eq!(diagnostics[0].code, Problem::LibraryNotFound.code());
+    assert_eq!(diagnostics[0].code, Problem::TwinCatLibraryNotFound.code());
     // The diagnostic names the missing library so the resulting
     // undefined-symbol errors are explained.
     assert!(
@@ -393,7 +393,7 @@ fn sources_spec_req_cl_009_reference_satisfied_by_loaded_project() {
     let (_, diagnostics) = registry
         .resolve_references_with_siblings(&[reference("UserLib")], &["OtherLib".to_string()]);
     assert_eq!(diagnostics.len(), 1);
-    assert_eq!(diagnostics[0].code, Problem::LibraryNotFound.code());
+    assert_eq!(diagnostics[0].code, Problem::TwinCatLibraryNotFound.code());
 }
 
 /// A reference to `name`, as read from a project file.
@@ -461,7 +461,7 @@ fn sources_spec_req_cl_015_project_records_its_references_with_namespaces() {
 }
 
 /// REQ-CL-sources-010: A project-file library reference whose name equals an
-/// ignored name activates no library and yields no P6011.
+/// ignored name activates no library and yields no P6016.
 #[spec_test(REQ_CL_sources_010)]
 fn sources_spec_req_cl_010_ignored_reference_activates_nothing_and_reports_nothing() {
     let dir = TempDir::new().unwrap();
@@ -471,7 +471,7 @@ fn sources_spec_req_cl_010_ignored_reference_activates_nothing_and_reports_nothi
     let mut project = SourceProject::new();
     let diagnostics = project.initialize_from_directory(dir.path());
     assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
-    assert_eq!(diagnostics[0].code, Problem::LibraryNotFound.code());
+    assert_eq!(diagnostics[0].code, Problem::TwinCatLibraryNotFound.code());
 
     // Ignored, it reports nothing and activates nothing.
     let mut project = SourceProject::new();
@@ -495,7 +495,7 @@ fn sources_spec_req_cl_011_ignored_name_matched_by_strict_name() {
         &[LibraryName::from("tc3_module")],
     );
     assert_eq!(diagnostics.len(), 1, "a differently cased name matched");
-    assert_eq!(diagnostics[0].code, Problem::LibraryNotFound.code());
+    assert_eq!(diagnostics[0].code, Problem::TwinCatLibraryNotFound.code());
 
     let (_, diagnostics) = registry.resolve_references_with(
         &[project_reference("Tc3_Module")],
@@ -546,7 +546,7 @@ fn sources_spec_req_cl_013_unreferenced_ignored_name_has_no_effect() {
 
 /// REQ-CL-sources-014: A reference whose name is not ignored is resolved as
 /// today: it activates a bundled library, is satisfied by a sibling project, or
-/// reports P6011.
+/// reports P6016.
 #[spec_test(REQ_CL_sources_014)]
 fn sources_spec_req_cl_014_reference_not_ignored_resolves_as_before() {
     let registry = LibraryRegistry::bundled();
@@ -565,7 +565,7 @@ fn sources_spec_req_cl_014_reference_not_ignored_resolves_as_before() {
 
     assert_eq!(activated, [LibraryName::from("Tc2_System")]);
     assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
-    assert_eq!(diagnostics[0].code, Problem::LibraryNotFound.code());
+    assert_eq!(diagnostics[0].code, Problem::TwinCatLibraryNotFound.code());
     assert!(diagnostics[0].primary.message.contains("NotBundled"));
 }
 
@@ -694,7 +694,7 @@ fn sources_spec_req_tpd_003_ambiguous_declared_path_is_an_error() {
     assert!(project.files.is_empty());
     assert_eq!(project.errors.len(), 1);
     let error = &project.errors[0];
-    assert_eq!(error.code, Problem::CannotReadFile.code());
+    assert_eq!(error.code, Problem::TwinCatProjectFileNotFound.code());
     assert!(error.primary.message.contains("Main.TcPOU"));
     assert!(error.primary.message.contains("main.TcPOU"));
 
@@ -711,7 +711,7 @@ fn sources_spec_req_tpd_003_ambiguous_declared_path_is_an_error() {
 
     let error = discover(&sln).unwrap_err();
 
-    assert_eq!(error.code, Problem::ProjectManifestUnresolvable.code());
+    assert_eq!(error.code, Problem::TwinCatProjectUnresolvable.code());
     assert!(error.primary.message.contains("differs only in case"));
 }
 
@@ -774,7 +774,7 @@ fn sources_spec_req_tpd_006_twincat_file_named_directly_is_reported() {
     assert!(project.files.is_empty());
     assert_eq!(project.errors.len(), 1);
     let error = &project.errors[0];
-    assert_eq!(error.code, Problem::FileOutsideProject.code());
+    assert_eq!(error.code, Problem::TwinCatFileOutsideProject.code());
     assert_eq!(error.primary.file_id, FileId::from_path(&file));
     assert_eq!(
         error.help,
@@ -811,7 +811,7 @@ fn sources_spec_req_tpd_007_independent_project_file_followed() {
     // The same `.tsproj` with no `_Config/PLC/Runtime.xti` beside it.
     let error = discover(&discovery_tree("sln_xti_missing").join("Solution.sln")).unwrap_err();
 
-    assert_eq!(error.code, Problem::ProjectManifestUnresolvable.code());
+    assert_eq!(error.code, Problem::TwinCatProjectUnresolvable.code());
 }
 
 /// REQ-TPD-sources-008: A `..` in a declared path is resolved against the
@@ -869,19 +869,19 @@ fn sources_spec_req_tpd_010_missing_project_file_reported_on_manifest_that_names
 
     // The solution names `Main.tsproj`, which is not there yet.
     let error = discover(dir.path()).unwrap_err();
-    assert_eq!(error.code, Problem::ProjectManifestUnresolvable.code());
+    assert_eq!(error.code, Problem::TwinCatProjectUnresolvable.code());
     assert_eq!(error.primary.file_id, FileId::from_path(&sln));
 
     // `Main.tsproj` names `Runtime.plcproj`, which is not there.
     fs::copy(chain.join("Main.tsproj"), &tsproj).unwrap();
     let error = discover(dir.path()).unwrap_err();
-    assert_eq!(error.code, Problem::CannotReadFile.code());
+    assert_eq!(error.code, Problem::TwinCatProjectFileNotFound.code());
     assert_eq!(error.primary.file_id, FileId::from_path(&tsproj));
 
     // `Main.tsproj` names `Runtime.xti`, which is not there.
     let tree = discovery_tree("sln_xti_missing");
     let error = discover(&tree).unwrap_err();
-    assert_eq!(error.code, Problem::ProjectManifestUnresolvable.code());
+    assert_eq!(error.code, Problem::TwinCatProjectUnresolvable.code());
     assert_eq!(
         error.primary.file_id,
         FileId::from_path(&tree.join("Main").join("Main.tsproj"))

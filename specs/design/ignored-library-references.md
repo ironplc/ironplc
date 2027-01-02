@@ -7,7 +7,7 @@ date: 2026-12-11
 
 A TwinCAT `.plcproj` can reference a library that IronPLC does not bundle even
 though the project's source uses nothing from it. Today that reference alone
-fails the check with P6011
+fails the check with P6016
 ([Compatibility Libraries §Referenced-but-unshipped libraries](compatibility-libraries.md#referenced-but-unshipped-libraries),
 `REQ-CL-sources-004`), and `compile` writes no container.
 
@@ -53,7 +53,7 @@ is how a VS Code user gives it.
 
 - **REQ-CL-sources-010** A project-file library reference whose name equals an
   ignored name activates no library and yields no missing-library diagnostic
-  (P6011).
+  (P6016).
 - **REQ-CL-sources-011** Matching an ignored name to a reference is by strict,
   case-sensitive name, as `REQ-CL-sources-003` matches a bundled library: an
   ignored `tc3_module` does not match a reference to `Tc3_Module`.
@@ -65,7 +65,7 @@ is how a VS Code user gives it.
   effect and reports nothing.
 - **REQ-CL-sources-014** A reference whose name is not ignored is resolved as
   today: it activates a bundled library, is satisfied by a sibling project, or
-  reports P6011 (`REQ-CL-sources-004`).
+  reports P6016 (`REQ-CL-sources-004`).
 
 The rest of the check is unchanged. A use of a name the ignored library would
 have declared is reported where it appears, by the usual undeclared-name
@@ -83,7 +83,7 @@ problems. With no other problem, `compile` writes its container.
 
 ## Documentation
 
-- The P6011 problem page lists naming the library with `--ignore-library` as a
+- The P6016 problem page lists naming the library with `--ignore-library` as a
   fix when the project uses nothing from it, with the risk ADR-0070 describes.
 - The `ironplcc` reference page documents the option.
 - The "Use Beckhoff Libraries" how-to guide shows ignoring an unused reference.

@@ -267,8 +267,8 @@ impl LibraryRegistry {
     /// single bundled version by name alone. Returned names are deduplicated and
     /// in first-seen order.
     ///
-    /// A referenced library that is not bundled yields a `LibraryNotFound`
-    /// (P6011) diagnostic that names it (`REQ-CL-sources-004`), rather than
+    /// A referenced library that is not bundled yields a
+    /// `TwinCatLibraryNotFound` (P6016) diagnostic that names it (`REQ-CL-sources-004`), rather than
     /// failing silently, so any resulting undefined-symbol errors are explained.
     pub fn resolve_references(
         &self,
@@ -327,11 +327,11 @@ impl LibraryRegistry {
                 }
             } else {
                 diagnostics.push(Diagnostic::problem(
-                    Problem::LibraryNotFound,
+                    Problem::TwinCatLibraryNotFound,
                     Label::file(
                         reference.declared_in.clone(),
                         format!(
-                            "project references compatibility library `{}`, which IronPLC does not bundle",
+                            "project references library `{}`, which IronPLC does not bundle",
                             reference.name
                         ),
                     ),
@@ -706,7 +706,7 @@ mod tests {
         let registry = LibraryRegistry::bundled();
         let (activated, diagnostics) = registry.resolve_references(&[reference("tc2_standard")]);
         assert!(activated.is_empty());
-        assert_eq!(diagnostics[0].code, Problem::LibraryNotFound.code());
+        assert_eq!(diagnostics[0].code, Problem::TwinCatLibraryNotFound.code());
     }
 
     #[test]
@@ -715,7 +715,7 @@ mod tests {
         let (activated, diagnostics) = registry.resolve_references(&[reference("Nonexistent")]);
         assert!(activated.is_empty());
         assert_eq!(diagnostics.len(), 1);
-        assert_eq!(diagnostics[0].code, Problem::LibraryNotFound.code());
+        assert_eq!(diagnostics[0].code, Problem::TwinCatLibraryNotFound.code());
         assert!(diagnostics[0].primary.message.contains("Nonexistent"));
     }
 
