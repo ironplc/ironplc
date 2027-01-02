@@ -28,9 +28,14 @@ fn fixtures() -> PathBuf {
 
 /// What `ironplcc check` reports for `paths`, sorted.
 fn from_command_line(paths: &[PathBuf]) -> Vec<Found> {
+    command_line(paths, &["--profile", "twincat"])
+}
+
+fn command_line(paths: &[PathBuf], options: &[&str]) -> Vec<Found> {
     let output = Command::cargo_bin("ironplcc")
         .unwrap()
-        .args(["check", "--profile", "twincat"])
+        .arg("check")
+        .args(options)
         .args(paths)
         .output()
         .unwrap();
@@ -57,15 +62,16 @@ fn from_command_line(paths: &[PathBuf]) -> Vec<Found> {
 
 /// What the MCP `check` tool reports for `paths`, sorted.
 fn from_mcp(paths: &[PathBuf], allowed: &Path) -> Vec<Found> {
+    mcp(paths, allowed, json!({ "profile": "twincat" }))
+}
+
+fn mcp(paths: &[PathBuf], allowed: &Path, options: Value) -> Vec<Found> {
     let access = FileAccess::within(&[allowed]).unwrap();
     let files = FilesInput {
         paths: Some(paths.iter().map(|p| p.display().to_string()).collect()),
         ..FilesInput::default()
     };
-    let response = check::build_response(
-        files.with_access(Some(&access)),
-        &json!({ "profile": "twincat" }),
-    );
+    let response = check::build_response(files.with_access(Some(&access)), &options);
     assert_eq!(response.ok, response.diagnostics.is_empty());
     let mut found: Vec<Found> = response.diagnostics.iter().map(position).collect();
     found.sort();
@@ -183,4 +189,49 @@ fn check_when_two_projects_loaded_together_then_mcp_reports_what_command_line_do
     let codes = |found: &[Found]| found.iter().any(|(code, _)| code == "P6011");
     assert!(!codes(&together), "{together:?}");
     assert!(codes(&alone), "{alone:?}");
+}
+
+/// With no option given, both take the options of the project: the profile it
+/// selects, or those in its `ironplc.toml`. A listed file that is missing
+/// gives a problem in the `.plcproj` to compare the position of.
+#[rstest]
+#[case::project_selects(None)]
+#[case::file_names_profile(Some("profile = \"iec61131-3-ed2\""))]
+#[case::file_ignores_library(Some("ignore-library = [\"NotBundled\"]"))]
+#[case::file_is_wrong(Some("profile = \"nothing\""))]
+fn check_when_no_option_given_then_mcp_uses_same_options_as_command_line(
+    #[case] configuration: Option<&str>,
+) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = std::fs::canonicalize(dir.path()).unwrap();
+    let project = write_project(
+        &root,
+        "Plc",
+        "PROGRAM MAIN VAR p : POINTER TO INT; END_VAR missing := 1; END_PROGRAM",
+        "NotBundled",
+    );
+    let manifest = project.join("Plc.plcproj");
+    let text = std::fs::read_to_string(&manifest).unwrap();
+    let missing = "<Compile Include=\"main.st\" />\n    <Compile Include=\"Gone.st\" />";
+    std::fs::write(
+        &manifest,
+        text.replace("<Compile Include=\"main.st\" />", missing),
+    )
+    .unwrap();
+    if let Some(configuration) = configuration {
+        std::fs::write(project.join("ironplc.toml"), configuration).unwrap();
+    }
+    let paths = [project];
+
+    let expected = command_line(&paths, &[]);
+
+    assert!(!expected.is_empty());
+    assert_eq!(mcp(&paths, &root, json!({})), expected);
+    if configuration != Some("profile = \"nothing\"") {
+        let at_entry = format!("{}:5:23", manifest.display());
+        assert!(
+            expected.contains(&("P6004".into(), at_entry)),
+            "{expected:?}"
+        );
+    }
 }

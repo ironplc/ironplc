@@ -61,7 +61,7 @@ An earlier version of this design forbade any reading of the disk. That was chan
 
 **REQ-STL-mcp-007** Every tool that accepts `sources` accepts `paths` in its place: an array of absolute paths, each a project file, the folder that holds one, or a source file. Giving both, giving neither, giving an empty `paths`, or giving a path that is not absolute is rejected with a diagnostic and the tool does not run.
 
-**REQ-STL-mcp-002** Every analysis, context, and execution tool accepts a required `options` object that specifies the compiler dialect and any feature-flag overrides. The tool uses those options for exactly that single call. The server does not carry options across calls and does not apply implicit defaults; callers that want the standard IEC 61131-3 Edition 2 profile must pass `{ "profile": "iec61131-3-ed2" }` explicitly. The set of valid keys is the set returned by `list_options`; any other key is rejected with a diagnostic and the tool does not run.
+**REQ-STL-mcp-002** Every analysis, context, and execution tool accepts a required `options` object that specifies the compiler dialect and any feature-flag overrides. The tool uses those options for exactly that single call. The server does not carry options across calls. With `sources` it applies no implicit defaults; callers that want the standard IEC 61131-3 Edition 2 profile must pass `{ "profile": "iec61131-3-ed2" }` explicitly. With `paths` the project names options too (REQ-ARC-mcp-017). The set of valid keys is the set returned by `list_options`; any other key is rejected with a diagnostic and the tool does not run.
 
 **REQ-STL-mcp-003** The server holds no per-client state across tool calls other than the process-level container cache (see Container Cache under Architecture). Two successive calls from the same MCP client that supply identical inputs, and whose `paths` name files that did not change in between, produce identical responses up to non-determinism in wall-clock fields such as log timestamps.
 
@@ -124,7 +124,7 @@ This is the highest-value tool. AI assistants use it to validate code they gener
 - `sources`: required array of `{ name: string, content: string }`
 - `options`: required object with:
   - `profile: string` — one of the profile ids returned by `list_options`, such as `"iec61131-3-ed2"` or `"twincat"`. Selects a target's dialect, behavior policies and base set in one shot.
-  - `dialect: string` — one of the dialect ids returned by `list_options`. Selects a preset that enables the appropriate flags in one shot, replacing the flags of the dialect `profile` selected; the profile's behavior policies and base set stay. With no `profile`, the default profile's apply. At least one of `profile` and `dialect` is required.
+  - `dialect: string` — one of the dialect ids returned by `list_options`. Selects a preset that enables the appropriate flags in one shot, replacing the flags of the dialect `profile` selected; the profile's behavior policies and base set stay. With no `profile`, the default profile's apply. At least one of `profile` and `dialect` is required with `sources`.
   - `base_set: string` — one of the base set ids returned by `list_options`. Replaces the base set the profile selected ([base-sets-and-library-definitions.md](base-sets-and-library-definitions.md)).
   - individual feature flags (e.g. `allow_c_style_comments: bool`) — override specific flags on top of the profile or dialect. The full list of flags and their descriptions is returned by `list_options`.
 
@@ -138,7 +138,7 @@ This is the highest-value tool. AI assistants use it to validate code they gener
 
 **REQ-TOL-mcp-024** The `check` tool never returns an MCP-level error for a compiler failure; parse and semantic errors are returned as diagnostics.
 
-**REQ-TOL-mcp-025** The `check` tool rejects an `options` object that has neither `profile` nor `dialect`, that contains a `profile`, `dialect` or `base_set` value not returned by `list_options`, or that contains any other key not returned by `list_options`. Rejection is surfaced as a diagnostic with `severity: "error"` and `ok: false`; the tool does not run.
+**REQ-TOL-mcp-025** The `check` tool rejects an `options` object that has neither `profile` nor `dialect` in a call with `sources`, that contains a `profile`, `dialect` or `base_set` value not returned by `list_options`, or that contains any other key not returned by `list_options`. Rejection is surfaced as a diagnostic with `severity: "error"` and `ok: false`; the tool does not run.
 
 **REQ-TOL-mcp-026** The `check` tool accepts individual feature flag overrides in `options` that are applied on top of the profile or dialect.
 
@@ -620,6 +620,12 @@ A diagnostic in a file read from disk names it by its full path. Its `start` and
 **REQ-ARC-sources-001** When access is limited to some folders, loading a project reads, lists or tests for a file only in those folders or below them, after resolving `..` and symbolic links. This holds for a path the caller named and for every path a project file names. A path outside them is reported as P6015 — on the project file that names it, where there is one — and the report does not tell whether the file exists. The rest of the project still loads where a missing file would also let it.
 
 The text of a path is tested before the filesystem sees it, because on Windows only looking at `\\server\share` contacts that server. The check and the read are two steps, so a process that can already replace files in an allowed folder while a call runs is not defended against.
+
+**REQ-ARC-sources-002** When access is limited to some folders, a project's configuration file is looked for in those folders only, so one above them is not found. One that is a link to somewhere outside them is reported as P6015.
+
+**REQ-ARC-mcp-017** With `paths`, each option is the one `options` gives, else the one the project's [`ironplc.toml`](project-configuration.md) names, else what `ironplcc` uses when nothing names it, including the profile a discovered project selects. So `{}` checks a project with its own options. The ignored libraries of the file and the call add up. A configuration file that cannot be used is reported as P6014 and the tool does not run. The server never creates the file.
+
+The one difference from `ironplcc` that an allowed folder makes is a configuration file above it: `ironplcc` uses that file, and the server does not know of it. Allowing the folder that holds the file removes the difference.
 
 #### Libraries
 

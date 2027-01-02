@@ -7,11 +7,15 @@
 //! `P8001` — the same diagnostic type the compiler uses everywhere.
 
 use std::collections::HashSet;
+use std::path::PathBuf;
 
 use ironplc_dsl::core::SourceSpan;
 use ironplc_dsl::diagnostic::{Diagnostic, Label};
 use ironplc_parser::options::{BaseSetName, CompilerOptions, Dialect, Profile};
 use ironplc_problems::Problem;
+use ironplc_sources::configuration::Configuration;
+use ironplc_sources::discovery::select_profile_within;
+use ironplc_sources::FileAccess;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -60,7 +64,7 @@ pub struct ParseCheckInput {
 pub fn options_schema(_generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
     schemars::json_schema!({
         "type": "object",
-        "description": "Compiler options (profile or dialect, optional base_set, and optional feature-flag overrides)."
+        "description": "Compiler options (profile or dialect, optional base_set, and optional feature-flag overrides). With `paths`, each option given replaces the one in the project's ironplc.toml, and `{}` uses the project's own."
     })
 }
 
@@ -133,16 +137,53 @@ pub fn validate_sources(sources: &[SourceInput]) -> Vec<Diagnostic> {
 // Options parsing (REQ-TOL-mcp-025, REQ-TOL-mcp-026)
 // ───────────────────────────────────────────────────────────────────
 
-/// Parses and validates the `options` JSON value into `CompilerOptions`.
+/// Parses and validates the `options` of a call that gives `sources`.
+///
+/// A profile, a dialect or both select the options; with no implicit default,
+/// at least one is required. A dialect replaces only the profile's dialect
+/// flags; with no profile, the default profile's policies and base set apply.
 pub fn parse_options(value: &serde_json::Value) -> Result<CompilerOptions, Vec<Diagnostic>> {
-    let obj = value
-        .as_object()
-        .ok_or_else(|| vec![validation_diagnostic("options must be a JSON object.")])?;
+    let obj = options_object(value)?;
+    let (profile, dialect) = profile_and_dialect(obj)?;
+    if profile.is_none() && dialect.is_none() {
+        return Err(vec![validation_diagnostic(
+            "options must contain profile or dialect, as a string.",
+        )]);
+    }
+    let options = CompilerOptions::from_selection(profile.unwrap_or_default(), dialect);
+    replace_options(obj, options)
+}
 
-    // A profile, a dialect or both select the options; with no implicit
-    // default, at least one is required. A dialect replaces only the
-    // profile's dialect flags; with no profile, the default profile's
-    // policies and base set apply.
+/// Parses and validates the `options` of a call that gives `paths`, whose
+/// project names options too (REQ-ARC-mcp-017).
+///
+/// Each option is the call's, else the one `configuration` names, else what
+/// the project selects, as an option of the command line is.
+pub fn parse_options_for_paths(
+    value: &serde_json::Value,
+    configuration: &Configuration,
+    paths: &[PathBuf],
+    access: &FileAccess,
+) -> Result<CompilerOptions, Vec<Diagnostic>> {
+    let obj = options_object(value)?;
+    let (profile, dialect) = profile_and_dialect(obj)?;
+    let selected =
+        select_profile_within(profile, configuration.selection.profile, paths, access).profile;
+    replace_options(obj, configuration.compiler_options(selected, dialect))
+}
+
+type Options = serde_json::Map<String, serde_json::Value>;
+
+fn options_object(value: &serde_json::Value) -> Result<&Options, Vec<Diagnostic>> {
+    value
+        .as_object()
+        .ok_or_else(|| vec![validation_diagnostic("options must be a JSON object.")])
+}
+
+/// The profile and the dialect `obj` names.
+fn profile_and_dialect(
+    obj: &Options,
+) -> Result<(Option<Profile>, Option<Dialect>), Vec<Diagnostic>> {
     let profile = match obj.get("profile") {
         None => None,
         Some(value) => {
@@ -171,13 +212,15 @@ pub fn parse_options(value: &serde_json::Value) -> Result<CompilerOptions, Vec<D
             })?)
         }
     };
-    if profile.is_none() && dialect.is_none() {
-        return Err(vec![validation_diagnostic(
-            "options must contain profile or dialect, as a string.",
-        )]);
-    }
+    Ok((profile, dialect))
+}
 
-    let mut options = CompilerOptions::from_selection(profile.unwrap_or_default(), dialect);
+/// `options` with the base set, feature flags and policies `obj` names in
+/// place of its own.
+fn replace_options(
+    obj: &Options,
+    mut options: CompilerOptions,
+) -> Result<CompilerOptions, Vec<Diagnostic>> {
     if let Some(value) = obj.get("base_set") {
         let name = value
             .as_str()

@@ -9,11 +9,13 @@
 
 use std::fs::{self, ReadDir};
 use std::io;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
 use ironplc_dsl::core::FileId;
 use ironplc_dsl::diagnostic::{Diagnostic, Label};
 use ironplc_problems::Problem;
+
+use crate::path_text::{is_within, normalize};
 
 /// The files loading a project may read.
 #[derive(Clone, Debug)]
@@ -122,36 +124,39 @@ impl FileAccess {
         fs::read(path).map_err(AccessError::Io)
     }
 
-    /// The UTF-8 text of the file `path`.
+    /// The UTF-8 text of the file `path`, without any byte order mark, so
+    /// that a position in it is a position in what a diagnostic shows.
     pub fn read_to_string(&self, path: &Path) -> Result<String, AccessError> {
-        String::from_utf8(self.read(path)?).map_err(|_| {
+        let text = String::from_utf8(self.read(path)?).map_err(|_| {
             AccessError::Io(io::Error::new(
                 io::ErrorKind::InvalidData,
                 "stream did not contain valid UTF-8",
             ))
+        })?;
+        Ok(match text.strip_prefix('\u{feff}') {
+            Some(text) => text.to_string(),
+            None => text,
         })
     }
 
-    /// The P6015 diagnostic for `named`, a path outside the folders that may
-    /// be read, reported on `reported_on`: the project file that names it, or
-    /// the path itself when a caller named it.
-    pub fn outside(&self, reported_on: &Path, named: &Path) -> Diagnostic {
+    /// The P6015 diagnostic for `path`, a path a caller named, or one found in
+    /// a folder a caller named.
+    pub fn outside(&self, path: &Path) -> Diagnostic {
+        let message = format!("{} {}", path.display(), self.not_allowed());
+        Diagnostic::problem(
+            Problem::PathOutsideAllowedFolders,
+            Label::file(FileId::from_path(path), message),
+        )
+    }
+
+    /// What is wrong with a path outside the folders that may be read.
+    pub(crate) fn not_allowed(&self) -> String {
         let folders: Vec<String> = self
             .folders()
             .iter()
             .map(|folder| folder.display().to_string())
             .collect();
-        Diagnostic::problem(
-            Problem::PathOutsideAllowedFolders,
-            Label::file(
-                FileId::from_path(reported_on),
-                format!(
-                    "{} is not in an allowed folder ({})",
-                    named.display(),
-                    folders.join(", ")
-                ),
-            ),
-        )
+        format!("is not in an allowed folder ({})", folders.join(", "))
     }
 
     /// The path to use for `path`, when it may be read and exists.
@@ -166,10 +171,10 @@ impl FileAccess {
         // The text of the path first, before the filesystem sees it: on
         // Windows, only looking at `\\server\share` contacts that server.
         let text = normalize(path);
-        if !folders.iter().any(|folder| {
-            starts_with_ignoring_case(&text, &folder.named)
-                || starts_with_ignoring_case(&text, &folder.real)
-        }) {
+        if !folders
+            .iter()
+            .any(|folder| is_within(&text, &folder.named) || is_within(&text, &folder.real))
+        {
             return Err(AccessError::Outside);
         }
 
@@ -201,32 +206,6 @@ impl std::fmt::Display for AccessError {
             AccessError::Io(e) => write!(f, "{e}"),
         }
     }
-}
-
-/// `path` with each `.` and `..` resolved from its text alone.
-fn normalize(path: &Path) -> PathBuf {
-    let mut normalized = PathBuf::new();
-    for component in path.components() {
-        match component {
-            Component::CurDir => {}
-            Component::ParentDir => {
-                normalized.pop();
-            }
-            other => normalized.push(other),
-        }
-    }
-    normalized
-}
-
-/// Whether `path` is `folder` or below it, ignoring case as the Windows and
-/// macOS filesystems do. Where case matters, the resolved path decides.
-fn starts_with_ignoring_case(path: &Path, folder: &Path) -> bool {
-    let fold = |component: Component| component.as_os_str().to_string_lossy().to_lowercase();
-    let mut components = path.components().map(fold);
-    folder
-        .components()
-        .map(fold)
-        .all(|expected| components.next() == Some(expected))
 }
 
 #[cfg(test)]

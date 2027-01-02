@@ -10,6 +10,7 @@ use rstest::rstest;
 use spec_test_macro::spec_test;
 use tempfile::TempDir;
 
+use crate::configuration::Configuration;
 use crate::{loading, FileAccess, SourceProject};
 
 /// A tree holding `files`, each a `/`-separated path and its text, in which
@@ -173,4 +174,108 @@ fn load_when_path_outside_then_p6015_names_allowed_folders() {
         .message
         .contains(&allowed.display().to_string()));
     assert!(project.is_empty());
+}
+
+/// The text of the file the first problem is reported on that the problem
+/// covers.
+fn reported_text(diagnostics: &[Diagnostic]) -> String {
+    let primary = &diagnostics[0].primary;
+    let text = crate::text_of(&primary.file_id).unwrap();
+    text[primary.location.start..primary.location.end].to_string()
+}
+
+const SLN: &str = "\u{feff}\nProject(\"{T}\") = \"Name\", \"@\", \"{G}\"\nEndProject\n";
+const TSPROJ: &str = "\u{feff}<TcSmProject>\n <Project><Plc><Project PrjFilePath=\"@\"/></Plc></Project></TcSmProject>";
+const TSPROJ_TO_XTI: &str =
+    "<TcSmProject>\n <Project><Plc><Project File=\"@\"/></Plc></Project></TcSmProject>";
+const PLCPROJ: &str =
+    "\u{feff}<Project>\n <ItemGroup>\n  <Compile Include=\"@\"/></ItemGroup></Project>";
+
+/// REQ-TPD-sources-013: A problem with a path a project file names is
+/// reported on the text that names it, and the message holds that text. Each
+/// case puts `bad` in the last of `files`, whose `@` names a path.
+#[rstest]
+#[case::sln("in/s.sln", SLN, r"Gone\a.tsproj", "P6012")]
+#[case::sln_outside("in/s.sln", SLN, r"..\out\a.tsproj", "P6015")]
+#[case::tsproj("in/a.tsproj", TSPROJ, r"Gone\p.plcproj", "P6004")]
+#[case::tsproj_outside("in/a.tsproj", TSPROJ, r"..\out\p.plcproj", "P6015")]
+#[case::xti("in/a.tsproj", TSPROJ_TO_XTI, "gone.xti", "P6012")]
+#[case::plcproj("in/p.plcproj", PLCPROJ, r"Gone\a.st", "P6004")]
+#[case::plcproj_outside("in/p.plcproj", PLCPROJ, r"..\out\a.st", "P6015")]
+fn load_when_named_path_is_bad_then_reported_on_text_that_names_it(
+    #[case] file: &str,
+    #[case] template: &str,
+    #[case] bad: &str,
+    #[case] code: &str,
+) {
+    let sln = SLN.replace('@', "a.tsproj");
+    let text = template.replace('@', bad);
+    let mut files = vec![(file, text.as_str())];
+    if file.ends_with(".tsproj") {
+        files.push(("in/s.sln", sln.as_str()));
+    }
+    let (dir, access) = tree(&files);
+    let start = match file.ends_with(".plcproj") {
+        true => "in/p.plcproj",
+        false => "in/s.sln",
+    };
+
+    let (_, diagnostics) = load(dir.path().join(start), &access);
+
+    assert_eq!(codes(&diagnostics), [code]);
+    assert!(diagnostics[0]
+        .primary
+        .file_id
+        .to_string()
+        .ends_with(file.trim_start_matches("in/")));
+    assert_eq!(reported_text(&diagnostics), bad);
+    if code == "P6015" {
+        assert!(diagnostics[0].primary.message.contains(bad));
+    }
+}
+
+#[spec_test(REQ_TPD_sources_013)]
+fn sources_spec_req_tpd_013_compile_entry_reported_where_named() {
+    let text = plcproj("missing.st");
+    let (dir, access) = tree(&[("in/p.plcproj", text.as_str()), ("in/main.st", MAIN)]);
+
+    let (_, diagnostics) = load(dir.path().join("in"), &access);
+
+    assert_eq!(reported_text(&diagnostics), "missing.st");
+}
+
+/// REQ-ARC-sources-002: A configuration file is looked for in the allowed
+/// folders only, and one that is a link to outside them is reported.
+#[spec_test(REQ_ARC_sources_002)]
+fn sources_spec_req_arc_002_configuration_file_in_allowed_folders() {
+    let (dir, access) = tree(&[
+        ("ironplc.toml", "profile = \"codesys\""),
+        ("in/plc/main.st", MAIN),
+    ]);
+    let paths = [dir.path().join("in/plc/main.st")];
+
+    // The command line finds the file above the allowed folder.
+    assert!(Configuration::for_paths(&paths).unwrap().file.is_some());
+    let found = Configuration::for_paths_within(&paths, &access).unwrap();
+    assert!(found.file.is_none());
+
+    fs::write(dir.path().join("in/ironplc.toml"), "profile = \"twincat\"").unwrap();
+    let found = Configuration::for_paths_within(&paths, &access).unwrap();
+    assert!(found.selection.profile.is_some());
+}
+
+#[cfg(unix)]
+#[test]
+fn for_paths_within_when_configuration_file_is_link_outside_then_p6015() {
+    let (dir, access) = tree(&[("out/secret", "x"), ("in/main.st", MAIN)]);
+    std::os::unix::fs::symlink(
+        dir.path().join("out/secret"),
+        dir.path().join("in/ironplc.toml"),
+    )
+    .unwrap();
+
+    let error = Configuration::for_paths_within(&[dir.path().join("in")], &access).unwrap_err();
+
+    assert_eq!(error.code, "P6015");
+    assert!(!error.primary.message.contains("out"));
 }

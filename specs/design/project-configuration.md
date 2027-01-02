@@ -65,6 +65,9 @@ names, the one a discovered project selects, and the default.
 - **REQ-PC-cli-003** The language server uses the file for the projects it
   loads, and reports a problem with it as a diagnostic on the file.
 
+The MCP server reads the file for a project it is given by path, as
+[REQ-ARC-mcp-017](mcp-server.md#projects-on-disk) says.
+
 The file is read when a project is loaded, and not again when it changes, as a
 project's manifests are. The user reloads the window after changing it.
 

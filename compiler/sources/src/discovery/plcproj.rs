@@ -14,7 +14,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use super::declared_path::{ambiguous_reason, resolve_declared_path, DeclaredPath};
+use super::reference::NamedAt;
 use super::{DiscoveredProject, NamedProject, ProjectType};
 use crate::file_access::FileAccess;
 use crate::libraries::{LibraryName, LibraryReference};
@@ -143,39 +143,11 @@ fn parse_plcproj(
     // (see `errors` field doc).
     for node in doc.descendants() {
         if node.is_element() && node.tag_name().name() == "Compile" {
-            if let Some(include) = node.attribute("Include") {
-                // Resolve relative to the .plcproj directory, ignoring case
-                // the way TwinCAT's filesystem does (`REQ-TPD-sources-004`).
-                let resolved = match resolve_declared_path(root_dir, include, access) {
-                    DeclaredPath::Found(path) if access.is_file(&path) => path,
-                    DeclaredPath::Outside(path) => {
-                        errors.push(access.outside(plcproj_path, &path));
-                        continue;
-                    }
-                    DeclaredPath::Found(path) | DeclaredPath::Missing(path) => {
-                        errors.push(unreadable_entry(
-                            plcproj_path,
-                            format!(
-                                "Referenced file does not exist: {} (resolved to {})",
-                                include,
-                                path.display()
-                            ),
-                        ));
-                        continue;
-                    }
-                    DeclaredPath::Ambiguous(candidates) => {
-                        errors.push(unreadable_entry(
-                            plcproj_path,
-                            format!(
-                                "Referenced file is ambiguous: {}",
-                                ambiguous_reason(include, &candidates)
-                            ),
-                        ));
-                        continue;
-                    }
-                };
-
-                files.push(resolved);
+            if let Some(include) = node.attribute_node("Include") {
+                match compiled_file(NamedAt::attribute(plcproj_path, include), access) {
+                    Ok(file) => files.push(file),
+                    Err(error) => errors.push(error),
+                }
             }
         }
     }
@@ -195,13 +167,20 @@ fn parse_plcproj(
     })
 }
 
-/// A `<Compile Include>` entry that does not resolve to one readable
-/// file, reported against the `.plcproj` that declares it.
-fn unreadable_entry(plcproj_path: &Path, message: String) -> Diagnostic {
-    Diagnostic::problem(
+/// The file a `<Compile Include>` entry names (`REQ-TPD-sources-004`).
+fn compiled_file(include: NamedAt, access: &FileAccess) -> Result<PathBuf, Diagnostic> {
+    let declared = include.text().to_string();
+    let named = include.resolve(&declared, access, Problem::CannotReadFile)?;
+    if access.is_file(&named.path) {
+        return Ok(named.path);
+    }
+    Err(named.named_at.problem(
         Problem::CannotReadFile,
-        Label::file(FileId::from_path(plcproj_path), message),
-    )
+        format!(
+            "Referenced file does not exist: {declared} (resolved to {})",
+            named.path.display()
+        ),
+    ))
 }
 
 /// The name a `.plcproj` goes by: its `<Name>` element, else the file stem.

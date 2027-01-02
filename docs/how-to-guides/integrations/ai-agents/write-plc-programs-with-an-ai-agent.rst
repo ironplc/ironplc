@@ -263,7 +263,7 @@ See Also
 --------------------------------------
 
 - :doc:`work-on-an-existing-project` — let the agent read a project on
-  disk, such as a TwinCAT solution
+  disk
 - :doc:`/quickstart/index` — step-by-step tutorial for writing your
   first IronPLC program
 - :doc:`/explanation/structured-text-basics` — Structured Text language

@@ -14,11 +14,14 @@ use ironplc_dsl::core::FileId;
 use ironplc_dsl::diagnostic::Diagnostic;
 use ironplc_parser::options::CompilerOptions;
 use ironplc_project::{CompileOutput, FileBackedProject, MemoryBackedProject, Project};
+use ironplc_sources::configuration::Configuration;
 use ironplc_sources::{FileAccess, LibraryName, Source};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
-use super::common::{parse_options, validate_sources, validation_diagnostic, SourceInput};
+use super::common::{
+    parse_options, parse_options_for_paths, validate_sources, validation_diagnostic, SourceInput,
+};
 
 /// The input fields that say which files and libraries a tool works on.
 #[derive(Debug, Default, Deserialize, JsonSchema)]
@@ -125,12 +128,14 @@ pub fn open_project<'a>(
         }
         (None, Some(paths)) => {
             let (paths, access) = validate_paths(paths, files.access)?;
-            let options = parse_options(options)?;
+            let configuration =
+                Configuration::for_paths_within(&paths, access).map_err(|problem| vec![problem])?;
+            let options = parse_options_for_paths(options, &configuration, &paths, access)?;
             let (project, load_diagnostics) = FileBackedProject::load(
                 &paths,
                 options,
                 &library_names(files.libraries),
-                &library_names(files.ignored_libraries),
+                &configuration.ignored_libraries(library_names(files.ignored_libraries)),
                 access,
             );
             Ok(OpenProject::from_disk(project, options, load_diagnostics))

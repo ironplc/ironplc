@@ -49,6 +49,10 @@ Options
    names it, which is reported as
    :doc:`P6015 </reference/compiler/problems/P6015>`.
 
+   Name a folder high enough to hold the project's
+   :doc:`configuration file </reference/compiler/project-configuration>`.
+   The server does not look for one above the folders you allow.
+
 ``--version``
    Print the version and exit.
 

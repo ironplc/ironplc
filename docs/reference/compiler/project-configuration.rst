@@ -4,7 +4,8 @@ Project Configuration
 
 A file named :file:`ironplc.toml` holds the options IronPLC reads a project
 with, such as the platform its code was written for. The Visual Studio Code
-extension, its build task and debugger, and :program:`ironplcc` all read it, so
+extension, its build task and debugger, :program:`ironplcc`, and
+:doc:`ironplcmcp </reference/mcp/index>` for a project on disk, all read it, so
 checking and compiling a project give the same result everywhere.
 
 .. code-block:: toml

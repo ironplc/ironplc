@@ -109,7 +109,7 @@ fn enumerate_files(path: &PathBuf, access: &FileAccess) -> Enumerated {
     // Before anything else looks at the path, so that a refusal tells nothing
     // about it.
     if access.is_outside(path) {
-        return Enumerated::failed(vec![access.outside(path, path)]);
+        return Enumerated::failed(vec![access.outside(path)]);
     }
 
     // Get the canonical path so that error messages are unambiguous

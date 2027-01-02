@@ -47,6 +47,7 @@ pub(crate) use declared_path::is_case_sensitive;
 mod fixtures;
 mod plcproj;
 mod profile;
+mod reference;
 mod sln;
 use plcproj::merge_plcproj_projects;
 pub use profile::{
@@ -159,7 +160,7 @@ pub fn discover_within(path: &Path, access: &FileAccess) -> Result<DiscoveredPro
     info!("Discovering project structure at: {}", path.display());
 
     if access.is_outside(path) {
-        return Err(access.outside(path, path));
+        return Err(access.outside(path));
     }
     if !access.exists(path) {
         return Err(Diagnostic::problem(
@@ -210,7 +211,7 @@ fn detect_beremiz(path: &Path, access: &FileAccess) -> Detection {
     };
 
     if access.is_outside(&plc_xml) {
-        return Detection::Failed(access.outside(path, &plc_xml));
+        return Detection::Failed(access.outside(&plc_xml));
     }
     if !access.is_file(&plc_xml) {
         return Detection::NotDetected;
@@ -289,7 +290,7 @@ fn detect_twincat(path: &Path, access: &FileAccess) -> Detection {
     };
 
     if access.is_outside(&manifest) {
-        return Detection::Failed(access.outside(path, &manifest));
+        return Detection::Failed(access.outside(&manifest));
     }
     match resolve_manifest(&manifest, access) {
         Ok(project) => Detection::Detected(Box::new(project)),

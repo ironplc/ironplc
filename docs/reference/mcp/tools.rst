@@ -41,7 +41,11 @@ gives either ``sources`` or ``paths``, never both:
    :doc:`/reference/compiler/ironplcc`.
 
 ``options`` (object, required)
-   Compiler options. Must include a ``profile`` field, a ``dialect``
+   Compiler options. With ``paths``, an option you leave out is the one in
+   the project's :doc:`configuration file
+   </reference/compiler/project-configuration>`, or what
+   :program:`ironplcc` uses when there is none, so ``{}`` checks a project
+   with its own options. With ``sources``, must include a ``profile`` field, a ``dialect``
    field, or both, each set to one of the identifiers returned by
    :literal:`list_options` (for example, ``iec61131-3-ed2``,
    ``iec61131-3-ed3``, ``twincat``). A ``dialect`` replaces only the

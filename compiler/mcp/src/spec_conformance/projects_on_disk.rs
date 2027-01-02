@@ -310,3 +310,39 @@ fn mcp_spec_req_arc_016_listings_leave_out_libraries() {
     assert_eq!(found.functions.len(), 1, "{:?}", found.diagnostics);
     assert!(found.types.iter().any(|t| t.name == "T_MaxString"));
 }
+
+/// REQ-ARC-mcp-017: With `paths`, an option is the call's, else the one
+/// `ironplc.toml` names, else what the project selects.
+#[spec_test(REQ_ARC_mcp_017)]
+fn mcp_spec_req_arc_017_project_names_options() {
+    let disk = Disk::with_reference("NotBundled");
+    let input = FilesInput {
+        libraries: vec!["Tc2_System".into()],
+        ..paths(&[disk.path("Plc")])
+    };
+    let check = |options: Value| {
+        let response =
+            tools::check::build_response(input.with_access(Some(&disk.access)), &options);
+        serde_json::to_value(response).unwrap()
+    };
+
+    // The project selects `twincat`, without which the source and the
+    // library do not compile.
+    assert_eq!(codes(&check(json!({}))), ["P6011"]);
+
+    let file = disk.path("Plc/ironplc.toml");
+    fs::write(&file, "ignore-library = [\"NotBundled\"]").unwrap();
+    assert_eq!(check(json!({}))["ok"], true);
+
+    fs::write(
+        &file,
+        "profile = \"iec61131-3-ed2\"\nignore-library = [\"NotBundled\"]",
+    )
+    .unwrap();
+    assert_eq!(check(json!({}))["ok"], false);
+    assert_eq!(check(json!({ "profile": "twincat" }))["ok"], true);
+
+    // A file that cannot be used stops the tool.
+    fs::write(&file, "profile = \"nothing\"").unwrap();
+    assert_every_tool_refuses(input.with_access(Some(&disk.access)), "P6014");
+}

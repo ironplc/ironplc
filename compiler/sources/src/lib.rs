@@ -55,6 +55,7 @@ pub mod file_type;
 pub mod libraries;
 pub mod loading;
 pub mod parsers;
+mod path_text;
 pub mod project;
 pub mod source;
 mod task_configuration;
@@ -66,7 +67,7 @@ pub use file_type::{FileType, Support};
 pub use libraries::LibraryName;
 pub use parsers::parse_source;
 pub use project::{SourceLibraries, SourceProject};
-pub use source::Source;
+pub use source::{text_of, Source};
 
 // Spec conformance testing infrastructure (test-only).
 #[cfg(test)]

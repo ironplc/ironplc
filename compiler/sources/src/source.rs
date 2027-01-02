@@ -130,12 +130,22 @@ impl Source {
     }
 }
 
+/// The text of `file`, a file a diagnostic is about but that is not one of the
+/// project's sources, such as a project file. `None` when it is not a file
+/// that can be read.
+pub fn text_of(file: &FileId) -> Option<String> {
+    let FileId::File(path) = file else {
+        return None;
+    };
+    read_file_content(Path::new(path.as_ref()), &FileAccess::unrestricted()).ok()
+}
+
 /// Read file content with encoding detection
 fn read_file_content(path: &Path, access: &FileAccess) -> Result<String, Diagnostic> {
     debug!("Reading file {}", path.display());
 
     let bytes = access.read(path).map_err(|e| match e {
-        AccessError::Outside => access.outside(path, path),
+        AccessError::Outside => access.outside(path),
         AccessError::Io(e) => diagnostic(Problem::CannotReadFile, path, e.to_string()),
     })?;
 

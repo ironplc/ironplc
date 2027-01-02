@@ -1,5 +1,6 @@
 //! Adapts data types between what is required by the compiler
 //! and the language server protocol.
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
@@ -462,21 +463,20 @@ fn map_diagnostic(
 
 /// Convert the diagnostic label into the LSP range type.
 fn map_label(label: &ironplc_dsl::diagnostic::Label, project: &dyn Project) -> lsp_types::Range {
-    let file_id = &label.file_id;
-    let contents = project.find(file_id);
-
-    if let Some(contents) = contents {
-        let contents = contents.as_string();
-        let start = LineColumn::from_offset(contents, label.location.start);
-        let end = LineColumn::from_offset(contents, label.location.end);
-        return lsp_types::Range::new(
-            lsp_types::Position::new(start.line, start.column),
-            lsp_types::Position::new(end.line, end.column),
-        );
-    }
+    // A file that is not a source of the project, such as a `.plcproj`, is
+    // read again to find where in it the problem is.
+    let contents = match project.find(&label.file_id) {
+        Some(source) => Cow::Borrowed(source.as_string()),
+        None if label.location.end > 0 => {
+            Cow::Owned(ironplc_sources::text_of(&label.file_id).unwrap_or_default())
+        }
+        None => Cow::Borrowed(""),
+    };
+    let start = LineColumn::from_offset(&contents, label.location.start);
+    let end = LineColumn::from_offset(&contents, label.location.end);
     lsp_types::Range::new(
-        lsp_types::Position::new(0, 0),
-        lsp_types::Position::new(0, 0),
+        lsp_types::Position::new(start.line, start.column),
+        lsp_types::Position::new(end.line, end.column),
     )
 }
 
