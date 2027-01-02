@@ -13,9 +13,10 @@ workflow, you can:
 
 - **check** your project for problems and get a second opinion on your code,
 - **run** your control logic on any computer — no TwinCAT runtime, license,
-  or PLC hardware required, and
+  or PLC hardware required,
 - keep using the **Beckhoff libraries** your project references, backed by
-  IronPLC's bundled compatibility libraries.
+  IronPLC's bundled compatibility libraries, and
+- **debug** it in VS Code, one line or one scan cycle at a time.
 
 .. toctree::
    :maxdepth: 1
@@ -23,6 +24,7 @@ workflow, you can:
    Check TwinCAT 3 Projects <check-twincat-projects>
    Run TwinCAT 3 Projects Without a PLC <run-twincat-projects>
    Use Beckhoff Libraries <use-beckhoff-libraries>
+   Debug TwinCAT 3 Projects <debug-twincat-projects>
 
 ------------------------------------
 What Works Today

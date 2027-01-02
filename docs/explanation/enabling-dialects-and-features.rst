@@ -48,11 +48,11 @@ Name the profile in a file called :file:`ironplc.toml` in the project's folder:
 
 .. code-block:: toml
 
-   profile = "twincat"
+   profile = "iec61131-3-ed3"
 
 Visual Studio Code and :program:`ironplcc` both read the file, so you choose
-the profile once. Opening a TwinCAT project in the editor creates the file for
-you. See :doc:`/reference/compiler/project-configuration` for every option the
+the profile once. When the type of a project says which profile it needs, opening
+the project in the editor creates the file for you. See :doc:`/reference/compiler/project-configuration` for every option the
 file takes.
 
 ---------------------------------

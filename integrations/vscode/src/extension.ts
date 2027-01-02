@@ -20,7 +20,7 @@ import {
   IronplcDebugConfigurationProvider,
 } from './debugAdapter';
 import { registerCustomRequests } from './customRequests';
-import { sourceExtensionsFromLanguages } from './debugAdapterLogic';
+import { CompilePathsResult, resolveCompileInputs, sourceExtensionsFromLanguages } from './debugAdapterLogic';
 import { registerFileStatusItem } from './fileStatusItem';
 import { MANIFEST_LANGUAGE_IDS } from './projectManifests';
 import { registerProfileStatusItem } from './profileStatusItem';
@@ -304,10 +304,19 @@ function registerDebugSupport(context: vscode.ExtensionContext, compilerPath: st
   const languages = context.extension.packageJSON?.contributes?.languages ?? [];
   const sourceExtensions = sourceExtensionsFromLanguages(languages);
 
+  // The language server knows which project a file belongs to.
+  const compileInputs = (program: string) => resolveCompileInputs(program, async (file) => {
+    if (!client?.isRunning()) {
+      return {};
+    }
+    const uri = client.code2ProtocolConverter.asUri(vscode.Uri.file(file));
+    return client.sendRequest<CompilePathsResult>('ironplc/compilePaths', { uri });
+  });
+
   context.subscriptions.push(
     vscode.debug.registerDebugConfigurationProvider(
       IRONPLC_DEBUG_TYPE,
-      new IronplcDebugConfigurationProvider(compilerPath, showProblem, log, sourceExtensions),
+      new IronplcDebugConfigurationProvider(compilerPath, showProblem, log, sourceExtensions, compileInputs),
     ),
   );
 

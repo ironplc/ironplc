@@ -9,8 +9,8 @@ checking and compiling a project give the same result everywhere.
 
 .. code-block:: toml
 
-   profile = "twincat"
-   ignore-library = ["Tc3_Module"]
+   profile = "iec61131-3-ed3"
+   allow-c-style-comments = true
 
 -----------------
 Where the File Is
@@ -19,11 +19,12 @@ Where the File Is
 Put the file in the project's folder. IronPLC uses the nearest
 :file:`ironplc.toml`: in the folder it reads, or in the closest folder above it.
 
-When you open a TwinCAT project in the editor and it has no
-:file:`ironplc.toml`, IronPLC creates one beside the :file:`.sln` or
-:file:`.plcproj`, with the ``twincat`` profile. It never changes a file that
-exists, and :program:`ironplcc` never creates one. Commit the file so that
-everyone who works on the project gets the same results.
+When you open a project in the editor, its type says which profile it needs, and
+it has no :file:`ironplc.toml`, IronPLC creates one that names that profile. The
+page of each :doc:`source format <source-formats/index>` says which profile its
+projects get. IronPLC never changes an :file:`ironplc.toml` that exists, and
+:program:`ironplcc` never creates one. Commit the file so that everyone who
+works on the project gets the same results.
 
 Reload the editor window after changing the file.
 
@@ -73,7 +74,7 @@ ignore-library
 :Type: Array of strings
 
 The libraries that the project file references but that the project uses nothing
-from, for example ``["Tc3_Module"]``. A reference to one activates nothing and
+from, for example ``["MyLibrary"]``. A reference to one activates nothing and
 reports nothing. Names match exactly.
 
 .. include:: /includes/ignore-library-risk.rst

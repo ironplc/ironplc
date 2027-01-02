@@ -68,6 +68,8 @@ pub struct LspProject {
     /// Makes the project anew for the paths being loaded, whose profile
     /// depends on them. `None` keeps the project given at construction.
     factory: Option<ProjectFactory>,
+    /// The paths the project was loaded from.
+    loaded_paths: Vec<PathBuf>,
 }
 
 impl LspProject {
@@ -82,6 +84,7 @@ impl LspProject {
             configuration_file: None,
             load_diagnostics: Vec::new(),
             factory: None,
+            loaded_paths: Vec::new(),
         }
     }
 
@@ -96,6 +99,7 @@ impl LspProject {
             configuration_file: None,
             load_diagnostics: Vec::new(),
             factory: None,
+            loaded_paths: Vec::new(),
         }
     }
 

@@ -1,6 +1,7 @@
 //! The language server's own requests, which the Language Server Protocol
 //! does not define: `ironplc/disassemble`; `ironplc/fileStatus`, which says
-//! whether a file is checked; `ironplc/profile`, which says which profile the
+//! whether a file is checked; `ironplc/compilePaths`, which says what to
+//! compile to run a file; `ironplc/profile`, which says which profile the
 //! project is checked with; `ironplc/run`, `ironplc/step` and `ironplc/stop`,
 //! which run a program for the VS Code extension; and `ironplc/variableList`
 //! and `ironplc/variableHistory`, which show it.
@@ -26,6 +27,7 @@ pub(crate) fn respond(project: &mut LspProject, request: &Request) -> Option<Res
     let params = &request.params;
     let response = match request.method.as_str() {
         "ironplc/disassemble" => Response::new_ok(id, disassemble(params)),
+        "ironplc/compilePaths" => Response::new_ok(id, compile_paths(project, params)),
         "ironplc/fileStatus" => Response::new_ok(id, file_status(project, params)),
         "ironplc/profile" => Response::new_ok(id, profile(project)),
         "ironplc/run" => Response::new_ok(id, run(project, params)),
@@ -47,6 +49,15 @@ fn disassemble(params: &Value) -> Value {
     match uri.map_err(|_| ()).and_then(|uri| to_path_buf(&uri)) {
         Ok(path) => disassemble_file(&path),
         Err(()) => json!({"error": "Invalid URI"}),
+    }
+}
+
+/// What to compile to run the code of the file that `uri` names
+/// (`REQ-TPD-cli-009`).
+fn compile_paths(project: &LspProject, params: &Value) -> Value {
+    match Uri::from_str(params["uri"].as_str().unwrap_or("")) {
+        Ok(uri) => json!({"paths": project.compile_paths(&uri)}),
+        Err(_) => json!({"error": "Invalid URI"}),
     }
 }
 

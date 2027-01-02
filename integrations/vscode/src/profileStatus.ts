@@ -27,7 +27,7 @@ export interface ProfileStatus {
 const REASONS: Record<ActiveProfile['source'], string> = {
   given: 'Set by the editor.',
   configuration: 'Set by the project\'s ironplc.toml.',
-  project: 'Chosen because the workspace has a TwinCAT project.',
+  project: 'Chosen from the type of the project.',
   default: 'The default. To use another, name it in an ironplc.toml file in the project\'s folder.',
 };
 

@@ -125,10 +125,10 @@ struct FileArgs {
     files: Vec<PathBuf>,
 
     /// Select the target: its language dialect, behavior policies and base
-    /// set. Defaults to what the project's ironplc.toml names, then to twincat
-    /// for a TwinCAT project (.sln or .plcproj), and otherwise to
-    /// iec61131-3-ed2. --dialect, --allow-*, --policy-* and --base-set then
-    /// change what it selected.
+    /// set. Defaults to the one the project's ironplc.toml names, then to the
+    /// one for the type of the project, and otherwise to iec61131-3-ed2.
+    /// --dialect, --allow-*, --policy-* and --base-set then change what it
+    /// selected.
     #[arg(long)]
     profile: Option<ClapProfile>,
 

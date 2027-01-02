@@ -121,7 +121,7 @@ Options
 
    .. include:: /includes/automatic-profile.rst
 
-   One TwinCAT project among the paths is enough. See
+   One profile applies to all the paths of a command. See
    :doc:`/explanation/enabling-dialects-and-features` for details.
 
 ``--dialect`` *DIALECT*

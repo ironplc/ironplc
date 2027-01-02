@@ -71,6 +71,7 @@ impl LspProject {
     /// The paths decide the profile, so the options are selected again
     /// (`REQ-TPD-cli-006`).
     fn load(&mut self, paths: &[&Path]) {
+        self.loaded_paths = paths.iter().map(|path| path.to_path_buf()).collect();
         if let Some(factory) = &self.factory {
             let new = factory(paths);
             self.wrapped = new.project;
@@ -110,6 +111,26 @@ impl LspProject {
         !is_twincat_manifest(path)
             && (!is_read_through_manifest(path)
                 || self.wrapped.find(&FileId::from_path(path)).is_some())
+    }
+
+    /// The paths to compile to run the code of the file at `uri`
+    /// (`REQ-TPD-cli-009`).
+    ///
+    /// A file read only through a manifest is compiled with its project,
+    /// which is what the loaded paths name. When the loaded project does not
+    /// list it, there is nothing to compile. Any other file is compiled on
+    /// its own.
+    pub(crate) fn compile_paths(&self, uri: &Uri) -> Vec<PathBuf> {
+        let Ok(path) = to_path_buf(uri) else {
+            return Vec::new();
+        };
+        if !is_read_through_manifest(&path) {
+            vec![path]
+        } else if self.is_read(&path) {
+            self.loaded_paths.clone()
+        } else {
+            Vec::new()
+        }
     }
 
     /// Whether the file at `uri` is checked, and if not, why

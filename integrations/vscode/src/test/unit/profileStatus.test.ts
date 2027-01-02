@@ -24,7 +24,7 @@ suite('describeProfile', () => {
       configurationFile: null,
     });
 
-    assert.ok(status.tooltip.includes('has a TwinCAT project'));
+    assert.ok(status.tooltip.includes('type of the project'));
     assert.ok(!status.tooltip.includes('Select to open'));
   });
 

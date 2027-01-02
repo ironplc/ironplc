@@ -25,13 +25,13 @@ that name:
 
 .. code-block:: toml
 
-   profile = "beckhoff"
+   profile = "my-plc"
 
 To fix this error, use a value the option takes:
 
 .. code-block:: toml
 
-   profile = "twincat"
+   profile = "iec61131-3-ed3"
 
 An ``allow-*`` option takes only ``true``, because it enables a feature and never
 disables one. The following also generates error P6014:
