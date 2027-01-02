@@ -239,7 +239,7 @@ ironplcc check --dialect twincat MySolution path/to/TcUnit
 - TcUnit's own references activate IronPLC's bundled compatibility libraries, as
   they do for any TwinCAT project.
 - On success the command prints nothing, like any `check`.
-- If the user forgets `path/to/TcUnit`, P6011 names the missing `TcUnit` library.
+- If the user forgets `path/to/TcUnit`, P6016 names the missing `TcUnit` library.
   Its documentation page gets a TcUnit example of the fix.
 - A problem reported inside TcUnit's own files means IronPLC cannot compile
   TcUnit 1.3.1. That is an IronPLC defect, not the user's.

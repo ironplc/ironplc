@@ -126,7 +126,7 @@ fn codes_of_project_chain(type_name: &str) -> Vec<String> {
     assert!(
         errors
             .iter()
-            .all(|error| error.code == ironplc_problems::Problem::LibraryNotFound.code()),
+            .all(|error| error.code == ironplc_problems::Problem::TwinCatLibraryNotFound.code()),
         "unexpected discovery errors: {errors:?}"
     );
     project

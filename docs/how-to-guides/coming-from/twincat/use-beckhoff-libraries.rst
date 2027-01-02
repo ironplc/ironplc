@@ -47,7 +47,7 @@ functions and constants each one provides.
 
 If your project references a library that IronPLC does not bundle, the
 check stops with problem
-:doc:`P6011 </reference/compiler/problems/P6011>` naming the library, so
+:doc:`P6016 </reference/compiler/problems/P6016>` naming the library, so
 you know immediately which dependency is missing rather than getting a
 cascade of undefined-symbol errors.
 
@@ -57,7 +57,7 @@ Ignore a Library Your Project Does Not Use
 
 A project file sometimes references a library that the project's code never
 uses. If IronPLC does not bundle that library, the reference alone stops the
-check with P6011. When you know the project uses nothing from the library,
+check with P6016. When you know the project uses nothing from the library,
 name it with ``--ignore-library``:
 
 .. code-block:: shell

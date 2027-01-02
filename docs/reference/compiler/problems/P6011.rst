@@ -4,9 +4,8 @@ P6011
 
 .. problem-summary:: P6011
 
-This error occurs when a compatibility library is activated by name — either
-explicitly with ``--library <name>`` or by a project file reference — but no
-library of that exact name can be found.
+This error occurs when a compatibility library is activated by name with
+``--library``, but no library of that exact name can be found.
 
 Library names are matched strictly and case-sensitively, so that the compiler
 never silently binds the wrong library. The diagnostic names the missing
@@ -25,15 +24,10 @@ To fix this error:
 - Check the spelling and capitalization of the library name.
 - Confirm the library is installed where the compiler looks for libraries.
 - Remove the activation if the library is not required.
-- If the reference names another project (a user library) rather than a
-  bundled library, name that project on the command line as well, for example
-  ``ironplcc check app lib``. A project loaded alongside satisfies a reference
-  to its name, taken from the ``<Name>`` in its ``.plcproj``.
-- If a project file references the library but your project uses nothing
-  from it, name the library with ``--ignore-library``, for example
-  ``ironplcc check --ignore-library Tc3_Module MyProject``. The reference
-  then activates nothing and reports nothing. To do the same in the editor
-  and for everyone, add the name to ``ignore-library`` in the project's
-  :file:`ironplc.toml` (:doc:`/reference/compiler/project-configuration`).
 
-.. include:: /includes/ignore-library-risk.rst
+See Also
+--------
+
+- :doc:`/reference/compatibility-libraries/index` — the libraries IronPLC
+  bundles
+- :doc:`/reference/compiler/ironplcc` — the ``--library`` option

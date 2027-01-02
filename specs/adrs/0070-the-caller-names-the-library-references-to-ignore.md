@@ -2,6 +2,12 @@
 
 status: proposed
 date: 2026-12-11
+amended: 2027-01-02 (a project file\'s reference reports P6016)
+
+> **Amended 2027-01-02.** A library that a project file references and IronPLC
+> does not bundle is now P6016, a code of its own, because what the user does
+> about it differs from a mistyped `--library`. Read P6011 below as P6016 where
+> it speaks of a reference.
 
 ## Context and Problem Statement
 

@@ -1,0 +1,50 @@
+=====
+P6015
+=====
+
+.. problem-summary:: P6015
+
+This error occurs when a TwinCAT project names a file that IronPLC cannot find:
+
+- a ``<Compile>`` entry in a :file:`.plcproj` names a source file that does not
+  exist;
+- a :file:`.tsproj` names a :file:`.plcproj` that does not exist; or
+- the name matches more than one file or folder that differ only in case, so it
+  is not clear which one the project means.
+
+IronPLC reports the error on the project file, because that is where the name
+is. It still checks every file that it found, but it compiles nothing: the
+program would be missing a part.
+
+A name that differs from the file on disk only in case is not an error. See
+:ref:`File Names and Case <twincat-file-names-and-case>`.
+
+Example
+-------
+
+The following entry generates error P6015 when :file:`FB_Valve.TcPOU` is not in
+the :file:`POUs` folder:
+
+.. code-block:: xml
+
+   <Compile Include="POUs\FB_Valve.TcPOU">
+     <SubType>Code</SubType>
+   </Compile>
+
+A file is often missing because it was renamed or deleted outside TwinCAT XAE,
+or was never added to version control.
+
+To fix this error:
+
+- Restore the file at the path the message names.
+- If the project no longer needs the file, remove it from the project in
+  TwinCAT XAE, which removes the entry.
+- If the name matches several files, rename or delete the ones that do not
+  belong to the project.
+
+See Also
+--------
+
+- :doc:`P6012` — a solution or project file that does not lead to a PLC project
+- :doc:`/reference/compiler/source-formats/twincat` — how IronPLC finds a
+  project's files

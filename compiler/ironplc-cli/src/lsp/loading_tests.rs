@@ -169,7 +169,7 @@ fn cli_spec_req_tpd_003_load_problem_reported_on_manifest_until_loaded_again() {
     let published = server.receive_publishes(1);
     assert_eq!(
         codes(&published[&manifest]),
-        [code(Problem::LibraryNotFound)]
+        [code(Problem::TwinCatLibraryNotFound)]
     );
 
     server.send_notification::<DidChangeTextDocument>(DidChangeTextDocumentParams {
@@ -186,7 +186,7 @@ fn cli_spec_req_tpd_003_load_problem_reported_on_manifest_until_loaded_again() {
     let published = server.receive_publishes(2);
     assert_eq!(
         codes(&published[&manifest]),
-        [code(Problem::LibraryNotFound)]
+        [code(Problem::TwinCatLibraryNotFound)]
     );
     assert!(published[&UriKey::from_uri(&main)].diagnostics.is_empty());
 }
@@ -208,7 +208,7 @@ fn cli_spec_req_tpd_004_problems_published_at_start() {
     let manifest = UriKey::from_uri(&file_uri(&dir.path().join("Plc.plcproj")));
     assert_eq!(
         codes(&published[&manifest]),
-        [code(Problem::CannotReadFile)]
+        [code(Problem::TwinCatProjectFileNotFound)]
     );
     let main = UriKey::from_uri(&file_uri(&dir.path().join("MAIN.TcPOU")));
     assert_eq!(codes(&published[&main]), [code(Problem::VariableUndefined)]);
@@ -231,12 +231,18 @@ fn cli_spec_req_tpd_005_opening_manifest_loads_project_when_none_loaded() {
     open(&mut server, &first_manifest, "");
     let published = server.receive_publishes(1);
     let key = UriKey::from_uri(&file_uri(&first_manifest));
-    assert_eq!(codes(&published[&key]), [code(Problem::LibraryNotFound)]);
+    assert_eq!(
+        codes(&published[&key]),
+        [code(Problem::TwinCatLibraryNotFound)]
+    );
 
     // The second manifest is not loaded, so the first project stays.
     open(&mut server, &second_manifest, "");
     let published = server.receive_publishes(2);
-    assert_eq!(codes(&published[&key]), [code(Problem::LibraryNotFound)]);
+    assert_eq!(
+        codes(&published[&key]),
+        [code(Problem::TwinCatLibraryNotFound)]
+    );
     let status = file_status(&mut server, &first_main);
     assert_eq!(status["status"], "checked");
 }
@@ -270,7 +276,7 @@ fn assert_unresolvable(published: &HashMap<UriKey, PublishDiagnosticsParams>, di
     let key = UriKey::from_uri(&file_uri(&dir.join("Solution.sln")));
     assert_eq!(
         codes(&published[&key]),
-        [code(Problem::ProjectManifestUnresolvable)]
+        [code(Problem::TwinCatProjectUnresolvable)]
     );
 }
 

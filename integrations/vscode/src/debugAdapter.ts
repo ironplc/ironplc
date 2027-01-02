@@ -122,7 +122,7 @@ implements vscode.DebugConfigurationProvider {
     const inputs = await this.compileInputs(program);
     if (inputs.length === 0) {
       this.log.appendLine(`Cannot debug "${program}": the open project does not list it.`);
-      this.reportProblem(ProblemCode.DebugFileNotInProject, `"${program}" — open the folder that holds its project.`);
+      this.reportProblem(ProblemCode.DebugTwinCatFileNotInProject, `"${program}" — open the folder that holds the .sln or .plcproj of its project.`);
       return undefined;
     }
     const result = await this.compile(inputs, output);

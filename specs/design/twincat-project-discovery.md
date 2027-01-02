@@ -60,7 +60,7 @@ named by a manifest are unaffected.
   used, under its on-disk name.
 - **REQ-TPD-sources-003** When a component matches more than one entry ignoring
   case and none exactly, the declared path is ambiguous and is reported as an
-  error naming the candidates: P6004 for a `<Compile Include>`, P6012 for a
+  error naming the candidates: P6015 for a `<Compile Include>`, P6012 for a
   `.sln` or `.tsproj` reference. Two such entries cannot exist side by side on
   Windows, so TwinCAT itself never sees this layout and IronPLC does not guess.
 - **REQ-TPD-sources-004** The same resolution applies to every declared path in
@@ -88,8 +88,8 @@ named by a manifest are unaffected.
   problem is on.
 
 A declared path that matches nothing, exactly or ignoring case, is reported as
-before (P6004 for a `<Compile Include>`, P6012 for a `.sln`, `.tsproj` or
-`.xti` reference).
+an error on the file that names it: P6015 for a `<Compile Include>` or a
+`.plcproj`, P6012 for a `.tsproj`, `.tspproj` or `.xti`.
 
 No warning is reported for a path resolved ignoring case: the compiler does not
 produce warnings ([ADR-0039](../adrs/0039-compiler-does-not-produce-warnings.md)),

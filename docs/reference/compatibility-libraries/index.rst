@@ -26,8 +26,9 @@ A compatibility library may be a *library definition*, whose entries run
 IronPLC's own standard operations under the vendor's declarations, rather
 than a library written in Structured Text. ``Tc2_Standard`` is one.
 
-Referencing a library that IronPLC does not bundle reports problem
-:doc:`P6011 </reference/compiler/problems/P6011>`. Library names are
+A project that references a library IronPLC does not bundle reports problem
+:doc:`P6016 </reference/compiler/problems/P6016>`, and ``--library`` with such a
+name reports :doc:`P6011 </reference/compiler/problems/P6011>`. Library names are
 matched exactly and case-sensitively. A reference named with
 ``--ignore-library`` activates nothing and reports nothing; see
 :doc:`/how-to-guides/coming-from/twincat/use-beckhoff-libraries`.

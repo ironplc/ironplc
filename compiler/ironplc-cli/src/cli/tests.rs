@@ -205,7 +205,7 @@ fn check_when_plcproj_has_valid_and_missing_entries_then_semantic_error_still_su
 
 #[test]
 fn check_when_plcproj_references_unbundled_library_then_still_runs_analysis() {
-    // A project referencing a library IronPLC doesn't bundle (P6011)
+    // A project referencing a library IronPLC doesn't bundle (P6016)
     // must not prevent analysis of the project's own files -- same
     // reasoning as the missing-.plcproj-entry case above, for the
     // other kind of discovery-time diagnostic.
@@ -231,7 +231,7 @@ fn check_when_plcproj_references_unbundled_library_then_still_runs_analysis() {
     let err = result.unwrap_err();
     assert!(
         problem_count(&err) >= 2,
-        "expected the P6011 discovery problem AND a semantic problem, got: {err}"
+        "expected the P6016 discovery problem AND a semantic problem, got: {err}"
     );
 }
 
@@ -370,10 +370,10 @@ fn tokenize_xml_when_valid_syntax_then_ok() {
 #[test]
 fn compile_when_plcproj_references_unbundled_library_then_error_and_no_container() {
     // Codegen runs only on a project with no problems at all. A
-    // discovery-time diagnostic (P6011, unbundled library) fails the
+    // discovery-time diagnostic (P6016, unbundled library) fails the
     // command AND suppresses the container: a failing command must
     // not leave behind a deployable artifact, even when the program
-    // never calls anything from the unbundled library. (If P6011
+    // never calls anything from the unbundled library. (If P6016
     // should ever stop blocking compilation, the fix is diagnostic
     // severities -- make it a warning -- not a codegen exception.)
     let dir = tempfile::TempDir::new().unwrap();

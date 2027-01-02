@@ -725,7 +725,7 @@ names when `Tc2_Standard` is referenced, which the maintainer adopted on
 A library definition is activated as a compatibility library is: by a
 reference in a discovered project file, or by `--library`
 (REQ-CL-sources-005). IronPLC bundles `Tc2_Standard`, so a reference to it is
-not P6011.
+not P6016.
 
 - **REQ-BSD-sources-002** A reference to `Tc2_Standard`, from a project file
   or from `--library`, activates the `Tc2_Standard` definition and yields no
@@ -852,7 +852,7 @@ requirement marker.
 TcUnit 1.3.1 references `Tc2_Standard`, `Tc2_System`, `Tc2_Utilities`,
 `SysFile` and `SysDir` ([tcunit-support.md](tcunit-support.md)).
 
-- `ironplcc check --profile twincat TcUnit` reports no P6011 for
+- `ironplcc check --profile twincat TcUnit` reports no P6016 for
   `Tc2_Standard` and no P4023. `LEN(STR := s)` binds to the `Tc2_Standard`
   definition's `LEN`, and runs the operation `LEN(s)` runs today, on `s`
   converted to `STRING(255)`. The other references are diagnosed as before.

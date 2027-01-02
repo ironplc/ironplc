@@ -364,7 +364,7 @@ fn outside_project(path: &Path, manifests: &[&str]) -> Diagnostic {
         .collect::<Vec<_>>()
         .join(" or ");
     Diagnostic::problem(
-        Problem::FileOutsideProject,
+        Problem::TwinCatFileOutsideProject,
         Label::file(
             FileId::from_path(path),
             format!("File named directly; it is read only through a {manifests} that lists it"),

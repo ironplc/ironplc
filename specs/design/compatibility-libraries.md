@@ -496,7 +496,8 @@ an unimplemented function reach execution.
 - **REQ-CL-sources-004** If a project references a library IronPLC does not
   bundle, the compiler emits a diagnostic that names the missing library (rather
   than failing silently), so the resulting `undefined symbol` errors are
-  explained.
+  explained. A reference in a TwinCAT project is P6016, and an explicit
+  `--library` request is P6011.
 
 ### Reference matching
 
