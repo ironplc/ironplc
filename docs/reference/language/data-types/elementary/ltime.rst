@@ -57,8 +57,7 @@ whether the count is signed, so the behavior policy
    * - ``unsigned-ns``
      - ``LTIME#0ms`` to ``LTIME#213503d23h34m33s709.551615ms``, about
        584 years
-     - the ``twincat``, ``codesys`` and ``rusty`` profiles, as TwinCAT is
-       observed to store it
+     - the ``twincat``, ``codesys`` and ``rusty`` profiles
 
 A literal outside the selected range is reported as
 :doc:`P2039 </reference/compiler/problems/P2039>`. A :doc:`time`, which

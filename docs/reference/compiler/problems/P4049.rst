@@ -242,7 +242,7 @@ The following code will generate error P4049:
    END_PROGRAM
 
 A reference equals ``NULL`` or another reference, never a number. This
-applies to a CODESYS ``POINTER TO`` as well: ``p <> 0`` is an error, in every
+applies to a ``POINTER TO`` as well: ``p <> 0`` is an error, in every
 dialect.
 
 To fix this error, compare the reference with ``NULL``:
@@ -351,9 +351,9 @@ enabled:
        counter := counter + 1;
    END_PROGRAM
 
-IEC 61131-3 defines no arithmetic on the bit-string types. CODESYS, TwinCAT and
-RuSTy treat a bit string as the unsigned integer of its width, and IronPLC
-does the same with ``--allow-bit-string-arithmetic``. See
+IEC 61131-3 defines no arithmetic on the bit-string types. With
+``--allow-bit-string-arithmetic``, an extension, a bit string is treated as the
+unsigned integer of its width. See
 :doc:`/explanation/enabling-dialects-and-features` for how to enable it.
 
 Without the flag, declare the variable as an unsigned integer of the same

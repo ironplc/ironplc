@@ -1,3 +1,5 @@
+.. Checked against TwinCAT 3.1.4024.
+
 - A qualifier appears at most once, and there is at most one access
   specifier (``PUBLIC``, ``PRIVATE``, ``PROTECTED``, ``INTERNAL``).
 - The access specifier comes first, before ``FINAL``, ``ABSTRACT`` and

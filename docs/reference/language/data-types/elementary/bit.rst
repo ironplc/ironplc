@@ -11,13 +11,13 @@ or union and the variables of a function block.
    :widths: 30 70
 
    * - **Size**
-     - 1 bit in CODESYS and TwinCAT; IronPLC stores it as a :doc:`bool`
+     - 1 bit in a structure on the platforms that have it; IronPLC stores it as a :doc:`bool`
    * - **Values**
      - ``TRUE``, ``FALSE``
    * - **Default**
      - ``FALSE``
    * - **IEC 61131-3**
-     - Not part of the standard (CODESYS and TwinCAT)
+     - Not part of the standard (extension)
    * - **Support**
      - Supported with ``--allow-bit-type``
 
@@ -68,10 +68,10 @@ generic type, such as ``ANY_BIT``, is.
 Memory layout
 -------------
 
-CODESYS and TwinCAT pack ``BIT`` members declared one after another into
+The platforms that have ``BIT`` pack its members declared one after another into
 bytes. IronPLC does not yet: it stores each ``BIT`` as a :doc:`bool`, so the
 value is the same, but ``SIZEOF`` of a structure with several ``BIT`` members
-is larger than in CODESYS or TwinCAT.
+is larger than on those platforms.
 
 See Also
 --------

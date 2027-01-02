@@ -197,6 +197,17 @@ profile beside the :file:`.sln` or :file:`.plcproj`. When several folders or
 paths are read together, one TwinCAT project among them selects the profile for
 all of them. To use another profile, name it in the file or with ``--profile``.
 
+-------------------------
+Properties and Type Sizes
+-------------------------
+
+A property in a :file:`.TcPOU` is a ``<Property>`` element with ``<Get>`` and
+``<Set>`` children. IronPLC reads it as the
+:doc:`property </reference/language/object-orientation/property>` it declares.
+
+:doc:`SIZEOF </reference/extension-library/functions/sizeof>` of a type's name is
+the size TwinCAT gives the type, so a buffer sized from it matches TwinCAT's.
+
 -----------------
 Project Discovery
 -----------------

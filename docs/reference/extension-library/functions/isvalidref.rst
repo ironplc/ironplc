@@ -9,7 +9,7 @@ target.
    :widths: 30 70
 
    * - **IEC 61131-3**
-     - Not part of the standard (Beckhoff TwinCAT / CODESYS extension)
+     - Not part of the standard (extension)
    * - **Support**
      - Supported (requires ``--allow-reference-to``)
 
@@ -36,7 +36,7 @@ Description
 </reference/language/data-types/derived/reference-types>` variable currently
 refers to a valid target. It returns ``TRUE`` once the reference has been bound
 with ``REF=`` and ``FALSE`` while it is unbound (null). It is not part of the
-IEC 61131-3 standard but is a Beckhoff TwinCAT / CODESYS extension, typically
+IEC 61131-3 standard but is an extension, typically
 used to guard a dereference so that reading or writing through an unbound
 reference is avoided.
 

@@ -9,8 +9,11 @@ Links, and sections that only list them, may name a vendor: they are how a
 reader gets to that vendor's page. So may the profile that a playground example
 runs with, which the reader does not see.
 
-Files that named a vendor before this check existed are listed in
-vendor_neutral_allowlist.txt. Remove a file from it when the file is rewritten.
+A profile's name, such as ``codesys``, is a value an IronPLC option takes, so it
+is allowed anywhere.
+
+There is no list of pages to skip for now: rewrite the text, or move it to the
+vendor's page.
 """
 
 import re
@@ -22,30 +25,35 @@ from sphinx.util import logging
 
 logger = logging.getLogger(__name__)
 
-ALLOWLIST_FILENAME = 'vendor_neutral_allowlist.txt'
-
-# What a general page does not name: a vendor or its product, the profile that
-# emulates it, and the file types only it uses.
+# What a general page does not name: a vendor or its product, and the file types
+# only it uses.
 VENDOR_NAMES = re.compile(
     r'TwinCAT|Beckhoff|CODESYS|Beremiz|RuSTy|Open Industry Project'
-    r'|(?<![\w-])(?:twincat|codesys|rusty|oip)(?![\w-])'
     r'|\.(?:sln|plcproj|tsproj|tspproj|xti|Tc[A-Z]{3})(?!\w)'
 )
 
-# Pages about one vendor, or whose subject is how platforms compare. A name
-# ending in "/" is a folder. This is not where a general page goes to be
-# exempt: split the page instead.
+# Pages that may name a vendor, because of what they are about. A name ending in
+# "/" is a folder. Add a page only when its whole subject is one of these.
 VENDOR_PAGES = (
-    'explanation/ironplc-ecosystem.rst',
-    'explanation/why-profiles.rst',
+    # One vendor, or one source format.
     'how-to-guides/coming-from/',
-    'how-to-guides/index.rst',
     'how-to-guides/integrations/open-industry-project/',
     'reference/base-sets/',
     'reference/compatibility-libraries/',
     'reference/compiler/oip-profile.rst',
     'reference/compiler/problems/P0009.rst',
-    'reference/compiler/source-formats/twincat.rst',
+    'reference/compiler/problems/P6012.rst',
+    'reference/compiler/problems/P6013.rst',
+    'reference/compiler/problems/P9005.rst',
+    'reference/compiler/source-formats/',
+    # What sets platforms apart, or what each profile selects.
+    'explanation/enabling-dialects-and-features.rst',
+    'explanation/ironplc-ecosystem.rst',
+    'explanation/why-profiles.rst',
+    # Lists of what IronPLC supports, for a reader who looks for their product.
+    'how-to-guides/index.rst',
+    'index.rst',
+    'reference/editor/overview.rst',
     'trademarks.rst',
 )
 
@@ -95,12 +103,6 @@ def _source(node):
     return source, line
 
 
-def _load_allowlist():
-    text = (Path(__file__).parent / ALLOWLIST_FILENAME).read_text(encoding='utf-8')
-    lines = (line.split('#', 1)[0].strip() for line in text.splitlines())
-    return {line for line in lines if line}
-
-
 def find_vendor_names(doctree, srcdir):
     """The first vendor name in each source file of `doctree`, by file."""
     found = {}
@@ -115,9 +117,16 @@ def find_vendor_names(doctree, srcdir):
     return found
 
 
+def _is_vendor_page(file):
+    return any(
+        file.startswith(page) if page.endswith('/') else file == page
+        for page in VENDOR_PAGES
+    )
+
+
 def check_vendor_names(app, exception):
     # Runs on every build. Sphinx skips env-check-consistency when no page
-    # changed, which would miss a change to the allowlist.
+    # changed, which would miss a change to this check.
     if exception:
         return
 
@@ -128,9 +137,8 @@ def check_vendor_names(app, exception):
         for file, where in find_vendor_names(env.get_doctree(docname), srcdir).items():
             found.setdefault(file, where)
 
-    allowlist = _load_allowlist()
     for file, (name, line) in sorted(found.items()):
-        if file.startswith(VENDOR_PAGES) or file in allowlist:
+        if _is_vendor_page(file):
             continue
         logger.warning(
             f'a general page names "{name}". Describe the concept and link to '
@@ -138,11 +146,6 @@ def check_vendor_names(app, exception):
             f'Time" in specs/steering/doc-standards.md.',
             location=(str(srcdir / file) + (f':{line}' if line else '')),
             type='ironplc', subtype='vendor_name',
-        )
-    for file in sorted(allowlist - found.keys()):
-        logger.warning(
-            f'{file} no longer names a vendor; remove it from {ALLOWLIST_FILENAME}',
-            type='ironplc', subtype='vendor_allowlist_stale',
         )
 
 

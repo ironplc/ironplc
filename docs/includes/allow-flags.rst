@@ -53,15 +53,14 @@
    :doc:`/reference/language/data-types/derived/reference-types`.
 
 ``--allow-reference-to``
-   Allow the Beckhoff TwinCAT / CODESYS ``REFERENCE TO`` reference type and the
-   ``REF=`` binding operator. This is the TwinCAT/CODESYS-facing alternative to
-   ``--allow-ref-to``: the two describe the same underlying reference but with
+   Allow the ``REFERENCE TO`` reference type and the ``REF=`` binding operator.
+   This is an alternative to ``--allow-ref-to``: the two describe the same underlying reference but with
    different surface syntax. The compiler does not restrict flag combinations, so
    ``--allow-ref-to`` and ``--allow-reference-to`` may be set at once. See
    :doc:`/reference/language/data-types/derived/reference-types`.
 
 ``--allow-pointer-to``
-   Allow the Beckhoff TwinCAT / CODESYS ``POINTER TO`` pointer type. A
+   Allow the ``POINTER TO`` pointer type. A
    ``POINTER TO`` variable behaves like a ``REF_TO`` reference: reading or
    writing the target requires the explicit dereference operator (``^``),
    unlike ``REFERENCE TO``, which dereferences implicitly. Pointers are
@@ -72,8 +71,7 @@
 ``--allow-adr``
    Allow the ``ADR()`` address-of operator, which returns a typed pointer to
    a variable for assignment to a ``POINTER TO`` variable
-   (``--allow-pointer-to``). Unlike TwinCAT's untyped ``PVOID`` result,
-   ``ADR(x)`` in IronPLC has the type ``POINTER TO`` *typeof(x)* and is
+   (``--allow-pointer-to``). ``ADR(x)`` has the type ``POINTER TO`` *typeof(x)* and is
    type-checked against the destination pointer's target type. Addresses of
    sub-objects (array elements, structure fields) and pointer arithmetic are
    not supported and are rejected with a diagnostic. See
@@ -115,8 +113,7 @@
 
 ``--allow-sizeof``
    Allow the ``SIZEOF()`` operator that returns the size in bytes of a
-   variable or type. This is an extension supported by CODESYS,
-   TwinCAT, and RuSTy. See
+   variable or type. This is an extension. See
    :doc:`/reference/extension-library/functions/sizeof`.
 
 ``--allow-system-uptime-global``
@@ -133,8 +130,7 @@
 ``--allow-cross-family-widening``
    Allow implicit widening from a bit-string type to a strictly wider
    integer type. For example, passing a ``BYTE`` variable where an ``INT``
-   parameter is expected, or as the count of a shift, ``SHR(w, b)``. This is an extension supported by CODESYS,
-   TwinCAT, and RuSTy.
+   parameter is expected, or as the count of a shift, ``SHR(w, b)``. This is an extension.
 
 ``--allow-cross-family-conversion``
    Allow implicit conversion between a bit-string type and the unsigned
@@ -142,7 +138,7 @@
    ``DWORD`` and ``UDINT``, ``LWORD`` and ``ULINT``), in both directions. The
    two types share a slot, so this converts rather than widens, and it is the
    one case where an integer converts implicitly to a bit-string. See :doc:`/explanation/type-conversions`. This is an
-   extension supported by CODESYS, TwinCAT, and RuSTy.
+   extension.
 
 ``--allow-implicit-integer-conversion``
    Allow a value of any integer or bit-string type to be assigned or passed
@@ -173,8 +169,7 @@
    ``BYTE``, ``WORD``, ``DWORD`` or ``LWORD`` operand is treated as the
    unsigned integer of its width, and the result keeps the bit-string type:
    ``BYTE#255 + 1`` is ``BYTE#0``. ``BOOL`` is not included.
-   See :doc:`/explanation/type-conversions`. This is an extension supported
-   by CODESYS, TwinCAT, and RuSTy.
+   See :doc:`/explanation/type-conversions`. This is an extension.
 
 ``--allow-integer-bit-shift``
    Allow an integer as the value that ``SHL``, ``SHR``, ``ROL`` and ``ROR``
@@ -183,8 +178,7 @@
    the integer's type; ``--policy-shr-negative`` selects what ``SHR`` of a
    negative integer does. Without this flag
    an integer produces
-   :doc:`P4131 </reference/compiler/problems/P4131>`. This is an extension
-   supported by CODESYS, TwinCAT, and RuSTy.
+   :doc:`P4131 </reference/compiler/problems/P4131>`. This is an extension.
 
 ``--allow-partial-access-syntax``
    Allow IEC 61131-3:2013 partial-access syntax: the bit form ``.%Xn``
@@ -196,24 +190,22 @@
 
 ``--allow-pragmas``
    Allow curly-brace pragmas such as ``{attribute 'qualified_only'}`` and
-   ``{attribute 'strict'}``. These are CODESYS-core syntax (documented by
-   CODESYS itself, and inherited by any IDE built on the CODESYS V3 runtime,
-   including Beckhoff TwinCAT and Schneider Electric Machine Expert). A
-   pragma is discarded like a comment, except for
-   ``{attribute 'qualified_only'}`` on a TwinCAT global variable list (see
+   ``{attribute 'strict'}``. They are an
+   extension that several vendors share. A pragma is discarded like a comment,
+   except for ``{attribute 'qualified_only'}`` on a global variable list (see
    :doc:`/reference/compiler/source-formats/twincat`). Pragmas do not nest; an
    unclosed ``{`` still produces a parse error.
 
 ``--allow-short-circuit-operators``
    Allow the ``AND_THEN`` and ``OR_ELSE`` short-circuit boolean
-   operators, a Beckhoff/CODESYS extension. Unlike plain ``AND`` and
+   operators, an extension. Unlike plain ``AND`` and
    ``OR`` (which always evaluate both operands), ``AND_THEN`` only
    evaluates its right operand when the left operand is ``TRUE``, and
    ``OR_ELSE`` only when the left operand is ``FALSE`` — commonly used
    to guard a dereference (``ptr <> 0 AND_THEN ptr^ = 99``). The
    spelling is preserved end to end: the operators are *not* normalized
    to ``AND``/``OR``, since the short-circuit behavior is a real,
-   externally-visible difference in TwinCAT/CODESYS. Compiled code
+   externally-visible difference. Compiled code
    branches around the right operand, so the guarded expression above
    never dereferences a null pointer.
 
@@ -231,7 +223,7 @@
    plain ``VAR``/``VAR_INPUT``/``VAR_OUTPUT`` block, instead of requiring
    located variables to live in their own dedicated block. The IEC 61131-3
    standard requires located and plain variables to be declared in
-   separate blocks; real CODESYS/TwinCAT code commonly mixes them. Without
+   separate blocks; real code commonly mixes them. Without
    this flag, mixing produces problem
    :doc:`P4036 </reference/compiler/problems/P4036>`. A block containing
    *only* located variables is unaffected by this flag — it is standard
@@ -268,7 +260,7 @@
    grammar for a case label permits only a subrange, a *decimal*
    ``signed_integer``, or an enumerated value; radix-prefixed literals are
    separate productions the standard does not include here. Real
-   TwinCAT/CODESYS code uses them. The flag also allows them as the bounds
+   code uses them. The flag also allows them as the bounds
    of a subrange label (``16#01..16#0F:``). Without this flag, such a label
    produces :doc:`P4041 </reference/compiler/problems/P4041>`. A plain
    decimal label (``5:``) is standard syntax and is always allowed.
@@ -286,8 +278,7 @@
    ``CASE`` statement, compared as the unsigned integer of its width. IEC
    61131-3 selects on an integer or an enumeration only. Without this flag, a
    bit-string selector produces
-   :doc:`P4133 </reference/compiler/problems/P4133>`. This is an extension
-   supported by CODESYS and TwinCAT.
+   :doc:`P4133 </reference/compiler/problems/P4133>`. This is an extension.
 
 ``--allow-paren-string-length``
    Allow a string type's maximum length to be delimited with parentheses
@@ -336,8 +327,8 @@
    ``tonDelta : TON := (PT := pDevice^.Delta);``). The IEC 61131-3 standard
    grammar for a structured initializer value permits only a constant,
    enumerated value, array initializer, or nested structure initializer;
-   a value computed at instantiation time is an extension used by
-   TwinCAT/CODESYS. Without this flag, such a value produces
+   a value computed at instantiation time is an extension.
+   Without this flag, such a value produces
    :doc:`P4043 </reference/compiler/problems/P4043>`. A constant value is
    standard syntax and is always allowed. The ``pDevice^.Delta`` example
    spells its pointer with ``REF_TO``, which is a separate extension needing

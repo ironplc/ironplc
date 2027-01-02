@@ -48,9 +48,9 @@ for example:
 The Vendor Function ``TIME()``
 ------------------------------
 
-CODESYS, TwinCAT and RuSTy each have a function ``TIME()``, which is not part
-of IEC 61131-3. IronPLC provides it with the profile of each, so code that
-calls it needs no change:
+Some platforms have a function ``TIME()``, which is not part of
+IEC 61131-3. IronPLC provides it with the profile of each, so code that calls
+it needs no change:
 
 .. list-table::
    :header-rows: 1

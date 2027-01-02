@@ -301,7 +301,7 @@ Examples
 
       ironplcc check --profile iec61131-3-ed3 main.st
 
-8. Check a source file with the TwinCAT profile:
+8. Check a source file with a vendor's profile:
 
    .. code-block:: shell
 

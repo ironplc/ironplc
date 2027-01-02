@@ -7,8 +7,7 @@ A member qualifier is a word between ``FUNCTION_BLOCK``, ``METHOD`` or
 the name that says who may use the declaration (``PUBLIC``, ``PRIVATE``,
 ``PROTECTED``, ``INTERNAL``) or how a derived type may treat it
 (``FINAL``, ``OVERRIDE``, :doc:`ABSTRACT <abstract>`). Qualifiers are part
-of the object-oriented programming introduced in IEC 61131-3 Edition 3, and
-CODESYS and TwinCAT use the same words.
+of the object-oriented programming introduced in IEC 61131-3 Edition 3.
 
 .. note::
 
@@ -27,8 +26,8 @@ CODESYS and TwinCAT use the same words.
    * - **IEC 61131-3**
      - Edition 3 (object-oriented programming)
    * - **Support**
-     - Parsed and checked: a combination, order or position that TwinCAT
-       rejects reports :doc:`P4063 </reference/compiler/problems/P4063>`.
+     - Parsed and checked: a combination, order or position that the rules below
+       reject reports :doc:`P4063 </reference/compiler/problems/P4063>`.
        The qualifiers are not enforced otherwise. A ``PRIVATE`` method can
        be called from outside its function block, and a ``FINAL`` function
        block can be extended.
@@ -43,7 +42,7 @@ Syntax
 
    access_specifier ::= PUBLIC | PRIVATE | PROTECTED | INTERNAL
 
-The rules, checked against TwinCAT 3.1.4024:
+The rules:
 
 .. include:: /includes/member-qualifier-rules.rst
 

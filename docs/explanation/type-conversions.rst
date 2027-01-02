@@ -350,7 +350,7 @@ lose data, so IronPLC requires an explicit conversion function:
    END_VAR
        small := DINT_TO_INT(big);  (* explicit narrowing *)
 
-Some compilers, RuSTy among them, narrow an integer without a conversion
+Some compilers narrow an integer without a conversion
 function. To compile code that relies on this, pass
 ``--allow-implicit-integer-conversion``. Any integer or bit-string type then
 converts to any other where a value is assigned or passed, including between
@@ -370,8 +370,7 @@ signed and unsigned types. The target keeps the low bits of the value:
 .. warning::
 
    With this flag, IronPLC does not report a value that changes. No profile
-   enables it, not even ``rusty``: RuSTy itself warns about these
-   conversions. Prefer an explicit conversion function in code you can change.
+   enables it: the compilers that convert this way warn about it too. Prefer an explicit conversion function in code you can change.
 
 The flag does not apply to ``BOOL``, ``REAL`` or ``LREAL``, to a
 ``VAR_IN_OUT``, or to the operands of an operator. A constant that the target
@@ -381,9 +380,9 @@ LREAL to REAL
 ~~~~~~~~~~~~~
 
 An ``LREAL`` does not fit a ``REAL`` either, so IronPLC requires
-``LREAL_TO_REAL``. TwinCAT converts without it. Code written for TwinCAT relies
-on this where it stores the result of ``EXPT``, which returns ``LREAL`` in the
-``twincat`` profile, in a ``REAL``. To compile such code, pass
+``LREAL_TO_REAL``. Some compilers convert without it. Code written for them
+relies on this where it stores the result of ``EXPT``, which returns ``LREAL``
+in the ``twincat`` profile, in a ``REAL``. To compile such code, pass
 ``--allow-implicit-real-narrowing``. An ``LREAL`` then converts to ``REAL``
 where a value is assigned or passed. The target receives the nearest ``REAL``,
 the value ``LREAL_TO_REAL`` returns:
@@ -408,8 +407,7 @@ the value ``LREAL_TO_REAL`` returns:
 .. warning::
 
    With this flag, IronPLC does not report a value that changes. No profile
-   enables it, not even ``twincat``: TwinCAT itself warns about this
-   conversion. Prefer ``LREAL_TO_REAL`` in code you can change.
+   enables it: the compilers that convert this way warn about it too. Prefer ``LREAL_TO_REAL`` in code you can change.
 
 The flag does not apply to integers: a ``DINT`` still needs ``DINT_TO_REAL``.
 Nor does it apply to a ``VAR_IN_OUT``, or to the operands of an operator. A
@@ -459,7 +457,7 @@ supports this as an extension behind three flags, one per rule:
 ``--allow-cross-family-conversion`` for the equal-width pairs, and
 ``--allow-untyped-int-to-bit-string`` for an integer whose width its context
 decides. All three are
-enabled by default in the ``Rusty``, ``CODESYS`` and ``TwinCAT`` dialects. See
+enabled by default in the ``rusty``, ``codesys`` and ``twincat`` dialects. See
 :doc:`/explanation/enabling-dialects-and-features` for how to enable them.
 
 When the flag is enabled, a bit-string type can widen to an integer type of

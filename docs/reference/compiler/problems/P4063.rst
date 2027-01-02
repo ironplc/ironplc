@@ -10,8 +10,7 @@ block or method break one of these rules:
 
 .. include:: /includes/member-qualifier-rules.rst
 
-The message names the rule that is broken. The rules follow what TwinCAT
-3.1.4024 accepts.
+The message names the rule that is broken.
 
 Example
 -------

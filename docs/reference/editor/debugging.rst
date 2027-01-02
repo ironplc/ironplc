@@ -353,8 +353,8 @@ Settings
 Supported Languages
 ===================
 
-The debugger is registered for Structured Text (:file:`.st`) and TwinCAT POU
-(:file:`.TcPOU`) files. Breakpoints can be set in both.
+Breakpoints can be set in every file that holds Structured Text. See
+:doc:`/reference/editor/overview` for the files of each source format.
 
 See Also
 ========

@@ -33,8 +33,7 @@ Description
 
 ``SIZEOF`` returns the size in bytes of the argument's type as a
 compile-time constant. It is not part of the IEC 61131-3 standard but is
-a widely supported language extension available in CODESYS, TwinCAT/Beckhoff,
-and RuSTy. It is commonly used in buffer management functions that work with
+a widely supported extension. It is commonly used in buffer management functions that work with
 ``REF_TO`` pointers, such as those in the OSCAT library.
 
 For elementary types, ``SIZEOF`` returns the number of bytes the type
@@ -61,8 +60,7 @@ elements (element count × element size).
 A Type the Program Declares
 ---------------------------
 
-``SIZEOF`` of a type's name is the size TwinCAT gives the type, so that a
-buffer sized from it matches TwinCAT's. A ``STRING[n]`` takes ``n + 1`` bytes, a
+``SIZEOF`` of a type's name is the number of bytes the type takes. A ``STRING[n]`` takes ``n + 1`` bytes, a
 ``WSTRING[n]`` ``2 * (n + 1)``, and an enumeration its base type's size (an
 ``INT`` when it names none). A string without a length has the default length
 that the profile selects (see
@@ -75,7 +73,8 @@ multiple of its largest member's alignment. Such a size is the same whatever
 ``pack_mode`` the structure has.
 
 ``SIZEOF`` is error :doc:`P9997 </reference/compiler/problems/P9997>`, rather
-than a size that might differ from TwinCAT's, for:
+than a size that might be wrong for the platform the program is written for,
+for:
 
 - a structure that needs padding, such as
   ``STRUCT a : DINT; b : BYTE; END_STRUCT``

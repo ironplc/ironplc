@@ -98,7 +98,7 @@ Elementary Types
      - Date and time of day (:doc:`Edition 3 </reference/language/edition-support>`)
    * - :doc:`BIT <elementary/bit>`
      - 1 bit
-     - One-bit Boolean for structure and function block members (CODESYS, TwinCAT)
+     - One-bit Boolean for structure and function block members (extension)
 
 Derived Types
 -------------

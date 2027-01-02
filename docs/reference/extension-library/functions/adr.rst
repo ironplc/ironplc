@@ -8,7 +8,7 @@ Returns the address of a variable as a typed pointer.
    :widths: 30 70
 
    * - **IEC 61131-3**
-     - Not part of the standard (Beckhoff TwinCAT / CODESYS extension)
+     - Not part of the standard (extension)
    * - **Support**
      - Supported (requires ``--allow-adr``)
 
@@ -34,7 +34,7 @@ Description
 ``ADR`` returns the address of a variable, typically for assignment to a
 :doc:`POINTER TO </reference/language/data-types/derived/reference-types>`
 variable that is later dereferenced with ``^``. It is not part of the
-IEC 61131-3 standard but is a Beckhoff TwinCAT / CODESYS extension:
+IEC 61131-3 standard but is an extension:
 
 .. code-block::
 
@@ -42,12 +42,12 @@ IEC 61131-3 standard but is a Beckhoff TwinCAT / CODESYS extension:
    iNumber2 := pNumber^;       (* read through the pointer *)
    pNumber^ := 7;              (* write through the pointer *)
 
-In TwinCAT and CODESYS, ``ADR`` yields a raw machine address (``PVOID``)
-that those environments also allow assigning to integer types such as
+On some platforms, ``ADR`` yields a raw machine address (``PVOID``) that can
+also be assigned to integer types such as
 ``DWORD`` or ``LWORD``. IronPLC variables do not have byte addresses, so
 ``ADR(x)`` instead has the typed result ``POINTER TO`` *type of x* and is
 type-checked against the destination pointer's target type. This is
-stricter than TwinCAT and CODESYS — see Restrictions below for the
+stricter than those platforms — see Restrictions below for the
 address-manipulation patterns that do not carry over.
 
 Enabling
@@ -84,7 +84,7 @@ Restrictions
 - The result must be assigned to a pointer or reference variable. Assigning
   an address to an integer variable (``DWORD``/``LWORD``), pointer
   arithmetic, and byte-level tricks such as ``MEMCPY`` do not carry over
-  from TwinCAT / CODESYS.
+  from those platforms.
 
 Related Problem Codes
 ---------------------

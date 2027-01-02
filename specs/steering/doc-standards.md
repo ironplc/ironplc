@@ -142,24 +142,24 @@ remaining `.. code-block::` examples under
 IronPLC should feel made for the product the reader uses. Someone who opens a
 Beremiz project never needs to read about TwinCAT, and the other way round.
 
-1. **A general page names no vendor, product, profile or vendor file type.** Describe the concept and link to the page that has the details.
+1. **A general page names no vendor, product or vendor file type.** Describe the concept and link to the page that has the details.
    - ✅ "A file that belongs to a project is compiled with the whole project."
    - ❌ "A TwinCAT file is compiled with the `.plcproj` that lists it."
-2. **Put what is specific to a vendor on that vendor's own pages:** its "Coming from" section, its source format, its base set and its compatibility libraries. Those pages use the vendor's own words, file names and menus.
-3. **"If you have X" means the text is in the wrong place.** Move it to X's page. On a problem page, it can mean that the problem needs [a code for each environment](problem-code-management.md#one-code-for-each-cause-and-fix).
-4. **Links are welcome anywhere.** A "See Also" or "References" section, and a link within the text, may name a vendor. They are how a reader gets to the right page.
-5. **A playground example may set a vendor's profile.** The example needs the `:profile:` option to run, and the reader does not see it. The text and the code around it still follow rule 1.
+2. **Do not credit a vendor in passing.** The reader needs to know that something is an extension and what enables it, not who else has it. Profile names are values of an IronPLC option, so they are welcome.
+   - ✅ "Writing it with a period is an extension, which the `codesys` and `twincat` dialects enable."
+   - ❌ "Writing it with a period, as TwinCAT and CODESYS do, is an extension."
+3. **Put what is specific to a vendor on that vendor's own pages:** its "Coming from" section, its source format, its base set and its compatibility libraries. Those pages use the vendor's own words, file names and menus.
+4. **"If you have X" means the text is in the wrong place.** Move it to X's page. On a problem page, it can mean that the problem needs [a code for each environment](problem-code-management.md#one-code-for-each-cause-and-fix).
+5. **Links are welcome anywhere.** A "See Also" or "References" section, and a link within the text, may name a vendor. They are how a reader gets to the right page.
+6. **A playground example may set a vendor's profile.** The example needs the `:profile:` option to run, and the reader does not see it. The text and the code around it still follow rule 1.
 
-Exceptions:
-
-- a reference that lists the values an option takes, or what each profile selects;
-- a page whose subject is how platforms compare.
+A page may name vendors when its whole subject is one vendor or source format, what sets platforms apart, or the list of what IronPLC supports. The home page is one of those lists.
 
 To check a sentence, ask whether it would still be true and useful if IronPLC supported only some other vendor's product.
 
 The same applies to text outside the website, such as a message, a tooltip or a command's help: show a vendor's name only to someone who uses that vendor's product.
 
-The documentation build enforces rule 1 (`docs/extensions/ironplc_vendor_neutral.py`). Pages that broke it before the check existed are in `vendor_neutral_allowlist.txt`. When you edit one of them, rewrite it if you can and remove it from the list. Do not add a page to the list unless it is one of the exceptions.
+The documentation build enforces rules 1 and 2 (`docs/extensions/ironplc_vendor_neutral.py`), which lists the pages that may name vendors. Add a page to the list only when its whole subject qualifies, never to get a sentence past the check.
 
 ### Edition-Gated Features
 

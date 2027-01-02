@@ -13,8 +13,7 @@ Inheritance in IEC 61131-3 Edition 3 gives the derived function block one
 set of fields — every field it inherits, plus the ones it declares — and
 provides no way to hold a second field of an inherited name. ``SUPER^``
 selects the base type's implementation of an overridden method; it does
-not select a second field. CODESYS and TwinCAT reject the same code as a
-duplicate definition.
+not select a second field.
 
 The same applies to a property: a derived function block cannot declare a
 field with the name of a ``PROPERTY`` it inherits.
