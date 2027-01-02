@@ -7,6 +7,8 @@ import { VariableHistorySource } from '../../../variableHistoryRequests';
 /** A program with the variable `n`. Emits `asked` with the variables whose
  *  values it is asked for. */
 class FakeProgram extends EventEmitter implements VariableHistorySource {
+  readonly answersWhileRunning = true;
+
   async variableList() {
     return { historyId: 1, capacity: 200, variables: [{ evaluateName: 'n', name: 'n', typeName: 'DINT' }] };
   }
@@ -31,8 +33,7 @@ suite('ironplc.variableHistory', () => {
     const extension = vscode.extensions.all.find(e => e.packageJSON.publisher === 'ironplc')!;
     const { variableHistory }: ExtensionExports = await extension.activate();
     const program = new FakeProgram();
-    await variableHistory.follow('main.st', program);
-    await variableHistory.model.refresh();
+    await variableHistory.follow('main.st', program).refresh();
 
     assert.deepStrictEqual(await askedAfter('ironplc.showVariablesHistory', program), ['n']);
     assert.deepStrictEqual(await askedAfter('workbench.action.closePanel', program), []);

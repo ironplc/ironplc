@@ -127,6 +127,10 @@ the next one, and stops on the same breakpoint with ``scanCount`` one
 higher. Anything your program accumulates --- a counter, a timer --- moves
 with it.
 
+To see what led to a stop, select the :guilabel:`Variables History` tab in the
+panel. It shows a graph of each variable over the most recent scans. See
+:ref:`debugging-variables-history`.
+
 --------------------------------------
 When the Debugger Does Not Start
 --------------------------------------

@@ -20,7 +20,13 @@ import {
   IronplcDebugConfigurationProvider,
 } from './debugAdapter';
 import { registerCustomRequests } from './customRequests';
-import { CompilePathsResult, resolveCompileInputs, sourceExtensionsFromLanguages } from './debugAdapterLogic';
+import { DebuggedProgram } from './debuggedProgram';
+import {
+  CompilePathsResult,
+  debuggedProgramName,
+  resolveCompileInputs,
+  sourceExtensionsFromLanguages,
+} from './debugAdapterLogic';
 import { registerFileStatusItem } from './fileStatusItem';
 import { MANIFEST_LANGUAGE_IDS } from './projectManifests';
 import { registerProfileStatusItem } from './profileStatusItem';
@@ -119,9 +125,8 @@ export function activate(context: vscode.ExtensionContext): ExtensionExports {
   extensionVersion = context.extension.packageJSON?.version ?? '';
 
   context.subscriptions.push(vscode.commands.registerCommand('ironplc.createNewStructuredTextFile', async () => {
-    await vscode.workspace.openTextDocument({ language: '61131-3-st' }).then((newFile) => {
-      vscode.window.showTextDocument(newFile);
-    });
+    const newFile = await vscode.workspace.openTextDocument({ language: '61131-3-st' });
+    await vscode.window.showTextDocument(newFile);
   }));
 
   const variableHistory = VariableHistoryView.register(context);
@@ -134,6 +139,8 @@ export function activate(context: vscode.ExtensionContext): ExtensionExports {
   // Scan-cycle custom-request commands are always available; they no-op when
   // no IronPLC debug session is active.
   registerCustomRequests(context);
+
+  registerDebuggedPrograms(context, variableHistory);
 
   const env: CompilerEnvironment = {
     platform: process.platform,
@@ -325,6 +332,25 @@ function registerDebugSupport(context: vscode.ExtensionContext, compilerPath: st
       IRONPLC_DEBUG_TYPE,
       new IronplcDebugAdapterDescriptorFactory(compilerDir, showProblem),
     ),
+  );
+}
+
+/** Shows the program of every debug session in the Variables History view. */
+function registerDebuggedPrograms(context: vscode.ExtensionContext, variableHistory: VariableHistoryView) {
+  context.subscriptions.push(
+    vscode.debug.registerDebugAdapterTrackerFactory(IRONPLC_DEBUG_TYPE, {
+      createDebugAdapterTracker: (session) => {
+        const program = new DebuggedProgram(
+          debuggedProgramName(session.configuration.program, session.configuration.compiledFrom),
+          (method, params) => session.customRequest(method, params),
+          variableHistory,
+        );
+        return {
+          onDidSendMessage: message => program.receive(message),
+          onWillStopSession: () => program.end(),
+        };
+      },
+    }),
   );
 }
 

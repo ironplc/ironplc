@@ -136,6 +136,7 @@ implements vscode.DebugConfigurationProvider {
     }
 
     this.log.appendLine(`Compiled ${inputs.join(', ')} -> ${output}`);
+    config.compiledFrom = program;
     config.program = output;
     return config;
   }

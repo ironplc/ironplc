@@ -1,6 +1,6 @@
 import { randomBytes } from 'crypto';
 import * as vscode from 'vscode';
-import { VariableHistoryModel } from './variableHistoryModel';
+import { FollowedProgram, VariableHistoryModel } from './variableHistoryModel';
 import { PageMessage, variableHistoryPage } from './variableHistoryPage';
 import { VariableHistorySource } from './variableHistoryRequests';
 
@@ -16,6 +16,7 @@ export class VariableHistoryView implements vscode.WebviewViewProvider {
   });
 
   private webview: vscode.Webview | undefined;
+  private hasAppeared: Thenable<unknown> = Promise.resolve();
 
   constructor(private readonly extensionUri: vscode.Uri) {}
 
@@ -34,13 +35,14 @@ export class VariableHistoryView implements vscode.WebviewViewProvider {
    * The first program makes the view appear in the panel. Before it there is
    * nothing to show, so package.json hides the view.
    */
-  async follow(name: string, source: VariableHistorySource): Promise<void> {
-    this.model.follow(name, source);
-    await vscode.commands.executeCommand('setContext', 'ironplc.programHasRun', true);
+  follow(name: string, source: VariableHistorySource): FollowedProgram {
+    this.hasAppeared = vscode.commands.executeCommand('setContext', 'ironplc.programHasRun', true);
+    return this.model.follow(name, source);
   }
 
   /** Brings the view to the front. */
   async reveal(options?: { preserveFocus: boolean }): Promise<void> {
+    await this.hasAppeared;
     await vscode.commands.executeCommand(`${VariableHistoryView.viewType}.focus`, options);
   }
 

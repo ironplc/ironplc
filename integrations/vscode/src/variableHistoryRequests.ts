@@ -71,16 +71,20 @@ export interface Point {
 
 /** A program whose server answers the two requests. */
 export interface VariableHistorySource {
+  /** Whether the server answers while the program runs. Otherwise it answers
+   *  only while the program is stopped. */
+  answersWhileRunning: boolean;
   variableList(): Promise<VariableList>;
   variableHistory(args: VariableHistoryArguments): Promise<VariableHistory>;
 }
 
-/** The source that `send` sends requests to, which can be the language client
- *  or a debug session. */
-export function createVariableHistorySource(
-  send: (method: string, params: unknown) => PromiseLike<unknown>,
-): VariableHistorySource {
+/** Sends a request, to the language server or to a debug adapter. */
+export type SendRequest = (method: string, params: unknown) => PromiseLike<unknown>;
+
+/** The source that `send` sends the requests to. */
+export function createVariableHistorySource(send: SendRequest, answersWhileRunning: boolean): VariableHistorySource {
   return {
+    answersWhileRunning,
     variableList: async () => await send('ironplc/variableList', {}) as VariableList,
     variableHistory: async args => await send('ironplc/variableHistory', args) as VariableHistory,
   };

@@ -9,6 +9,9 @@ import {
   VariableList,
 } from './variableHistoryRequests';
 
+/** Interval between refreshes while the program runs, in milliseconds. */
+export const DISPLAY_INTERVAL_MS = 500;
+
 /** What a program that the view follows does. */
 export type ProgramState = 'running' | 'paused' | 'fault' | 'ended' | 'notStarted';
 
@@ -31,16 +34,41 @@ export interface ViewUpdate {
   /** The rows, in order. Absent when they are the same as before. */
   variables?: ListedVariable[];
   /** What to put into the rows. A row that is not among them keeps what it
-   *  has. */
+   *  has, unless `known` says otherwise. */
   values: RecentValues[];
+  /** The `evaluateName` of every row that has something to show. Absent while
+   *  the page can ask for the others. */
+  known?: string[];
+  /** Whether the program has run on since it held what the rows show. */
+  isOutdated: boolean;
   /** The recorded scans that the points of `values` are about, oldest first. */
   scans: RecordedScan[];
   /** The most scans that there can be. */
   capacity: number;
 }
 
+/** Which rows to ask for. */
+type Rows = 'onScreen' | 'all';
+
+/** A program that a model follows, until it follows another one. From then on
+ *  these have no effect. */
+export interface FollowedProgram {
+  /** Sets what the program does and, for one that failed, why. */
+  setState(state: ProgramState, error?: string): void;
+
+  /**
+   * Asks for the recent values, of the rows on screen or of all of them. Waits
+   * for the last request first, because a request continues where the answer to
+   * the last one ended.
+   *
+   * A program whose server does not answer now is not asked. Its rows keep the
+   * values they have, as they do when the server does not give any.
+   */
+  refresh(rows?: Rows): Promise<void>;
+}
+
 /** What is known of one program. */
-interface FollowedProgram {
+interface KnownProgram {
   name: string;
   state: ProgramState;
   error?: string;
@@ -51,6 +79,9 @@ interface FollowedProgram {
   /** What variables held in `scans`, by `evaluateName`. A variable that was not
    *  asked for when the last scans arrived is not among them. */
   values: Map<string, RecentValues>;
+  /** Whether the state changed after `values` arrived. The program can have
+   *  changed a variable since, even if no scan has completed. */
+  hasNewState: boolean;
   /** Ends when the last request is answered. */
   lastRequest: Promise<void>;
 }
@@ -62,51 +93,50 @@ interface FollowedProgram {
  * It outlives the page, which VS Code discards while the view is hidden.
  */
 export class VariableHistoryModel {
-  private followed: FollowedProgram | undefined;
+  private followed: KnownProgram | undefined;
   private onScreen: string[] = [];
 
   constructor(private readonly onUpdate: (update: ViewUpdate) => void) {}
 
   /** Follows the program `name`, which `source` answers for, from now on. */
-  follow(name: string, source: VariableHistorySource): void {
-    this.followed = {
+  follow(name: string, source: VariableHistorySource): FollowedProgram {
+    const program: KnownProgram = {
       name,
       state: 'running',
       source,
       scans: [],
       values: new Map(),
+      hasNewState: false,
       lastRequest: Promise.resolve(),
     };
-    this.onUpdate(describeAll(this.followed));
-  }
-
-  /** Sets what the program does and, for one that failed, why. */
-  setState(state: ProgramState, error?: string): void {
-    if (!this.followed) {
-      return;
-    }
-    this.followed.state = state;
-    this.followed.error = error;
-    this.onUpdate(describe(this.followed, []));
+    this.followed = program;
+    this.onUpdate(describeAll(program));
+    return {
+      setState: (state, error) => this.setState(program, state, error),
+      refresh: (rows = 'onScreen') => this.refresh(program, rows),
+    };
   }
 
   /** Sets which rows are on screen, and asks for their values. */
   async setOnScreen(evaluateNames: string[]): Promise<void> {
     this.onScreen = evaluateNames;
-    await this.refresh();
+    if (this.followed) {
+      await this.refresh(this.followed, 'onScreen');
+    }
   }
 
-  /**
-   * Asks for the recent values, of the rows on screen or of all of them. Waits
-   * for the last request first, because a request continues where the answer to
-   * the last one ended.
-   *
-   * A program that ended, or did not start, is not asked. Its rows keep the
-   * values they have, as they do when the server does not give any.
-   */
-  async refresh(rows: 'onScreen' | 'all' = 'onScreen'): Promise<void> {
-    const program = this.followed;
-    if (!program) {
+  private setState(program: KnownProgram, state: ProgramState, error?: string): void {
+    if (program !== this.followed) {
+      return;
+    }
+    program.state = state;
+    program.error = error;
+    program.hasNewState = true;
+    this.onUpdate(describe(program, []));
+  }
+
+  private async refresh(program: KnownProgram, rows: Rows): Promise<void> {
+    if (program !== this.followed) {
       return;
     }
     program.lastRequest = program.lastRequest.then(() => this.askFor(program, rows)).catch((err) => {
@@ -115,12 +145,12 @@ export class VariableHistoryModel {
     await program.lastRequest;
   }
 
-  private async askFor(program: FollowedProgram, rows: 'onScreen' | 'all'): Promise<void> {
-    const { source, state } = program;
-    if (state === 'ended' || state === 'notStarted') {
+  private async askFor(program: KnownProgram, rows: Rows): Promise<void> {
+    if (!canAnswer(program)) {
       return;
     }
 
+    const { source } = program;
     let list = program.list ?? await source.variableList();
     const evaluateNames = () => rows === 'all' ? list.variables.map(v => v.evaluateName) : this.onScreen;
     const hasThemAll = evaluateNames().every(evaluateName => program.values.has(evaluateName));
@@ -151,6 +181,11 @@ export class VariableHistoryModel {
   }
 }
 
+/** Whether the server answers in the state that the program is in. */
+function canAnswer({ state, source }: KnownProgram): boolean {
+  return state === 'paused' || state === 'fault' || (state === 'running' && source.answersWhileRunning);
+}
+
 /** The number of the last of `scans`. */
 function newestScan(scans: RecordedScan[]): ScanNumber | undefined {
   return scans[scans.length - 1]?.[0];
@@ -158,7 +193,7 @@ function newestScan(scans: RecordedScan[]): ScanNumber | undefined {
 
 /** Adds the answer to the request for the scans after `after`, or for all of
  *  them, to what is held. Returns what is now held of its variables. */
-function merge(program: FollowedProgram, answer: VariableHistory, after?: ScanNumber): RecentValues[] {
+function merge(program: KnownProgram, answer: VariableHistory, after?: ScanNumber): RecentValues[] {
   const { firstScan } = answer;
   const isContinued = after !== undefined;
   const scans = [...isContinued ? program.scans : [], ...answer.scans].filter(([scan]) => scan >= firstScan);
@@ -167,10 +202,11 @@ function merge(program: FollowedProgram, answer: VariableHistory, after?: ScanNu
     return { ...recent, points: pointsFrom(firstScan, [...held, ...recent.points]) };
   });
 
-  if (newestScan(scans) !== newestScan(program.scans)) {
-    // The variables that the answer is not about lack the new scans.
+  if (program.hasNewState || newestScan(scans) !== newestScan(program.scans)) {
+    // What is held of the variables that the answer is not about is older.
     program.values.clear();
   }
+  program.hasNewState = false;
   program.scans = scans;
   variables.forEach(recent => program.values.set(recent.evaluateName, recent));
   return variables;
@@ -181,17 +217,20 @@ function pointsFrom(firstScan: ScanNumber, points: Point[]): Point[] {
   return points.filter((_, i) => i === points.length - 1 || points[i + 1].scan > firstScan);
 }
 
-function describe(program: FollowedProgram, values: RecentValues[]): ViewUpdate {
+function describe(program: KnownProgram, values: RecentValues[]): ViewUpdate {
+  const isFinal = !canAnswer(program);
   return {
     program: program.name,
     state: STATE_TEXT[program.state],
     error: program.error,
     values,
+    known: isFinal ? [...program.values.keys()] : undefined,
+    isOutdated: isFinal && program.state === 'running',
     scans: program.scans,
     capacity: program.list?.capacity ?? 0,
   };
 }
 
-function describeAll(program: FollowedProgram): ViewUpdate {
+function describeAll(program: KnownProgram): ViewUpdate {
   return { ...describe(program, [...program.values.values()]), variables: program.list?.variables ?? [] };
 }
