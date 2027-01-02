@@ -234,7 +234,7 @@ Don't ask what a person has already decided; follow the recorded answer. The one
 
 Ask the person you are working for, before writing the code that depends on the answer. For each decision give the question in one sentence, the options and what each changes for users, and your recommendation with its reason. Then wait: work that does not depend on the answer can continue, but don't build on your recommendation while the question is open.
 
-**No one to ask?** When running unattended — started from an issue, a review comment or a schedule — don't guess. Deliver only the work that does not depend on the answer, open the PR as a draft with the questions at the top of its description, and stop.
+**No one to ask?** When running unattended — started from an issue, a review comment or a schedule — don't guess. Deliver only the work that does not depend on the answer, open the PR as a draft with the questions at the top of its description, and stop. The draft still needs a named person responsible for it, who reads the whole change before it is marked ready for review; the limits in [Using AI Agents](../../CONTRIBUTING.md#using-ai-agents) apply.
 
 #### Recording the answer
 
