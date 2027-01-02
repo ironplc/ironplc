@@ -137,6 +137,29 @@ remaining `.. code-block::` examples under
 - **Do not explain standard VS Code concepts** (e.g., workspace vs. user settings). Assume the reader knows VS Code.
 - **Use platform tabs** (via `sphinx_inline_tabs`) for platform-specific instructions.
 
+### Write for One Environment at a Time
+
+IronPLC should feel made for the product the reader uses. Someone who opens a
+Beremiz project never needs to read about TwinCAT, and the other way round.
+
+1. **A general page names no vendor, product, profile or vendor file type.** Describe the concept and link to the page that has the details.
+   - ✅ "A file that belongs to a project is compiled with the whole project."
+   - ❌ "A TwinCAT file is compiled with the `.plcproj` that lists it."
+2. **Put what is specific to a vendor on that vendor's own pages:** its "Coming from" section, its source format, its base set and its compatibility libraries. Those pages use the vendor's own words, file names and menus.
+3. **"If you have X" means the text is in the wrong place.** Move it to X's page. On a problem page, it can mean that the problem needs [a code for each environment](problem-code-management.md#one-code-for-each-cause-and-fix).
+4. **Links are welcome anywhere.** A "See Also" or "References" section, and a link within the text, may name a vendor. They are how a reader gets to the right page.
+
+Exceptions:
+
+- a reference that lists the values an option takes, or what each profile selects;
+- a page whose subject is how platforms compare.
+
+To check a sentence, ask whether it would still be true and useful if IronPLC supported only some other vendor's product.
+
+The same applies to text outside the website, such as a message, a tooltip or a command's help: show a vendor's name only to someone who uses that vendor's product.
+
+The documentation build enforces rule 1 (`docs/extensions/ironplc_vendor_neutral.py`). Pages that broke it before the check existed are in `vendor_neutral_allowlist.txt`. When you edit one of them, rewrite it if you can and remove it from the list. Do not add a page to the list unless it is one of the exceptions.
+
 ### Edition-Gated Features
 
 Some IEC 61131-3 features require the user to enable a specific edition of the standard. When documenting an edition-gated feature:

@@ -18,6 +18,25 @@ This guidance is particularly relevant when working with:
 - Files in `integrations/vscode/src/*` (extension error handling)
 - Files in `integrations/vscode/resources/problem-codes.csv`
 
+## One Code for Each Cause and Fix
+
+Give a problem its own code when what the user does about it is different. This
+includes a problem that several environments share but fix differently: a code
+for each lets its message and its page name that environment's own files and
+menus, and no one reads about a product they do not use.
+
+- **Share a code** when the same words help everyone, as for a syntax error.
+- **Split a code** when its page would say "if you have X", or list what to do
+  for each vendor.
+
+A code for one environment has a page about that environment. Add the page to
+`VENDOR_PAGES` in `docs/extensions/ironplc_vendor_neutral.py`. See
+[Write for One Environment at a Time](doc-standards.md#write-for-one-environment-at-a-time).
+
+Codes keep their meaning across releases (see
+[Version Compatibility](#version-compatibility)), so to split an existing code,
+add new ones rather than narrowing it.
+
 ## Problem Code Lifecycle
 
 ### Adding New Problem Codes
