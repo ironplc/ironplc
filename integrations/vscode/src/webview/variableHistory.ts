@@ -21,6 +21,7 @@ const programState = document.getElementById('state')!;
 const coverage = document.getElementById('coverage')!;
 const programError = document.getElementById('error')!;
 const table = document.querySelector('table')!;
+const notStopped = document.getElementById('notStopped')!;
 const tableBody = document.querySelector('tbody')!;
 const historyColumn = document.getElementById('historyColumn')!;
 
@@ -60,7 +61,7 @@ new ResizeObserver(([{ contentRect }]) => {
 new MutationObserver(() => rows.forEach(row => row.redraw()))
   .observe(document.body, { attributes: true });
 
-function show({ program, state, error, variables, values, scans, capacity }: ViewUpdate): void {
+function show({ program, state, error, variables, values, known, isOutdated, scans, capacity }: ViewUpdate): void {
   hint.hidden = true;
   header.hidden = false;
   setText(programName, program);
@@ -72,6 +73,19 @@ function show({ program, state, error, variables, values, scans, capacity }: Vie
   }
   for (const recent of values) {
     rows.get(recent.evaluateName)?.show(recent, scans, capacity);
+  }
+  if (known) {
+    clearAllBut(new Set(known));
+  }
+  table.classList.toggle('outdated', isOutdated);
+  notStopped.hidden = !isOutdated || !table.hidden;
+}
+
+function clearAllBut(known: Set<string>): void {
+  for (const [evaluateName, row] of rows) {
+    if (!known.has(evaluateName)) {
+      row.clear();
+    }
   }
 }
 

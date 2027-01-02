@@ -48,6 +48,7 @@ async function send(page: Page, update: Partial<ViewUpdate>): Promise<void> {
     program: 'main.st',
     state: 'Running',
     values: [],
+    isOutdated: false,
     scans: scans(1),
     capacity: 200,
     ...update,
@@ -208,6 +209,50 @@ suite('Variable History page', () => {
 
     assert.strictEqual(await row!.textContent(), 'n DINT2');
     assert.deepStrictEqual(await rowTexts(page), [['n DINT', '2', ''], ['m DINT', '5', '']]);
+  });
+
+  test('page_when_only_some_rows_known_then_others_have_nothing', async () => {
+    const drawn = history([1, 2, 3]);
+    await send(page, {
+      ...drawn,
+      variables: [...drawn.variables!, variable('y')],
+      values: [...drawn.values!, recent('y', '5')],
+    });
+    await page.locator('canvas').nth(0).waitFor();
+
+    await send(page, { known: ['y'] });
+
+    assert.deepStrictEqual(await rowTexts(page), [['x DINT', '', ''], ['y DINT', '5', '']]);
+    const pictures = page.locator('[role=img]');
+    const labels = await pictures.evaluateAll(all => all.map(picture => picture.ariaLabel));
+    assert.deepStrictEqual(labels, [null, 'No changes in 3 scans']);
+    assert.strictEqual(await pictures.nth(0).locator('canvas').count(), 0);
+    assert.strictEqual(await pictures.nth(1).locator('canvas').count(), 1);
+  });
+
+  test('page_when_values_outdated_then_dims_rows_and_not_header', async () => {
+    const opacities = () => page.evaluate(`['header', 'tbody'].map(element =>
+      getComputedStyle(document.querySelector(element)).opacity)`);
+    await send(page, { variables: [variable('n')], values: [recent('n', '1')] });
+    assert.deepStrictEqual(await opacities(), ['1', '1']);
+
+    await send(page, { isOutdated: true });
+    assert.deepStrictEqual(await opacities(), ['1', '0.5']);
+
+    await send(page, { state: 'Paused' });
+    assert.deepStrictEqual(await opacities(), ['1', '1']);
+  });
+
+  test('page_when_program_never_stopped_then_says_when_variables_appear', async () => {
+    const text = page.getByText('The variables appear when the program stops, such as at a breakpoint.');
+    await send(page, { variables: [], isOutdated: true });
+    assert.strictEqual(await text.isVisible(), true);
+
+    await send(page, { state: 'Paused', variables: [variable('n')], values: [recent('n', '1')] });
+    assert.strictEqual(await text.isVisible(), false);
+
+    await send(page, { isOutdated: true });
+    assert.strictEqual(await text.isVisible(), false);
   });
 
   test('page_when_value_stays_then_keeps_selection', async () => {

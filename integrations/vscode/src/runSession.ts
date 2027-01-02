@@ -40,7 +40,7 @@ export class RunSession {
     private readonly display: ProgramDisplay,
     private readonly onStateChange: (state: RunState, error?: string) => void,
   ) {
-    this.source = createVariableHistorySource((method, params) => client.sendRequest(method, params));
+    this.source = createVariableHistorySource((method, params) => client.sendRequest(method, params), true);
   }
 
   getState(): RunState {

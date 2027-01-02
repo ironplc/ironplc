@@ -50,6 +50,7 @@ export function variableHistoryPage({ scriptUri, styleUri, styleSource, nonce }:
       </thead>
       <tbody></tbody>
     </table>
+    <p id="notStopped" hidden>The variables appear when the program stops, such as at a breakpoint.</p>
   </main>
   <script nonce="${nonce}" src="${scriptUri}"></script>
 </body>

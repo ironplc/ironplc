@@ -161,7 +161,8 @@ Point at a graph to see the number of the scan, its program time, and the value
 in that scan. A dot after the end of a line is a value from a scan that did not
 complete, such as the scan that stopped at a fault.
 
-The view appears once a program has run. If you close the panel, run
+The view appears once a program has run. It also shows the program that you
+debug: see :ref:`debugging-variables-history`. If you close the panel, run
 :guilabel:`IronPLC: Show Variables History` from the Command Palette to bring
 it back.
 

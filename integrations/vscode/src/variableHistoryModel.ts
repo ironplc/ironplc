@@ -34,8 +34,13 @@ export interface ViewUpdate {
   /** The rows, in order. Absent when they are the same as before. */
   variables?: ListedVariable[];
   /** What to put into the rows. A row that is not among them keeps what it
-   *  has. */
+   *  has, unless `known` says otherwise. */
   values: RecentValues[];
+  /** The `evaluateName` of every row that has something to show. Absent while
+   *  the page can ask for the others. */
+  known?: string[];
+  /** Whether the program has run on since it held what the rows show. */
+  isOutdated: boolean;
   /** The recorded scans that the points of `values` are about, oldest first. */
   scans: RecordedScan[];
   /** The most scans that there can be. */
@@ -56,7 +61,7 @@ export interface FollowedProgram {
    * for the last request first, because a request continues where the answer to
    * the last one ended.
    *
-   * A program that ended, or did not start, is not asked. Its rows keep the
+   * A program whose server does not answer now is not asked. Its rows keep the
    * values they have, as they do when the server does not give any.
    */
   refresh(rows?: Rows): Promise<void>;
@@ -74,6 +79,9 @@ interface KnownProgram {
   /** What variables held in `scans`, by `evaluateName`. A variable that was not
    *  asked for when the last scans arrived is not among them. */
   values: Map<string, RecentValues>;
+  /** Whether the state changed after `values` arrived. The program can have
+   *  changed a variable since, even if no scan has completed. */
+  hasNewState: boolean;
   /** Ends when the last request is answered. */
   lastRequest: Promise<void>;
 }
@@ -98,6 +106,7 @@ export class VariableHistoryModel {
       source,
       scans: [],
       values: new Map(),
+      hasNewState: false,
       lastRequest: Promise.resolve(),
     };
     this.followed = program;
@@ -122,6 +131,7 @@ export class VariableHistoryModel {
     }
     program.state = state;
     program.error = error;
+    program.hasNewState = true;
     this.onUpdate(describe(program, []));
   }
 
@@ -136,11 +146,11 @@ export class VariableHistoryModel {
   }
 
   private async askFor(program: KnownProgram, rows: Rows): Promise<void> {
-    const { source, state } = program;
-    if (state === 'ended' || state === 'notStarted') {
+    if (!canAnswer(program)) {
       return;
     }
 
+    const { source } = program;
     let list = program.list ?? await source.variableList();
     const evaluateNames = () => rows === 'all' ? list.variables.map(v => v.evaluateName) : this.onScreen;
     const hasThemAll = evaluateNames().every(evaluateName => program.values.has(evaluateName));
@@ -171,6 +181,11 @@ export class VariableHistoryModel {
   }
 }
 
+/** Whether the server answers in the state that the program is in. */
+function canAnswer({ state, source }: KnownProgram): boolean {
+  return state === 'paused' || state === 'fault' || (state === 'running' && source.answersWhileRunning);
+}
+
 /** The number of the last of `scans`. */
 function newestScan(scans: RecordedScan[]): ScanNumber | undefined {
   return scans[scans.length - 1]?.[0];
@@ -187,10 +202,11 @@ function merge(program: KnownProgram, answer: VariableHistory, after?: ScanNumbe
     return { ...recent, points: pointsFrom(firstScan, [...held, ...recent.points]) };
   });
 
-  if (newestScan(scans) !== newestScan(program.scans)) {
-    // The variables that the answer is not about lack the new scans.
+  if (program.hasNewState || newestScan(scans) !== newestScan(program.scans)) {
+    // What is held of the variables that the answer is not about is older.
     program.values.clear();
   }
+  program.hasNewState = false;
   program.scans = scans;
   variables.forEach(recent => program.values.set(recent.evaluateName, recent));
   return variables;
@@ -202,11 +218,14 @@ function pointsFrom(firstScan: ScanNumber, points: Point[]): Point[] {
 }
 
 function describe(program: KnownProgram, values: RecentValues[]): ViewUpdate {
+  const isFinal = !canAnswer(program);
   return {
     program: program.name,
     state: STATE_TEXT[program.state],
     error: program.error,
     values,
+    known: isFinal ? [...program.values.keys()] : undefined,
+    isOutdated: isFinal && program.state === 'running',
     scans: program.scans,
     capacity: program.list?.capacity ?? 0,
   };

@@ -155,6 +155,12 @@ export function containerOutputPath(program: string, tmpDir: string): string {
   return path.join(tmpDir, base + CONTAINER_EXTENSION);
 }
 
+/** The name of the file that a person chose to debug: the source file that the
+ *  container `program` was compiled from, or the container itself. */
+export function debuggedProgramName(program: string, compiledFrom?: string): string {
+  return path.basename(compiledFrom ?? program);
+}
+
 /**
  * The language server's answer to `ironplc/compilePaths`. Empty `paths` mean
  * that the file is read only through a project, and the open one does not list

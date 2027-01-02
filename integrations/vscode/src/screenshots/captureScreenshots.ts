@@ -12,6 +12,7 @@ const FIXTURES = path.join(SOURCE, 'screenshots/fixtures');
 const VALID_ST = path.join(SOURCE, 'test/functional/resources/valid.st');
 const INVALID_ST = path.join(FIXTURES, 'invalid.st');
 const HELLO_WORLD_ST = path.join(FIXTURES, 'quickstart-helloworld.st');
+const VARIABLES_HISTORY_ST = path.join(FIXTURES, 'variables-history.st');
 const TIMER_ST = path.join(FIXTURES, 'quickstart-timer.st');
 
 /** A program to compile, and the bytecode file that one of the pictures shows. */
@@ -51,11 +52,26 @@ export const PICTURES: Picture[] = [
   { name: 'run-program-running', file: VALID_ST, take: takeRunning },
   {
     name: 'variables-history',
-    file: path.join(FIXTURES, 'variables-history.st'),
+    file: VARIABLES_HISTORY_ST,
     take: async (page) => {
       await runUntilScan(page, 200);
       await webview(page).locator('tr', { hasText: 'Level' }).locator('.u-over').hover({ position: { x: 150, y: 10 } });
       return takeWindow(page);
+    },
+  },
+  {
+    name: 'debugging-variables-history',
+    file: VARIABLES_HISTORY_ST,
+    take: async (page) => {
+      await codeLens(page, 'Run Program').waitFor();
+      await setBreakpoint(page, VARIABLES_HISTORY_ST, 'Batches := Batches + 1;');
+      await page.keyboard.press('F5');
+      await page.locator('.codicon-debug-stackframe').first().waitFor();
+      await runCommand(page, 'IronPLC: Show Variables History');
+      await webview(page).locator('canvas').first().waitFor();
+      // Away from the debug toolbar, where it brings up a tooltip.
+      await page.locator('.statusbar').hover();
+      return takeSettled(page);
     },
   },
   {
@@ -171,6 +187,22 @@ async function openFile(page: Page, name: string): Promise<void> {
   await page.keyboard.type(name);
   await page.locator('.quick-input-list .monaco-list-row', { hasText: name }).first().click();
   await page.locator('.tab', { hasText: name }).waitFor();
+}
+
+async function runCommand(page: Page, title: string): Promise<void> {
+  await page.keyboard.press('F1');
+  await page.keyboard.type(title);
+  await page.locator('.quick-input-list .monaco-list-row', { hasText: title }).first().click();
+}
+
+/** Sets a breakpoint on the line of the open `file` that has `code`. */
+async function setBreakpoint(page: Page, file: string, code: string): Promise<void> {
+  const line = fs.readFileSync(file, 'utf-8').split('\n').findIndex(text => text.includes(code)) + 1;
+  await page.keyboard.press('ControlOrMeta+g');
+  await page.keyboard.type(`${line}`);
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('F9');
+  await page.locator('.codicon-debug-breakpoint').first().waitFor();
 }
 
 /** Hides the side bars that are open, and only those, because the keys would

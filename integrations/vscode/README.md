@@ -41,7 +41,7 @@ to write your first PLC program.
 * [**Real-time diagnostics**](https://www.ironplc.com/reference/editor/overview.html) — syntax and semantic errors reported as you type
 * [**Syntax highlighting**](https://www.ironplc.com/reference/compiler/source-formats/index.html) — Structured Text and PLCopen XML files
 * [**Build and run**](https://www.ironplc.com/reference/editor/build-tasks.html) — compile and execute programs from the editor
-* [**Variables History**](https://www.ironplc.com/reference/editor/overview.html) — see the value and a graph of each variable while a program runs
+* [**Variables History**](https://www.ironplc.com/reference/editor/overview.html) — see the value and a graph of each variable while you run or debug a program
 * [**Bytecode viewer**](https://www.ironplc.com/reference/editor/bytecode-viewer.html) — inspect compiled programs
 
 Works with Structured Text (`.st`, `.iec`) and PLCopen XML files,

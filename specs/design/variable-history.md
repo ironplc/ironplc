@@ -429,7 +429,7 @@ instead, with a note that changes between samples are not shown.
 | State | What is shown |
 |-------|---------------|
 | Running, and the source answers while it runs (§3.4) | New points every 500 ms |
-| Running, and it does not | The last stop's contents, dimmed, and *Running* |
+| Running, and it does not | The last stop's contents, dimmed, and *Running*. Before the first stop, a note that the variables appear when the program stops |
 | Paused, or stopped in the debugger | Everything up to that moment, and the current values |
 | Fault | Everything up to the last complete scan, the values at the fault, and the message |
 | Ended | What was last shown, until the next program starts |

@@ -18,12 +18,12 @@ const EXAMPLES = JSON.parse(fs.readFileSync(
 )) as { variableList: VariableList; variableHistory: VariableHistory };
 
 /** The program that `server` runs. */
-function sourceOf(server: FakeServer): VariableHistorySource {
-  return createVariableHistorySource((method, params) => server.sendRequest(method, params));
+function sourceOf(server: FakeServer, answersWhileRunning = true): VariableHistorySource {
+  return createVariableHistorySource((method, params) => server.sendRequest(method, params), answersWhileRunning);
 }
 
 /** A model that follows the program of a server, and the updates it gave. */
-function followServer(): {
+function followServer({ answersWhileRunning } = { answersWhileRunning: true }): {
   model: VariableHistoryModel;
   program: FollowedProgram;
   server: FakeServer;
@@ -32,7 +32,7 @@ function followServer(): {
   const updates: ViewUpdate[] = [];
   const model = new VariableHistoryModel(update => updates.push(update));
   const server = new FakeServer();
-  const program = model.follow('main.st', sourceOf(server));
+  const program = model.follow('main.st', sourceOf(server, answersWhileRunning));
   return { model, program, server, updates };
 }
 
@@ -58,7 +58,7 @@ suite('VariableHistoryModel', () => {
   test('refresh_when_example_answers_then_shows_each_variable_and_value', async () => {
     const model = new VariableHistoryModel(() => {});
     const program = model.follow('main.st', createVariableHistorySource(async method =>
-      method === 'ironplc/variableList' ? EXAMPLES.variableList : EXAMPLES.variableHistory));
+      method === 'ironplc/variableList' ? EXAMPLES.variableList : EXAMPLES.variableHistory, true));
 
     await program.refresh('all');
 
@@ -106,6 +106,8 @@ suite('VariableHistoryModel', () => {
       state: 'Running',
       error: undefined,
       values: [{ evaluateName: 'on', value: 'TRUE', points: [{ scan: 0, number: 1, text: 'TRUE' }] }],
+      known: undefined,
+      isOutdated: false,
       scans: [[0, 0]],
       capacity: 200,
     });
@@ -223,7 +225,7 @@ suite('VariableHistoryModel', () => {
 
   test('refresh_when_last_program_never_answers_then_asks_next_one', async () => {
     const model = new VariableHistoryModel(() => {});
-    void model.follow('main.st', createVariableHistorySource(() => new Promise(() => {}))).refresh('all');
+    void model.follow('main.st', createVariableHistorySource(() => new Promise(() => {}), true)).refresh('all');
 
     await model.follow('next.st', sourceOf(new FakeServer())).refresh('all');
 
@@ -264,6 +266,8 @@ suite('VariableHistoryModel', () => {
       error: undefined,
       variables: [],
       values: [],
+      known: undefined,
+      isOutdated: false,
       scans: [],
       capacity: 0,
     });
@@ -294,6 +298,55 @@ suite('VariableHistoryModel', () => {
 
     assert.strictEqual(server.asked.length, asked);
     assert.strictEqual(model.everything()!.values.length, 2);
+  });
+
+  test('refresh_when_server_answers_only_at_stop_then_not_asked_before_one', async () => {
+    const { model, program, server, updates } = followServer({ answersWhileRunning: false });
+    await model.setOnScreen(['n']);
+    assert.deepStrictEqual(server.requests, []);
+
+    program.setState('paused');
+    await program.refresh();
+
+    assert.deepStrictEqual(valuesIn(last(updates)), ['n=0']);
+  });
+
+  test('setState_when_runs_on_without_answers_then_last_stop_is_outdated', async () => {
+    const { model, program, updates } = followServer({ answersWhileRunning: false });
+    program.setState('paused');
+    await model.setOnScreen(['n']);
+    assert.strictEqual(last(updates).isOutdated, false);
+    assert.strictEqual(last(updates).known, undefined);
+
+    program.setState('running');
+
+    assert.strictEqual(last(updates).isOutdated, true);
+    assert.deepStrictEqual(last(updates).known, ['n']);
+    assert.deepStrictEqual(valuesIn(model.everything()!), ['n=0']);
+  });
+
+  test('setState_when_runs_on_with_answers_then_page_can_ask_for_other_rows', async () => {
+    const { model, program, updates } = followServer();
+    await model.setOnScreen(['n']);
+
+    program.setState('running');
+
+    assert.strictEqual(last(updates).isOutdated, false);
+    assert.strictEqual(last(updates).known, undefined);
+  });
+
+  test('setState_when_ended_then_only_rows_of_last_stop_are_known', async () => {
+    const { model, program, updates } = followServer({ answersWhileRunning: false });
+    program.setState('paused');
+    await model.setOnScreen(['n']);
+    // The next stop is in the same scan, and has other rows on screen.
+    program.setState('paused');
+    await model.setOnScreen(['on']);
+
+    program.setState('ended');
+
+    assert.deepStrictEqual(last(updates).known, ['on']);
+    assert.strictEqual(last(updates).isOutdated, false);
   });
 
   test('setState_when_fault_then_shows_message_and_still_asks_for_values', async () => {

@@ -312,6 +312,33 @@ State the virtual machine owns rather than your program:
        debugger shows it whether or not the program was compiled with
        ``--allow-system-uptime-global``.
 
+.. _debugging-variables-history:
+
+Variables History
+-----------------
+
+The :guilabel:`Variables History` tab of the panel shows a graph of the last 200
+scans beside the value of each variable, so you can see what led to the stop.
+Starting the debugger does not bring it to the front. Select the tab, or run
+:guilabel:`IronPLC: Show Variables History` from the Command Palette.
+
+.. figure:: /images/screenshots/debugging-variables-history.png
+   :alt: VS Code paused at a breakpoint, with the Variables History view below the source
+   :width: 600px
+
+   Paused in the middle of a scan. That scan has already changed ``Tank`` and
+   ``Level``, which the dots after their lines show.
+
+A graph covers the scans that have completed. If the scan you are paused in has
+changed a variable, the :guilabel:`Value` column has the new value, and a dot
+after the end of the line shows it.
+
+The view changes at every stop. While the program runs, it keeps what it showed
+at the last stop, dimmed. It also keeps this when the session ends. Variables
+that were not on screen at the last stop then have no value and no graph.
+
+See :doc:`overview` for how to read the graphs.
+
 .. note::
 
    Values are read-only. Setting a variable while paused, forcing a value, and

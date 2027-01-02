@@ -41,6 +41,14 @@ export class VariableRow {
     this.draw();
   }
 
+  /** Leaves the name and the type. */
+  clear(): void {
+    setText(this.value, '');
+    this.picture.ariaLabel = null;
+    this.shape = undefined;
+    this.draw();
+  }
+
   setOnScreen(isOnScreen: boolean): void {
     this.isOnScreen = isOnScreen;
     this.draw();

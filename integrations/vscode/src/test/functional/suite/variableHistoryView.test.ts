@@ -7,6 +7,8 @@ import { VariableHistorySource } from '../../../variableHistoryRequests';
 /** A program with the variable `n`. Emits `asked` with the variables whose
  *  values it is asked for. */
 class FakeProgram extends EventEmitter implements VariableHistorySource {
+  readonly answersWhileRunning = true;
+
   async variableList() {
     return { historyId: 1, capacity: 200, variables: [{ evaluateName: 'n', name: 'n', typeName: 'DINT' }] };
   }

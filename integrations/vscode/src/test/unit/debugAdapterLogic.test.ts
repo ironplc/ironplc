@@ -10,6 +10,7 @@ import {
   DEBUG_SERVER_PATH_SETTING_ID,
   compileFailedMessage,
   containerOutputPath,
+  debuggedProgramName,
   debugServerFileName,
   debugServerNotFoundHint,
   findDapServerPath,
@@ -134,6 +135,16 @@ suite('containerOutputPath', () => {
   test('containerOutputPath_when_twincat_source_then_strips_original_extension', () => {
     const result = containerOutputPath('/work/Motor.TcPOU', '/tmp');
     assert.strictEqual(result, path.join('/tmp', 'Motor.iplc'));
+  });
+});
+
+suite('debuggedProgramName', () => {
+  test('debuggedProgramName_when_compiled_then_name_of_source', () => {
+    assert.strictEqual(debuggedProgramName('/tmp/main.iplc', '/work/src/main.st'), 'main.st');
+  });
+
+  test('debuggedProgramName_when_container_then_its_name', () => {
+    assert.strictEqual(debuggedProgramName('/work/main.iplc'), 'main.iplc');
   });
 });
 
