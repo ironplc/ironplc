@@ -3,6 +3,6 @@
   "private": true,
   "description": "Tooling for the IronPLC documentation website.",
   "devDependencies": {
-    "jscpd": "5.4.4"
+    "jscpd": "5.5.0"
   }
 }
