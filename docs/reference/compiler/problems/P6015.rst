@@ -1,0 +1,39 @@
+=====
+P6015
+=====
+
+.. problem-summary:: P6015
+
+This error occurs when :program:`ironplcmcp` is asked to read a file outside
+the folders it may read. The MCP server reads files for an AI agent, so it
+reads only the folders you name with ``--allow-dir`` when you configure it.
+:program:`ironplcc` and the editor do not have this limit.
+
+The file is either one the agent named, or one that a project file names. A
+project file that names a file outside the folders, with ``..``, with an
+absolute path or through a symbolic link, does not make that file readable.
+The error does not say whether the file exists.
+
+Example
+-------
+
+The server is configured to read one folder:
+
+.. code-block:: shell
+
+   ironplcmcp --allow-dir /home/me/Machine
+
+The project :file:`/home/me/Machine/Plc.plcproj` lists a file in the folder
+beside it, which generates error P6015:
+
+.. code-block:: xml
+
+   <Compile Include="..\Shared\FB_Valve.TcPOU" />
+
+To fix this error, allow the folder that holds the file too:
+
+.. code-block:: shell
+
+   ironplcmcp --allow-dir /home/me/Machine --allow-dir /home/me/Shared
+
+See :doc:`/reference/mcp/ironplcmcp` for how to configure the server.

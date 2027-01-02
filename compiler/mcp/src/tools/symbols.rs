@@ -6,18 +6,19 @@ use ironplc_analyzer::semantic_type::{ParameterType, SemanticFunctionParameter};
 use ironplc_analyzer::value_type::spelling;
 use ironplc_analyzer::SemanticContext;
 use ironplc_dsl::common::{GenericTypeName, LocationPrefix};
-use ironplc_dsl::core::Id;
-use ironplc_project::project::Project;
+use ironplc_dsl::core::{Id, SourceSpan};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::common::{open_project, serialize_diagnostics, SourceInput};
+use super::common::serialize_diagnostics;
+use super::project::{open_project, FilesInput, ProjectFiles};
 
 const MAX_RESPONSE_BYTES: usize = 256 * 1024;
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct SymbolsInput {
-    pub sources: Vec<SourceInput>,
+    #[serde(flatten)]
+    pub files: FilesInput,
     /// Compiler options (dialect + optional feature-flag overrides).
     #[schemars(schema_with = "super::common::options_schema")]
     pub options: serde_json::Value,
@@ -73,12 +74,12 @@ pub struct TypeSymbol {
     pub kind: String,
 }
 
-pub fn build_response(
-    sources: &[SourceInput],
+pub fn build_response<'a>(
+    files: impl Into<ProjectFiles<'a>>,
     options_value: &serde_json::Value,
     pou_filter: Option<&str>,
 ) -> SymbolsResponse {
-    let mut project = match open_project(sources, options_value) {
+    let mut project = match open_project(files, options_value) {
         Ok(project) => project,
         Err(errs) => {
             return empty_response(false, None, false, serialize_diagnostics(&errs));
@@ -98,22 +99,35 @@ pub fn build_response(
         }
     };
 
+    // An activated library's declarations are listed only when asked for by
+    // name: they are not the project's (REQ-ARC-mcp-016).
+    let listed =
+        |span: &SourceSpan| pou_filter.is_some() || !project.is_library_file(&span.file_id);
+
     let mut programs: Vec<ProgramSymbol> = context
         .programs()
         .iter()
+        .filter(|p| listed(&p.info.span))
         .map(|p| map_program(context, p))
         .collect();
     let mut functions: Vec<FunctionSymbol> = context
         .user_defined_functions()
         .iter()
+        .filter(|f| listed(&f.signature.span))
         .map(|function| map_function(context, function))
         .collect();
     let mut function_blocks: Vec<FunctionBlockSymbol> = context
         .function_blocks()
         .iter()
+        .filter(|fb| listed(&fb.info.span))
         .map(|fb| map_function_block(context, fb))
         .collect();
-    let mut types: Vec<TypeSymbol> = context.user_defined_types().iter().map(map_type).collect();
+    let mut types: Vec<TypeSymbol> = context
+        .user_defined_types()
+        .iter()
+        .filter(|t| listed(&t.name.id.span))
+        .map(map_type)
+        .collect();
 
     if let Some(pou_name) = pou_filter {
         return apply_pou_filter(
@@ -367,6 +381,7 @@ fn empty_response(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tools::common::SourceInput;
     use crate::tools::test_support::{
         ed2_options, source, unnamed_source, ENUM_TYPE_PROGRAM, PROGRAM_WITH_VAR,
         SEMANTIC_ERROR_PROGRAM, VALID_PROGRAM,

@@ -19,10 +19,12 @@ ironplc-dsl = { path = "../dsl", version = "0.267.0" }
 ironplc-parser = { path = "../parser", version = "0.267.0" }
 ironplc-problems = { path = "../problems", version = "0.267.0" }
 ironplc-project = { path = "../project", version = "0.267.0" }
+ironplc-sources = { path = "../sources", version = "0.267.0" }
 ironplc-vm = { path = "../vm", version = "0.267.0" }
 ironplc-vm-variables = { path = "../vm-variables", version = "0.267.0" }
 
 base64 = "0.23"
+clap = { version = "4.6", features = ["derive", "wrap_help"] }
 schemars = "1"
 
 rmcp = { version = "3.0", features = ["server", "transport-io"] }
@@ -45,6 +47,7 @@ ironplc-test = { path = "../test", version = "0.267.0" }
 assert_cmd = { version = "2.2" }
 predicates = { version = "3.1" }
 rstest = "0.29"
+tempfile = "3"
 spec_test_macro = { path = "../spec_test_macro" }
 
 [lints]

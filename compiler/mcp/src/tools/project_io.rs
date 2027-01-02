@@ -7,10 +7,10 @@
 use ironplc_analyzer::symbol_environment::{ScopeKind, SymbolInfo, SymbolKind};
 use ironplc_analyzer::SemanticContext;
 use ironplc_dsl::common::{LocationPrefix, VariableType};
-use ironplc_project::project::Project;
 use serde::Serialize;
 
-use super::common::{open_project, serialize_diagnostics, SourceInput};
+use super::common::serialize_diagnostics;
+use super::project::{open_project, OpenProject, ProjectFiles};
 
 /// A single input or output entry (REQ-TOL-mcp-212).
 #[derive(Debug, Clone, Serialize)]
@@ -42,11 +42,11 @@ impl ProjectIoResponse {
 }
 
 /// Builds the `project_io` response from raw inputs.
-pub fn build_response(
-    sources: &[SourceInput],
+pub fn build_response<'a>(
+    files: impl Into<ProjectFiles<'a>>,
     options_value: &serde_json::Value,
 ) -> ProjectIoResponse {
-    let mut project = match open_project(sources, options_value) {
+    let mut project = match open_project(files, options_value) {
         Ok(project) => project,
         Err(errs) => {
             return ProjectIoResponse::empty(false, serialize_diagnostics(&errs));
@@ -66,7 +66,7 @@ pub fn build_response(
         }
     };
 
-    let (mut inputs, mut outputs) = collect_io(context);
+    let (mut inputs, mut outputs) = collect_io(&project, context);
     inputs.sort_by(|a, b| a.name.cmp(&b.name));
     outputs.sort_by(|a, b| a.name.cmp(&b.name));
 
@@ -89,7 +89,7 @@ enum IoScope {
 
 /// Walks Programs and Globals, classifying each variable into inputs and/or
 /// outputs per REQ-TOL-mcp-210, REQ-TOL-mcp-211 and REQ-TOL-mcp-213.
-fn collect_io(context: &SemanticContext) -> (Vec<IoEntry>, Vec<IoEntry>) {
+fn collect_io(project: &OpenProject, context: &SemanticContext) -> (Vec<IoEntry>, Vec<IoEntry>) {
     let mut inputs = Vec::new();
     let mut outputs = Vec::new();
 
@@ -110,6 +110,11 @@ fn collect_io(context: &SemanticContext) -> (Vec<IoEntry>, Vec<IoEntry>) {
 
     // Globals: name is the bare variable name.
     for (var_name, info) in context.symbols().get_variables_in_scope(&ScopeKind::Global) {
+        // An activated library's globals are not the project's
+        // (REQ-ARC-mcp-016).
+        if !info.compiler_provided && project.is_library_file(&info.span.file_id) {
+            continue;
+        }
         classify(
             entry(context, &var_name.to_string(), info),
             info,

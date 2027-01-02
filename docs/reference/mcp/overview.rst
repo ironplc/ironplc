@@ -25,9 +25,10 @@ The server exits when its client disconnects.
 Stateless Design
 ================
 
-Every tool call supplies its own ``sources`` and ``options`` — the server
-keeps no per-session project state between calls. This means the same
-call always produces the same result, and an agent can run multiple
+Every tool call supplies its own ``options`` and either ``sources`` or
+``paths`` — the server keeps no per-session project state between calls.
+The same call produces the same result for as long as the files that
+``paths`` names do not change, and an agent can run multiple
 conversations against one server without cross-talk.
 
 The one exception is the **container cache**. A successful :literal:`compile`
@@ -36,6 +37,22 @@ a :literal:`container_id`. Later execution tools can refer back to that
 identifier instead of re-sending the full source. The cache evicts on
 LRU pressure automatically; use :literal:`container_drop` to release an
 entry explicitly.
+
+Sources and Paths
+=================
+
+An agent gives a project in one of two ways:
+
+* ``sources`` carries the text of each file. Use it for a program that is
+  not on disk yet.
+* ``paths`` names projects on disk, and the server reads them. Use it for
+  an existing project: the agent does not repeat every file on every call,
+  and the server activates the
+  :doc:`libraries </reference/compatibility-libraries/index>` the project
+  references, as :program:`ironplcc` does.
+
+The server reads only the folders that you allow with ``--allow-dir``, and
+none by default. See :doc:`ironplcmcp`.
 
 Relationship to the Compiler
 ============================

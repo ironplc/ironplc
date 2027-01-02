@@ -16,7 +16,9 @@ use ironplc_dsl::{
 use ironplc_ir::lowered::Program;
 use ironplc_parser::{options::CompilerOptions, token::Token, tokenize_program};
 use ironplc_problems::Problem;
-use ironplc_sources::{libraries::CompatLibrary, FileType, LibraryName, Source, SourceProject};
+use ironplc_sources::{
+    libraries::CompatLibrary, FileAccess, FileType, LibraryName, Source, SourceProject,
+};
 use log::{debug, trace};
 
 /// A compatibility library whose text the caller fetched and parsed itself,
@@ -325,15 +327,21 @@ impl FileBackedProject {
 
     /// Loads the project `paths` name, with the libraries its project files
     /// reference and those in `libraries` active. Returns it with every
-    /// diagnostic loading produced (see [`ironplc_sources::loading::load`]).
+    /// diagnostic loading produced, reading only what `access` allows (see [`ironplc_sources::loading::load`]).
     pub fn load(
         paths: &[PathBuf],
         compiler_options: CompilerOptions,
         libraries: &[LibraryName],
         ignored_libraries: &[LibraryName],
+        access: &FileAccess,
     ) -> (Self, Vec<Diagnostic>) {
-        let (source_project, diagnostics) =
-            ironplc_sources::loading::load(paths, compiler_options, libraries, ignored_libraries);
+        let (source_project, diagnostics) = ironplc_sources::loading::load(
+            paths,
+            compiler_options,
+            libraries,
+            ignored_libraries,
+            access,
+        );
         let project = FileBackedProject {
             source_project,
             ..Self::with_options(compiler_options)

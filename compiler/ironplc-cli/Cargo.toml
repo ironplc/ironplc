@@ -52,6 +52,8 @@ ironplc-test = { path = "../test", version = "0.267.0" }
 ironplc-container = { path = "../container", version = "0.267.0", features = [
   "test-support",
 ] }
+# The MCP server must report what the command line does.
+ironplc-mcp = { path = "../mcp", version = "0.267.0" }
 # For the lowered program a test `Project` reports it has none of.
 ironplc-ir = { path = "../ir", version = "0.267.0" }
 assert_cmd = { version = "2.2" }

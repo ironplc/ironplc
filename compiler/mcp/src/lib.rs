@@ -26,9 +26,12 @@ mod feature_flag_conformance;
 use rmcp::ServiceExt;
 use server::IronPlcMcp;
 
-/// Runs the MCP server over stdin/stdout until the client disconnects.
-pub async fn run_server() -> Result<(), String> {
-    let service = IronPlcMcp::new();
+use ironplc_sources::FileAccess;
+
+/// Runs the MCP server over stdin/stdout until the client disconnects. Its
+/// tools may read the files on disk that `access` allows.
+pub async fn run_server(access: FileAccess) -> Result<(), String> {
+    let service = IronPlcMcp::with_access(access);
     let transport = rmcp::transport::io::stdio();
     let server = service
         .serve(transport)

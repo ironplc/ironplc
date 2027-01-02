@@ -20,6 +20,7 @@ use ironplc_plc2plc::{write_to_string, write_to_string_with_types};
 use ironplc_problems::Problem;
 use log::{error, trace};
 use std::{
+    borrow::Cow,
     collections::{HashMap, HashSet},
     fs::canonicalize,
     ops::Range,
@@ -28,7 +29,7 @@ use std::{
 
 use ironplc_parser::options::CompilerOptions;
 use ironplc_sources::configuration::Configuration;
-use ironplc_sources::LibraryName;
+use ironplc_sources::{text_of, FileAccess, LibraryName};
 
 use ironplc_project::tokenizer;
 use ironplc_project::{FileBackedProject, Project};
@@ -362,7 +363,13 @@ fn create_project(
     libraries: &[LibraryName],
     ignored_libraries: &[LibraryName],
 ) -> (FileBackedProject, Vec<Diagnostic>) {
-    FileBackedProject::load(paths, compiler_options, libraries, ignored_libraries)
+    FileBackedProject::load(
+        paths,
+        compiler_options,
+        libraries,
+        ignored_libraries,
+        &FileAccess::unrestricted(),
+    )
 }
 
 /// Prints the diagnostics to standard error unless output is suppressed.
@@ -393,35 +400,22 @@ fn write_diagnostics(
 ) {
     let config = codespan_reporting::term::Config::default();
 
-    let mut files: SimpleFiles<String, &str> = SimpleFiles::new();
+    let mut files: SimpleFiles<String, Cow<str>> = SimpleFiles::new();
 
-    let mut unique_files: HashSet<&FileId> = HashSet::new();
-    for diagnostic in diagnostics {
-        for file_id in diagnostic.file_ids() {
-            unique_files.insert(file_id);
-        }
-    }
+    let unique_files: HashSet<&FileId> = diagnostics
+        .iter()
+        .flat_map(|diagnostic| diagnostic.file_ids())
+        .collect();
 
     let mut files_to_ids: HashMap<&FileId, usize> = HashMap::new();
-    let empty_source = &"".to_owned();
-    match project {
-        Some(set) => {
-            for file_id in unique_files {
-                if let Some(content) = set.get(file_id) {
-                    let id = files.add(file_id.to_string(), content.as_string());
-                    files_to_ids.insert(file_id, id);
-                } else {
-                    let id = files.add(file_id.to_string(), empty_source);
-                    files_to_ids.insert(file_id, id);
-                }
-            }
-        }
-        None => {
-            for file_id in unique_files {
-                let id = files.add(file_id.to_string(), empty_source);
-                files_to_ids.insert(file_id, id);
-            }
-        }
+    for file_id in unique_files {
+        // A file that is not a source of the project, such as a `.plcproj`, is
+        // read again to show the text a problem is about.
+        let text = match project.and_then(|project| project.get(file_id)) {
+            Some(source) => Cow::Borrowed(source.as_string()),
+            None => Cow::Owned(text_of(file_id).unwrap_or_default()),
+        };
+        files_to_ids.insert(file_id, files.add(file_id.to_string(), text));
     }
 
     diagnostics.iter().for_each(|d| {

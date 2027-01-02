@@ -28,7 +28,7 @@ The server is designed to support an autonomous agent workflow:
 3. **Simulate** — agent calls `run` to execute the compiled program in the VM and walks the returned trace to confirm logical correctness against expected outputs
 4. **Finalize** — agent persists the sources on its own side when all checks pass
 
-The agent is the sole owner of project state. The server never writes to disk, never reads the filesystem from a tool handler, and never holds source text between calls; it is a pure compilation and simulation service driven by whatever sources the agent sends on each call.
+The agent owns project state. The server never writes to disk and never holds source text between calls. It works on the files each call names: their text in `sources`, or `paths` it reads from the folders the user allowed.
 
 ## Tool Vocabulary
 
@@ -44,21 +44,32 @@ Agents familiar with the CLI can use the MCP tools with matching expectations.
 
 ## Design Principle: Stateless Tool Surface
 
-Every tool in this design is a pure function of its explicit inputs. There is no session workspace, no cached analysis between calls, no `--project-dir` pre-load, and no disk I/O from any tool handler. The single exception is the process-level container cache described under Architecture — it stores compiled `.iplc` bytes keyed by an opaque handle so that `compile → run` can hand off without routing bytecode through the LLM context. The cache is a performance optimization, not a source of truth; its contents are never visible to any tool that accepts `sources`.
+Every tool in this design is a function of its explicit inputs and, when a call gives `paths`, of the files those paths name at that moment. There is no session workspace, no cached analysis between calls and no pre-loaded project. The single exception is the process-level container cache described under Architecture — it stores compiled `.iplc` bytes keyed by an opaque handle so that `compile → run` can hand off without routing bytecode through the LLM context. The cache is a performance optimization, not a source of truth; its contents are never visible to any tool that accepts source files.
 
-The agent is the sole owner of project state. It holds the files (in its own context, on its own filesystem, or both), decides which subset to send on any given call, and persists edits on its own side. The MCP server's job is to answer one question at a time about whichever sources the agent hands it, and to hand back structured results the agent can react to.
+The agent holds the files (in its own context, on disk, or both), decides what each call works on, and persists edits on its own side. The MCP server's job is to answer one question at a time about those files, and to hand back structured results the agent can react to.
 
-**REQ-STL-mcp-001** Every analysis, context, and execution tool accepts a required `sources` parameter: an array of `{ name: string, content: string }` objects. The tool operates on exactly the supplied sources for that single call. Subsequent calls that want the same inputs must re-send them.
+### Two Ways to Give a Project
 
-**REQ-STL-mcp-002** Every analysis, context, and execution tool accepts a required `options` object that specifies the compiler dialect and any feature-flag overrides. The tool uses those options for exactly that single call. The server does not carry options across calls and does not apply implicit defaults; callers that want the standard IEC 61131-3 Edition 2 profile must pass `{ "profile": "iec61131-3-ed2" }` explicitly. The set of valid keys is the set returned by `list_options`; any other key is rejected with a diagnostic and the tool does not run.
+A call gives its files as `sources` or as `paths`:
 
-**REQ-STL-mcp-003** The server holds no per-client state across tool calls other than the process-level container cache (see Container Cache under Architecture). Two successive calls from the same MCP client that supply identical `sources` and `options` produce identical responses up to non-determinism in wall-clock fields such as log timestamps.
+- **`sources`** carries the text. It suits a draft that is not on disk, and a client that shares no disk with the server.
+- **`paths`** names projects on disk, which the server finds and loads as `ironplcc` does. It suits a real project. TcUnit 1.3.1 is 67 files and 352 KB, which an agent would otherwise have to write out on every call, and a project file says which libraries the project uses and in what order its files come, which `sources` cannot.
+
+An earlier version of this design forbade any reading of the disk. That was changed because an agent got a different answer from `ironplcc` on every project that uses a vendor library, and could not practically send a project of that size at all. What it costs is that the result of a call with `paths` depends on the disk as well as on the call. To bound what an agent can reach, the server reads only folders its user named when configuring it, and none by default.
+
+**REQ-STL-mcp-001** Every analysis and context tool, and `compile`, accepts a `sources` parameter: an array of `{ name: string, content: string }` objects. The tool operates on exactly the supplied sources for that single call. Subsequent calls that want the same inputs must re-send them.
+
+**REQ-STL-mcp-007** Every tool that accepts `sources` accepts `paths` in its place: an array of absolute paths, each a project file, the folder that holds one, or a source file. Giving both, giving neither, giving an empty `paths`, or giving a path that is not absolute is rejected with a diagnostic and the tool does not run.
+
+**REQ-STL-mcp-002** Every analysis, context, and execution tool accepts a required `options` object that specifies the compiler dialect and any feature-flag overrides. The tool uses those options for exactly that single call. The server does not carry options across calls. With `sources` it applies no implicit defaults; callers that want the standard IEC 61131-3 Edition 2 profile must pass `{ "profile": "iec61131-3-ed2" }` explicitly. With `paths` the project names options too (REQ-ARC-mcp-017). The set of valid keys is the set returned by `list_options`; any other key is rejected with a diagnostic and the tool does not run.
+
+**REQ-STL-mcp-003** The server holds no per-client state across tool calls other than the process-level container cache (see Container Cache under Architecture). Two successive calls from the same MCP client that supply identical inputs, and whose `paths` name files that did not change in between, produce identical responses up to non-determinism in wall-clock fields such as log timestamps.
 
 **REQ-STL-mcp-004** File identity inside a single call is carried by the `name` field of each `sources` entry. Names must be valid UTF-8, non-empty, at most 256 bytes, and consist only of printable ASCII (`0x20`-`0x7E`). The allowlist excludes NUL, tabs and control characters; it admits `/` and `\`, which are meaningless to the server -- a name is an opaque key, never a filesystem path. Duplicate names within a single `sources` array are rejected with a diagnostic before any analysis runs. The server does not interpret names as filesystem paths and never touches the filesystem with them; they exist so that diagnostics can cite a file identifier the agent already recognizes in its own context.
 
 **REQ-STL-mcp-005** Every tool response includes a top-level `ok: boolean` field. `ok` is `true` when the tool produced its primary result (for analysis tools, a diagnostics array with no `error`-severity entries; for `compile`, a non-null `container_id`; for `run`, a completed trace) and `false` when it did not. The `ok` field never replaces a tool's specific result fields; it exists as a single uniform success predicate so that agent code handling many tools can share one success check.
 
-**REQ-STL-mcp-006** The server performs no disk I/O from any tool or resource handler. It does not accept filesystem paths as tool inputs, does not read files relative to any working directory, and does not write compilation or analysis artifacts to disk. The only files the server process ever opens are its own log output (see Logging and Observability) and, optionally, its own binary-embedded problem-code documentation.
+**REQ-STL-mcp-006** The server writes nothing to disk, and reads the files that `paths` names only in the folders the user gave it at startup with `--allow-dir`, which may be repeated. With no `--allow-dir`, a call with `paths` is rejected with a diagnostic that names the option, and the tool does not run. An `--allow-dir` that is not an existing folder stops the server from starting. No tool reads anything else a caller names. Besides those files, the server opens only its own log output (see Logging and Observability) and the vendor libraries installed beside it.
 
 ## Tools
 
@@ -68,7 +79,7 @@ Tools are grouped into three categories:
 2. **Context tools** — `project_manifest`, `project_io`, `pou_scope`, `pou_lineage`, `types_all`. These are lightweight lookups that answer a specific structural question about a source set without requiring the agent to parse the much larger output of `symbols` itself.
 3. **Execution tools** — `compile`, `container_drop`, `run`. These produce or consume bytecode and drive the VM.
 
-Every tool obeys REQ-STL-mcp-001..006: `sources` and `options` are required on every analysis, context, and execution tool; there is no implicit session; and every response carries a top-level `ok: boolean` field in addition to its tool-specific fields.
+Every tool obeys REQ-STL-mcp-001..007: every tool that analyzes source requires `options` and either `sources` or `paths`. Where a tool below lists `sources` as an input, `paths` may take its place, and `libraries` and `ignored_libraries` may accompany it (see [Source Handling](#source-handling)); there is no implicit session; and every response carries a top-level `ok: boolean` field in addition to its tool-specific fields.
 
 ### `parse`
 
@@ -113,7 +124,7 @@ This is the highest-value tool. AI assistants use it to validate code they gener
 - `sources`: required array of `{ name: string, content: string }`
 - `options`: required object with:
   - `profile: string` — one of the profile ids returned by `list_options`, such as `"iec61131-3-ed2"` or `"twincat"`. Selects a target's dialect, behavior policies and base set in one shot.
-  - `dialect: string` — one of the dialect ids returned by `list_options`. Selects a preset that enables the appropriate flags in one shot, replacing the flags of the dialect `profile` selected; the profile's behavior policies and base set stay. With no `profile`, the default profile's apply. At least one of `profile` and `dialect` is required.
+  - `dialect: string` — one of the dialect ids returned by `list_options`. Selects a preset that enables the appropriate flags in one shot, replacing the flags of the dialect `profile` selected; the profile's behavior policies and base set stay. With no `profile`, the default profile's apply. At least one of `profile` and `dialect` is required with `sources`.
   - `base_set: string` — one of the base set ids returned by `list_options`. Replaces the base set the profile selected ([base-sets-and-library-definitions.md](base-sets-and-library-definitions.md)).
   - individual feature flags (e.g. `allow_c_style_comments: bool`) — override specific flags on top of the profile or dialect. The full list of flags and their descriptions is returned by `list_options`.
 
@@ -127,7 +138,7 @@ This is the highest-value tool. AI assistants use it to validate code they gener
 
 **REQ-TOL-mcp-024** The `check` tool never returns an MCP-level error for a compiler failure; parse and semantic errors are returned as diagnostics.
 
-**REQ-TOL-mcp-025** The `check` tool rejects an `options` object that has neither `profile` nor `dialect`, that contains a `profile`, `dialect` or `base_set` value not returned by `list_options`, or that contains any other key not returned by `list_options`. Rejection is surfaced as a diagnostic with `severity: "error"` and `ok: false`; the tool does not run.
+**REQ-TOL-mcp-025** The `check` tool rejects an `options` object that has neither `profile` nor `dialect` in a call with `sources`, that contains a `profile`, `dialect` or `base_set` value not returned by `list_options`, or that contains any other key not returned by `list_options`. Rejection is surfaced as a diagnostic with `severity: "error"` and `ok: false`; the tool does not run.
 
 **REQ-TOL-mcp-026** The `check` tool accepts individual feature flag overrides in `options` that are applied on top of the profile or dialect.
 
@@ -286,7 +297,7 @@ Returns a flat summary of what is declared across the supplied sources: every fi
 - `sources`: required array of `{ name: string, content: string }`
 - `options`: required object; same schema as `check`
 
-**REQ-TOL-mcp-200** The `project_manifest` tool returns the list of file names in the supplied `sources`, the names of all Programs, Functions, and Function Blocks declared across those files, and the UDTs grouped by kind (`enumerations`, `structures`, `arrays`, `subranges`, `aliases`, `strings`, `references`).
+**REQ-TOL-mcp-200** The `project_manifest` tool returns the list of names of the project's files, the names of all Programs, Functions, and Function Blocks declared across those files, and the UDTs grouped by kind (`enumerations`, `structures`, `arrays`, `subranges`, `aliases`, `strings`, `references`).
 
 **REQ-TOL-mcp-201** The `project_manifest` tool runs parse and semantic analysis. When analysis fails, the tool returns `ok: false`, the partial manifest for whatever the parser could recognize, and the analysis diagnostics.
 
@@ -572,14 +583,15 @@ This matches how the VS Code extension and CLI are invoked and avoids requiring 
 ### Crate Structure
 
 The `ironplc-mcp` crate depends on:
-- `ironplc-project` — provides the `Project` trait and an in-memory implementation used to hold a single tool call's sources while the compiler runs
+- `ironplc-project` — provides the `Project` trait, and the implementations that hold a single tool call's files while the compiler runs
+- `ironplc-sources` — loads the projects `paths` names, within the folders that may be read
 - `ironplc-plc2plc` — for the `format` tool
 - `ironplc-codegen` — for the `compile` tool
 - `ironplc-vm` — for the `run` tool
 - `ironplc-problems` — for the `explain_diagnostic` tool
 - An MCP SDK crate (see below)
 
-`ironplc-mcp` does **not** depend on `FileBackedProject` or any other filesystem-backed project implementation. REQ-STL-mcp-006 forbids filesystem I/O from tool handlers, and the only `Project` instance the server ever constructs is a short-lived in-memory one that holds the `sources` array of the tool call currently in flight.
+Every tool opens its project through one function, `tools::project::open_project`, which makes an in-memory project from `sources` or loads one from `paths`. No tool opens a file itself.
 
 ### MCP SDK
 
@@ -587,13 +599,39 @@ The server uses [`rmcp`](https://crates.io/crates/rmcp) (the official Rust SDK f
 
 ### Source Handling
 
-**REQ-ARC-mcp-010** Source text enters the server exactly once per tool call, as the `sources: [{ name, content }]` array on that call. The server constructs a fresh in-memory `Project` instance, loads every `(name, content)` pair into it, runs the tool's handler, and discards the `Project` when the handler returns. Tool calls never share `Project` instances and never persist them.
+**REQ-ARC-mcp-010** The server constructs a fresh `Project` instance for each tool call, loads the files the call gives into it, runs the tool's handler, and discards the `Project` when the handler returns. Tool calls never share `Project` instances and never persist them.
 
-**REQ-ARC-mcp-011** Each `{ name, content }` pair is mapped to a `FileId::from_string(name)` and loaded via `change_text_document` against the per-call `Project` instance. File names are validated against REQ-STL-mcp-004 before any compiler code runs.
+**REQ-ARC-mcp-011** Each `{ name, content }` pair in `sources` is mapped to a `FileId::from_string(name)` and loaded into the per-call `Project` instance. File names are validated against REQ-STL-mcp-004 before any compiler code runs.
 
 **REQ-ARC-mcp-013** A `sources` entry may carry `project`, the name of the project the file belongs to. The server records it against the file, so a library prefix on a type name (`BROTLib.E_Blink`) may name the project whose files declare the type (REQ-CL-analyzer-008 in [Compatibility Libraries](compatibility-libraries.md)). A `project` is validated like a `name` (REQ-STL-mcp-004) except that several files may share one. An entry without `project` belongs to no project.
 
-**REQ-ARC-mcp-012** The server does not accept raw filesystem paths as arguments in any tool, does not read files from the on-disk project directory, and does not write compilation or analysis artifacts to disk. This is the same requirement as REQ-STL-mcp-006; it is repeated here so that an implementer browsing the Architecture section cannot miss it.
+**REQ-ARC-mcp-012** The name of a `sources` entry is never used as a filesystem path, whether or not the user allowed any folder.
+
+#### Projects on disk
+
+**REQ-ARC-mcp-014** `paths` is loaded as `ironplcc` loads the paths on its command line: the same project discovery, the same libraries activated by the references the projects declare, and a reference to a project loaded in the same call satisfied by that project. What loading reports is among the tool's diagnostics, before those of analysis, and a problem loading the project blocks `compile` from producing a container.
+
+**REQ-ARC-cli-001** For the same paths and profile, the `check` tool reports the same problems as `ironplcc check`, each with the same code and position.
+
+One loader serves both front ends, so that they agree by construction; the requirement above is tested on real runs of both so that they cannot drift apart.
+
+A diagnostic in a file read from disk names it by its full path. Its `start` and `end` count bytes of the file's text as UTF-8 after any byte order mark, which for a UTF-8 file without one are offsets into the file.
+
+**REQ-ARC-sources-001** When access is limited to some folders, loading a project reads, lists or tests for a file only in those folders or below them, after resolving `..` and symbolic links. This holds for a path the caller named and for every path a project file names. A path outside them is reported as P6015 — on the project file that names it, where there is one — and the report does not tell whether the file exists. The rest of the project still loads where a missing file would also let it.
+
+The text of a path is tested before the filesystem sees it, because on Windows only looking at `\\server\share` contacts that server. The check and the read are two steps, so a process that can already replace files in an allowed folder while a call runs is not defended against.
+
+**REQ-ARC-sources-002** When access is limited to some folders, a project's configuration file is looked for in those folders only, so one above them is not found. One that is a link to somewhere outside them is reported as P6015.
+
+**REQ-ARC-mcp-017** With `paths`, each option is the one `options` gives, else the one the project's [`ironplc.toml`](project-configuration.md) names, else what `ironplcc` uses when nothing names it, including the profile a discovered project selects. So `{}` checks a project with its own options. The ignored libraries of the file and the call add up. A configuration file that cannot be used is reported as P6014 and the tool does not run. The server never creates the file.
+
+The one difference from `ironplcc` that an allowed folder makes is a configuration file above it: `ironplcc` uses that file, and the server does not know of it. Allowing the folder that holds the file removes the difference.
+
+#### Libraries
+
+**REQ-ARC-mcp-015** Every tool that accepts `sources` or `paths` accepts `libraries` and `ignored_libraries`, arrays of library names that mean what the command line's `--library` and `--ignore-library` mean. With `sources`, `libraries` is the only way to activate a library, and `ignored_libraries` has no effect because no project file references one.
+
+**REQ-ARC-mcp-016** `symbols` without a `pou` filter, `project_manifest`, `project_io` and `types_all` list what the project's own files declare, and not what an activated library or the base set does. An agent that wants a library's declaration asks for it by name, with `pou_scope` or the `pou` filter of `symbols`.
 
 ### Container Cache
 
@@ -739,5 +777,5 @@ These items are intentionally out of scope for this design. They are listed here
 - **Persistent test harness.** A future milestone should let the agent register named scenarios out-of-band and invoke them by name, so the agent curates tests alongside the source instead of re-inventing assertions on every turn. This work sits on top of the `verify` deferral above and should not be started before `verify` exists.
 - **Aggregate stimulus values for complex types.** REQ-TOL-mcp-043 currently requires the caller to supply a full array or full struct when driving one via `stimuli.set`. A follow-up should define partial-update semantics (for example, setting a single array element by index, or setting one field of a struct without supplying the whole object) once real agent usage reveals what shapes are needed.
 - **Streaming traces.** Long `run` calls currently return the complete trace in a single response. A future revision may offer incremental trace delivery via MCP's streaming facilities, which would let the agent react to intermediate values without extending `duration_ms` conservatively.
-- **On-disk workspace management.** The server never touches disk in this design. An agent that wants to persist an edit writes it through its own filesystem tools. A future companion tool or MCP client helper could formalize the "write these sources back to a project directory" workflow, but it deliberately lives outside the MCP boundary — the server itself stays stateless and file-system-free.
+- **On-disk workspace management.** The server never writes to disk. An agent that wants to persist an edit writes it through its own filesystem tools. A future companion tool or MCP client helper could formalize the "write these sources back to a project directory" workflow, but it deliberately lives outside the MCP boundary — the server itself stays stateless and read-only.
 - **IEC 61131-3 Edition 3 dialect semantics.** The `dialect` preset exists but the precise set of Ed. 3 features supported by the MCP server should be documented once the compiler's Ed. 3 support is complete. A future revision of this doc should link directly to a compatibility matrix.

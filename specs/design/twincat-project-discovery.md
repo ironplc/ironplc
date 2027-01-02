@@ -86,6 +86,8 @@ named by a manifest are unaffected.
   names and that does not exist is reported on the manifest that names it, not
   at the path that does not exist, so that an editor can open the file the
   problem is on.
+- **REQ-TPD-sources-013** A problem with a path that one project file names is
+  reported on the text that names it, in the file that holds it.
 
 A declared path that matches nothing, exactly or ignoring case, is reported as
 before (P6004 for a `<Compile Include>`, P6012 for a `.sln`, `.tsproj` or

@@ -12,11 +12,15 @@
 //! the same on a case-sensitive filesystem (`REQ-TPD-sources-002`). See
 //! `specs/design/twincat-project-discovery.md`.
 
+#[cfg(test)]
+use std::fs;
 use std::{
     ffi::OsStr,
-    fs,
     path::{Component, Path, PathBuf},
 };
+
+use crate::file_access::FileAccess;
+use crate::path_text::{push_lexically, same_name_ignoring_case};
 
 /// What a declared path resolves to.
 #[derive(Debug, PartialEq)]
@@ -30,6 +34,9 @@ pub(super) enum DeclaredPath {
     /// A component of the declared path matches more than one entry
     /// ignoring case, and none exactly. Holds the candidates, sorted.
     Ambiguous(Vec<PathBuf>),
+    /// The declared path leaves the folders that may be read. Holds the
+    /// path as far as it was resolved.
+    Outside(PathBuf),
 }
 
 /// Resolve `declared`, a path as written in a TwinCAT manifest, against
@@ -40,18 +47,29 @@ pub(super) enum DeclaredPath {
 /// path is used as written when it exists (`REQ-TPD-sources-001`);
 /// otherwise each component is matched ignoring case
 /// (`REQ-TPD-sources-002`), and a component with more than one such match
-/// is ambiguous (`REQ-TPD-sources-003`).
-pub(super) fn resolve_declared_path(base: &Path, declared: &str) -> DeclaredPath {
+/// is ambiguous (`REQ-TPD-sources-003`). A path that leaves the folders
+/// `access` allows is not followed (`REQ-ARC-sources-001`).
+pub(super) fn resolve_declared_path(
+    base: &Path,
+    declared: &str,
+    access: &FileAccess,
+) -> DeclaredPath {
     let normalized = declared.replace('\\', "/");
     let as_written = join_lexically(base, &normalized);
-    if as_written.exists() {
+    if access.is_outside(&as_written) {
+        return DeclaredPath::Outside(as_written);
+    }
+    if access.exists(&as_written) {
         return DeclaredPath::Found(as_written);
     }
 
     let mut resolved = base.to_path_buf();
     for component in Path::new(&normalized).components() {
         match component {
-            Component::Normal(name) => match match_entry(&resolved, name) {
+            Component::Normal(name) => match match_entry(&resolved, name, access) {
+                EntryMatch::One(path) if access.is_outside(&path) => {
+                    return DeclaredPath::Outside(path)
+                }
                 EntryMatch::One(path) => resolved = path,
                 EntryMatch::None => return DeclaredPath::Missing(as_written),
                 EntryMatch::Many(candidates) => return DeclaredPath::Ambiguous(candidates),
@@ -72,29 +90,6 @@ fn join_lexically(base: &Path, relative: &str) -> PathBuf {
         push_lexically(&mut path, component);
     }
     path
-}
-
-/// Add `component` to `path`, resolving `..` against the component before
-/// it rather than through the filesystem.
-///
-/// TwinCAT writes these paths on Windows, which resolves `..` from the text
-/// of the path, so this names the file TwinCAT means even where a
-/// directory on the way is a link. It also keeps the detour out of every
-/// path IronPLC reports: an `.xti` names its project from inside
-/// `_Config/PLC/` (`..\..\Runtime\Runtime.plcproj`), and each source
-/// file of that project would otherwise be reported under
-/// `_Config/PLC/../../`. A `..` with no named component before it to
-/// resolve against is kept, so the path still names the same file.
-fn push_lexically(path: &mut PathBuf, component: Component) {
-    match component {
-        Component::CurDir => {}
-        Component::ParentDir
-            if matches!(path.components().next_back(), Some(Component::Normal(_))) =>
-        {
-            path.pop();
-        }
-        other => path.push(other.as_os_str()),
-    }
 }
 
 /// The reason to give when a declared path is ambiguous, naming every
@@ -120,30 +115,20 @@ enum EntryMatch {
 /// Match `name` against the entries of `dir`: exactly when an entry
 /// exists as written, otherwise ignoring case.
 ///
-/// Case is compared by Unicode lowercase, which is close to, but not the
-/// same as, the upper-case table NTFS uses. A name that is not valid
-/// Unicode is only ever matched exactly.
-fn match_entry(dir: &Path, name: &OsStr) -> EntryMatch {
+/// See [`same_name_ignoring_case`] for how case is compared.
+fn match_entry(dir: &Path, name: &OsStr, access: &FileAccess) -> EntryMatch {
     let exact = dir.join(name);
-    if exact.exists() {
+    if access.exists(&exact) {
         return EntryMatch::One(exact);
     }
 
-    let Some(folded) = name.to_str().map(str::to_lowercase) else {
-        return EntryMatch::None;
-    };
-    let Ok(entries) = fs::read_dir(dir) else {
+    let Ok(entries) = access.read_dir(dir) else {
         return EntryMatch::None;
     };
 
     let mut candidates: Vec<PathBuf> = entries
         .filter_map(Result::ok)
-        .filter(|entry| {
-            entry
-                .file_name()
-                .to_str()
-                .is_some_and(|entry_name| entry_name.to_lowercase() == folded)
-        })
+        .filter(|entry| same_name_ignoring_case(&entry.file_name(), name))
         .map(|entry| entry.path())
         .collect();
     candidates.sort();
@@ -173,6 +158,11 @@ pub(crate) fn is_case_sensitive(dir: &Path) -> bool {
 mod tests {
     use super::*;
     use tempfile::TempDir;
+
+    /// Resolves with no limit on what may be read.
+    fn resolve_declared_path(base: &Path, declared: &str) -> DeclaredPath {
+        super::resolve_declared_path(base, declared, &FileAccess::unrestricted())
+    }
 
     /// A temporary directory holding an empty file at each of `files`
     /// (`/`-separated, relative), creating parent directories as needed.

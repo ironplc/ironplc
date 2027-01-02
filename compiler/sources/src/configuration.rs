@@ -18,6 +18,7 @@ use log::info;
 use toml::Value;
 
 use crate::discovery::is_twincat_project;
+use crate::file_access::FileAccess;
 use crate::libraries::LibraryName;
 
 /// The name of the configuration file.
@@ -55,9 +56,19 @@ impl Configuration {
     /// above it (`REQ-PC-sources-001`). A compilation has one configuration,
     /// so two files must name the same options (`REQ-PC-sources-004`).
     pub fn for_paths<P: AsRef<Path>>(paths: &[P]) -> Result<Self, Diagnostic> {
+        Self::for_paths_within(paths, &FileAccess::unrestricted())
+    }
+
+    /// The configuration of a compilation that reads `paths`, as
+    /// [`Self::for_paths`] finds it, in the folders `access` allows only
+    /// (`REQ-ARC-sources-002`).
+    pub fn for_paths_within<P: AsRef<Path>>(
+        paths: &[P],
+        access: &FileAccess,
+    ) -> Result<Self, Diagnostic> {
         let mut found: Option<Configuration> = None;
         for path in paths {
-            let Some(file) = find(path.as_ref()) else {
+            let Some(file) = find(path.as_ref(), access)? else {
                 continue;
             };
             if found
@@ -66,7 +77,7 @@ impl Configuration {
             {
                 continue;
             }
-            let selection = read(&file)?;
+            let selection = read(&file, access)?;
             match &found {
                 None => {
                     found = Some(Configuration {
@@ -128,7 +139,8 @@ impl Configuration {
 pub fn create_for_projects<P: AsRef<Path>>(paths: &[P]) {
     for path in paths {
         let path = path.as_ref();
-        if find(path).is_some() || !is_twincat_project(path) {
+        if !matches!(find(path, &FileAccess::unrestricted()), Ok(None)) || !is_twincat_project(path)
+        {
             continue;
         }
         let Some(folder) = folder_of(path) else {
@@ -178,16 +190,36 @@ fn folder_of(path: &Path) -> Option<PathBuf> {
     }
 }
 
-/// The configuration file nearest to `path`.
-fn find(path: &Path) -> Option<PathBuf> {
-    folder_of(path)?
-        .ancestors()
-        .map(|folder| folder.join(CONFIGURATION_FILE))
-        .find(|file| file.is_file())
+/// The configuration file nearest to `path`. The search stops at the last
+/// folder `access` allows, and a file there that is a link to somewhere else
+/// is reported.
+fn find(path: &Path, access: &FileAccess) -> Result<Option<PathBuf>, Diagnostic> {
+    if access.is_outside(path) {
+        // Loading the path reports it.
+        return Ok(None);
+    }
+    let Some(folder) = folder_of(path) else {
+        return Ok(None);
+    };
+    for folder in folder.ancestors() {
+        if access.is_outside(folder) {
+            break;
+        }
+        let file = folder.join(CONFIGURATION_FILE);
+        if access.is_outside(&file) {
+            return Err(access.outside(&file));
+        }
+        if access.is_file(&file) {
+            return Ok(Some(file));
+        }
+    }
+    Ok(None)
 }
 
-fn read(file: &Path) -> Result<Selection, Diagnostic> {
-    let text = fs::read_to_string(file).map_err(|error| invalid(file, error.to_string()))?;
+fn read(file: &Path, access: &FileAccess) -> Result<Selection, Diagnostic> {
+    let text = access
+        .read_to_string(file)
+        .map_err(|error| invalid(file, error.to_string()))?;
     parse(&text).map_err(|reason| invalid(file, reason))
 }
 

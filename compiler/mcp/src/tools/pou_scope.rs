@@ -7,15 +7,16 @@ use ironplc_dsl::common::{
     FunctionBlockDeclaration, FunctionDeclaration, InitialValueAssignmentKind, Library,
     LibraryElementKind, ProgramDeclaration, TypeReference, VarDecl, VariableType,
 };
-use ironplc_project::project::Project;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::common::{open_project, serialize_diagnostics, SourceInput};
+use super::common::serialize_diagnostics;
+use super::project::{open_project, FilesInput, ProjectFiles};
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct PouScopeInput {
-    pub sources: Vec<SourceInput>,
+    #[serde(flatten)]
+    pub files: FilesInput,
     /// Compiler options (dialect + optional feature-flag overrides).
     #[schemars(schema_with = "super::common::options_schema")]
     pub options: serde_json::Value,
@@ -53,12 +54,12 @@ impl PouScopeResponse {
 }
 
 /// Builds the `pou_scope` response.
-pub fn build_response(
-    sources: &[SourceInput],
+pub fn build_response<'a>(
+    files: impl Into<ProjectFiles<'a>>,
     options_value: &serde_json::Value,
     pou_name: &str,
 ) -> PouScopeResponse {
-    let mut project = match open_project(sources, options_value) {
+    let mut project = match open_project(files, options_value) {
         Ok(project) => project,
         Err(errs) => {
             return PouScopeResponse::empty(
@@ -233,6 +234,7 @@ fn not_found_diagnostic(pou_name: &str) -> serde_json::Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tools::common::SourceInput;
     use crate::tools::test_support::{
         ed2_options, source, unnamed_source, SEMANTIC_ERROR_PROGRAM, VALID_PROGRAM,
     };

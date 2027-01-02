@@ -12,5 +12,7 @@ fn main() {
         "twincat-task-files.md",
         "oip-controller-module.md",
         "variable-history.md",
+        // The MCP server reports what the command line does (`REQ-ARC-cli-*`).
+        "mcp-server.md",
     ]);
 }

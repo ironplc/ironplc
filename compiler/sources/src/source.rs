@@ -14,7 +14,11 @@ use ironplc_parser::options::CompilerOptions;
 use ironplc_problems::Problem;
 use log::{debug, trace};
 
-use crate::{file_type::FileType, parsers};
+use crate::{
+    file_access::{AccessError, FileAccess},
+    file_type::FileType,
+    parsers,
+};
 
 /// The contents of a source file with parsing capabilities
 #[derive(Debug)]
@@ -67,8 +71,18 @@ impl Source {
         item: &FileId,
         compiler_options: CompilerOptions,
     ) -> Result<Source, Diagnostic> {
+        Self::try_from_file_id_within(item, compiler_options, &FileAccess::unrestricted())
+    }
+
+    /// Create a Source by reading from a file that `access` allows
+    /// (`REQ-ARC-sources-001`).
+    pub fn try_from_file_id_within(
+        item: &FileId,
+        compiler_options: CompilerOptions,
+        access: &FileAccess,
+    ) -> Result<Source, Diagnostic> {
         let path: PathBuf = item.to_string().into();
-        let content = read_file_content(&path)?;
+        let content = read_file_content(&path, access)?;
         Ok(Source::new(content, item, compiler_options))
     }
 
@@ -116,12 +130,24 @@ impl Source {
     }
 }
 
+/// The text of `file`, a file a diagnostic is about but that is not one of the
+/// project's sources, such as a project file. `None` when it is not a file
+/// that can be read.
+pub fn text_of(file: &FileId) -> Option<String> {
+    let FileId::File(path) = file else {
+        return None;
+    };
+    read_file_content(Path::new(path.as_ref()), &FileAccess::unrestricted()).ok()
+}
+
 /// Read file content with encoding detection
-fn read_file_content(path: &Path) -> Result<String, Diagnostic> {
+fn read_file_content(path: &Path, access: &FileAccess) -> Result<String, Diagnostic> {
     debug!("Reading file {}", path.display());
 
-    let bytes = std::fs::read(path)
-        .map_err(|e| diagnostic(Problem::CannotReadFile, path, e.to_string()))?;
+    let bytes = access.read(path).map_err(|e| match e {
+        AccessError::Outside => access.outside(path),
+        AccessError::Io(e) => diagnostic(Problem::CannotReadFile, path, e.to_string()),
+    })?;
 
     // We try different encoders and return the first one that matches. From section 2.1.1,
     // the allowed character set is one with characters consistent with ISO/IEC 10646-1 (UCS).

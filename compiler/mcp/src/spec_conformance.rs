@@ -14,6 +14,7 @@
 use ironplc_problems::Problem;
 use spec_test_macro::spec_test;
 
+mod projects_on_disk;
 mod source_projects;
 
 use crate::tools;
@@ -41,8 +42,8 @@ fn all_spec_requirements_have_tests() {
 // Stateless Tool Surface (REQ-STL-*)
 // ===========================================================================
 
-/// REQ-STL-mcp-001: Every analysis, context, and execution tool accepts a
-/// required `sources` parameter.
+/// REQ-STL-mcp-001: Every tool that analyzes source accepts a `sources`
+/// parameter.
 #[spec_test(REQ_STL_mcp_001)]
 fn mcp_spec_req_stl_001_tools_accept_sources_parameter() {
     let sources = source(VALID_PROGRAM);
@@ -146,11 +147,6 @@ fn mcp_spec_req_stl_005_response_includes_ok_field() {
     let json = serde_json::to_value(&check_resp).unwrap();
     assert!(json.get("ok").is_some());
 }
-
-/// REQ-STL-mcp-006: The server performs no disk I/O from any tool handler.
-#[spec_test(REQ_STL_mcp_006)]
-#[ignore] // Architectural constraint; verified by code review
-fn mcp_spec_req_stl_006_no_disk_io() {}
 
 // ===========================================================================
 // `parse` tool (REQ-TOL-mcp-010..013)
@@ -1274,10 +1270,6 @@ fn mcp_spec_req_arc_011_file_id_from_string() {
     assert!(!resp.ok);
     assert_eq!(resp.diagnostics[0]["file"], "my_file.st");
 }
-
-#[spec_test(REQ_ARC_mcp_012)]
-#[ignore]
-fn mcp_spec_req_arc_012_no_filesystem_paths() {}
 
 #[spec_test(REQ_ARC_mcp_020)]
 #[ignore]

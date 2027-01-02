@@ -964,6 +964,7 @@ dependencies = [
  "ironplc-dsl",
  "ironplc-ir",
  "ironplc-lowering",
+ "ironplc-mcp",
  "ironplc-oip",
  "ironplc-parser",
  "ironplc-plc2plc",
@@ -1086,6 +1087,7 @@ version = "0.267.0"
 dependencies = [
  "assert_cmd",
  "base64",
+ "clap",
  "env_logger",
  "ironplc-analyzer",
  "ironplc-cli-support",
@@ -1095,6 +1097,7 @@ dependencies = [
  "ironplc-parser",
  "ironplc-problems",
  "ironplc-project",
+ "ironplc-sources",
  "ironplc-spec-requirements-gen",
  "ironplc-test",
  "ironplc-vm",
@@ -1107,6 +1110,7 @@ dependencies = [
  "serde",
  "serde_json",
  "spec_test_macro",
+ "tempfile",
  "tokio",
 ]
 
