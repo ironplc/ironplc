@@ -171,9 +171,8 @@ what it sees on a controller where the call succeeds: the result `0` and no
 variable changed. Only the logger entry or the dialog, which are outside the
 program, are missing. No diagnostic reports the call.
 
-[Using TcUnit with IronPLC](../tcunit-support.md) proposes that a future test
-command write each logged message to standard output. That would change the
-body, not the interface above.
+`ironplcc test` does not read these messages: a log is not a test result
+([ADR-0098](../../adrs/0098-each-vendors-tests-run-as-written.md)).
 
 ## Inconsistencies in the documentation
 

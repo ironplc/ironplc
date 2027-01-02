@@ -230,7 +230,7 @@ What remains outside this design:
   TcUnit-Verifier each have one.
 - No host runs a program on simulated time yet. Running TcUnit tests at their
   cycle times needs the test command of
-  [Using TcUnit with IronPLC](tcunit-support.md#the-test-command).
+  [The Test Command](ironplcc-test.md).
 
 ## Alternatives Considered
 
