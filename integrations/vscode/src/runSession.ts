@@ -1,5 +1,6 @@
 import { LanguageClientLike } from './iplcEditorLogic';
-import { ProgramState, VariableHistoryModel } from './variableHistoryModel';
+import { Repeater } from './repeater';
+import { DISPLAY_INTERVAL_MS, FollowedProgram, ProgramState } from './variableHistoryModel';
 import { createVariableHistorySource, VariableHistorySource } from './variableHistoryRequests';
 
 /** The answer of the language server to a run, step or stop request. */
@@ -10,8 +11,7 @@ export type RunState = 'idle' | ProgramState;
 
 /** The view that shows the program of a session. */
 export interface ProgramDisplay {
-  readonly model: VariableHistoryModel;
-  follow(name: string, source: VariableHistorySource): Promise<void>;
+  follow(name: string, source: VariableHistorySource): FollowedProgram;
   reveal(options: { preserveFocus: boolean }): Promise<void>;
 }
 
@@ -21,43 +21,6 @@ const CYCLE_TIME_US = 100_000;
 /** Interval between step requests in milliseconds. */
 const STEP_INTERVAL_MS = 100;
 
-/** Interval between updates of the display in milliseconds. */
-const DISPLAY_INTERVAL_MS = 500;
-
-/**
- * Repeats an action, and skips a turn while the last one has not finished.
- *
- * The server answers requests in order, so requests it cannot keep up with
- * would queue up, and stopping the program would have to wait for all of them.
- */
-class Repeater {
-  private timer: ReturnType<typeof setInterval> | undefined;
-  private busy = false;
-
-  constructor(private readonly intervalMs: number, private readonly action: () => Promise<void>) {}
-
-  start(): void {
-    this.timer = setInterval(() => this.takeTurn(), this.intervalMs);
-  }
-
-  stop(): void {
-    clearInterval(this.timer);
-  }
-
-  private async takeTurn(): Promise<void> {
-    if (this.busy) {
-      return;
-    }
-    this.busy = true;
-    try {
-      await this.action();
-    }
-    finally {
-      this.busy = false;
-    }
-  }
-}
-
 /**
  * Runs one program at a time in the language server, and shows it.
  *
@@ -66,9 +29,11 @@ class Repeater {
  */
 export class RunSession {
   private state: RunState = 'idle';
+  /** The program that was started last, as the display shows it. */
+  private program: FollowedProgram | undefined;
   private readonly source: VariableHistorySource;
   private readonly steps = new Repeater(STEP_INTERVAL_MS, () => this.step());
-  private readonly displayUpdates = new Repeater(DISPLAY_INTERVAL_MS, () => this.display.model.refresh());
+  private readonly displayUpdates = new Repeater(DISPLAY_INTERVAL_MS, async () => this.program?.refresh());
 
   constructor(
     private readonly client: LanguageClientLike,
@@ -92,7 +57,7 @@ export class RunSession {
       cycleTimeUs: CYCLE_TIME_US,
     }) as RunResult;
 
-    await this.display.follow(name, this.source);
+    this.program = this.display.follow(name, this.source);
     if (result.ok) {
       this.setState('running');
     }
@@ -100,7 +65,7 @@ export class RunSession {
       this.setState('notStarted', result.error);
     }
     await this.display.reveal({ preserveFocus: true });
-    await this.display.model.refresh();
+    await this.program.refresh();
   }
 
   /** Pause execution (stops stepping but keeps the program loaded). */
@@ -109,7 +74,7 @@ export class RunSession {
       return;
     }
     this.setState('paused');
-    await this.display.model.refresh();
+    await this.program?.refresh();
   }
 
   /** Resume execution after pause. */
@@ -125,7 +90,7 @@ export class RunSession {
     this.stopRepeating();
     // The server forgets the values with the program, and a person can still
     // scroll to rows that are not on screen now.
-    await this.display.model.refresh('all');
+    await this.program?.refresh('all');
     // A fault stays on display, one that the last step ended in included.
     if (this.state === 'running' || this.state === 'paused') {
       await this.client.sendRequest('ironplc/stop', {});
@@ -145,7 +110,7 @@ export class RunSession {
       this.steps.start();
       this.displayUpdates.start();
     }
-    this.display.model.setState(state, error);
+    this.program?.setState(state, error);
     this.onStateChange(state, error);
   }
 
@@ -159,7 +124,7 @@ export class RunSession {
     const result = await this.client.sendRequest('ironplc/step', { scans: 1 }) as RunResult;
     if (!result.ok) {
       this.setState('fault', result.error);
-      await this.display.model.refresh();
+      await this.program?.refresh();
     }
   }
 }

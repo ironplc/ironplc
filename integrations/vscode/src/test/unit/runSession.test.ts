@@ -13,8 +13,7 @@ function createSession() {
   const model = new VariableHistoryModel(() => {});
   const reveals: { preserveFocus: boolean }[] = [];
   const display = {
-    model,
-    follow: async (...program: Parameters<typeof model.follow>) => model.follow(...program),
+    follow: (...program: Parameters<typeof model.follow>) => model.follow(...program),
     reveal: async (options: { preserveFocus: boolean }) => {
       reveals.push(options);
     },

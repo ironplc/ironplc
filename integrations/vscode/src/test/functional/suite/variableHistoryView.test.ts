@@ -31,8 +31,7 @@ suite('ironplc.variableHistory', () => {
     const extension = vscode.extensions.all.find(e => e.packageJSON.publisher === 'ironplc')!;
     const { variableHistory }: ExtensionExports = await extension.activate();
     const program = new FakeProgram();
-    await variableHistory.follow('main.st', program);
-    await variableHistory.model.refresh();
+    await variableHistory.follow('main.st', program).refresh();
 
     assert.deepStrictEqual(await askedAfter('ironplc.showVariablesHistory', program), ['n']);
     assert.deepStrictEqual(await askedAfter('workbench.action.closePanel', program), []);
