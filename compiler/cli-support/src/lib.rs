@@ -8,5 +8,6 @@
 //! program maps those onto its own user-facing error type at its boundary.
 
 pub mod clock;
+pub mod color;
 pub mod logger;
 pub mod variable_history;

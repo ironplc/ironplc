@@ -15,7 +15,8 @@ Windows-style path:
 - a `.plcproj` names its source files through `<Compile Include>`.
 
 This document covers how IronPLC resolves those declared paths to files on disk,
-and that a TwinCAT file is read only through a `.plcproj` that names it.
+that a TwinCAT file is read only through a `.plcproj` that names it, and that a
+TwinCAT project selects the `twincat` profile when the user names none.
 It does not cover which manifest a directory names, or the library references a
 `.plcproj` declares (see [Compatibility Libraries](compatibility-libraries.md)).
 
@@ -142,6 +143,16 @@ show that in the editor.
   the editor opened. When a source file is loaded, opening a manifest changes
   nothing: the project the user is working on is not replaced by looking at
   another project's manifest.
+- **REQ-TPD-cli-009** The language server answers the `ironplc/compilePaths`
+  request with the paths to compile to run the code of the file it names. For a
+  file of the loaded project that is read only through a manifest, they are the
+  paths the project was loaded from. For such a file that the project does not
+  list, there are none. For any other file, the file itself.
+
+An editor debugs a TwinCAT file by compiling what `ironplc/compilePaths`
+answers, because `ironplcc` does not read the file on its own (P6013). So it
+runs the same files that it checks. When there is nothing to compile, it
+reports that the file is not part of the open project (E0008).
 
 A manifest is read from disk, not from the editor's text, and it is not read
 again when it changes. The user reloads the window after changing one.
@@ -155,6 +166,33 @@ told that their solution is not a TwinCAT project.
 The extension shows that a TwinCAT file is not part of the loaded project as a
 status bar item while the file is the active editor. It is not a diagnostic:
 the file has no problem, and TwinCAT does not report one either.
+
+## Selecting the Profile
+
+A TwinCAT manifest says which product a project is written for, so a compilation
+that reads one uses the `twincat` profile when the user names none
+([ADR-0095](../adrs/0095-a-projects-options-are-in-a-file-every-tool-reads.md)).
+
+- **REQ-TPD-sources-011** A compilation that no one named a profile for uses the `twincat`
+  profile when at least one path it reads is a TwinCAT project: a `.sln` or
+  `.plcproj` that resolves, or a folder holding exactly one. With no such path
+  it uses the default profile. A `.sln` that names no TwinCAT project is not
+  one.
+- **REQ-TPD-sources-012** A profile that the user names, or else the project's
+  [configuration file](project-configuration.md), is used whatever the paths
+  are, the default profile included.
+- **REQ-TPD-cli-006** The language server applies this to the workspace folders
+  together, and again when it loads the project of an opened manifest
+  (REQ-TPD-cli-005). Its `profile` initialization option names the user's profile. A
+  missing, empty or unknown one names none.
+- **REQ-TPD-cli-007** The language server's `ironplc/profile` request answers
+  with the profile's name (`profile`), its human-readable name (`displayName`)
+  and what chose it (`source`): `given`, `configuration`,
+  `project` or `default`. It also answers with the URI of the configuration file
+  (`configurationFile`), or null when there is none.
+- **REQ-TPD-cli-008** `ironplcc` applies this to the paths of every command that
+  takes `--profile`. A `--dialect`, `--allow-*`, `--policy-*` or `--base-set`
+  option names no profile: it changes its own part of the one selected.
 
 ## Alternatives Considered
 

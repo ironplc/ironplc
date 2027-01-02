@@ -1,12 +1,15 @@
 //! The language server's own requests, which the Language Server Protocol
-//! does not define: `ironplc/disassemble`, `ironplc/fileStatus`,
-//! `ironplc/run`, `ironplc/step` and `ironplc/stop`, which run a program for
-//! the VS Code extension, and `ironplc/variableList` and
-//! `ironplc/variableHistory`, which show it.
+//! does not define: `ironplc/disassemble`; `ironplc/fileStatus`, which says
+//! whether a file is checked; `ironplc/compilePaths`, which says what to
+//! compile to run a file; `ironplc/profile`, which says which profile the
+//! project is checked with; `ironplc/run`, `ironplc/step` and `ironplc/stop`,
+//! which run a program for the VS Code extension; and `ironplc/variableList`
+//! and `ironplc/variableHistory`, which show it.
 
 use std::str::FromStr;
 
 use ironplc_cli_support::variable_history::VariableHistoryArguments;
+use ironplc_dsl::core::FileId;
 use ironplc_project::disassemble::disassemble_file;
 use lsp_server::{ErrorCode, Request, RequestId, Response};
 use lsp_types::Uri;
@@ -15,7 +18,7 @@ use serde_json::{json, Value};
 
 use crate::lsp_project::LspProject;
 use crate::lsp_runner::{RunResult, VmRunner, NO_PROGRAM};
-use crate::lsp_uri::to_path_buf;
+use crate::lsp_uri::{to_path_buf, UriKey};
 
 /// Answers `request`, or returns `None` when it is not one of the language
 /// server's own.
@@ -24,7 +27,9 @@ pub(crate) fn respond(project: &mut LspProject, request: &Request) -> Option<Res
     let params = &request.params;
     let response = match request.method.as_str() {
         "ironplc/disassemble" => Response::new_ok(id, disassemble(params)),
+        "ironplc/compilePaths" => Response::new_ok(id, compile_paths(project, params)),
         "ironplc/fileStatus" => Response::new_ok(id, file_status(project, params)),
+        "ironplc/profile" => Response::new_ok(id, profile(project)),
         "ironplc/run" => Response::new_ok(id, run(project, params)),
         "ironplc/step" => Response::new_ok(id, step(project, params)),
         "ironplc/stop" => Response::new_ok(id, project.run_stop()),
@@ -47,6 +52,15 @@ fn disassemble(params: &Value) -> Value {
     }
 }
 
+/// What to compile to run the code of the file that `uri` names
+/// (`REQ-TPD-cli-009`).
+fn compile_paths(project: &LspProject, params: &Value) -> Value {
+    match Uri::from_str(params["uri"].as_str().unwrap_or("")) {
+        Ok(uri) => json!({"paths": project.compile_paths(&uri)}),
+        Err(_) => json!({"error": "Invalid URI"}),
+    }
+}
+
 /// Whether the language server checks the file that `uri` names
 /// (`REQ-TPD-cli-002`).
 fn file_status(project: &LspProject, params: &Value) -> Value {
@@ -54,6 +68,22 @@ fn file_status(project: &LspProject, params: &Value) -> Value {
         Ok(uri) => json!({"status": project.file_status(&uri).as_str()}),
         Err(_) => json!({"error": "Invalid URI"}),
     }
+}
+
+/// The profile the project is checked with, and what chose it
+/// (`REQ-TPD-cli-007`).
+fn profile(project: &LspProject) -> Value {
+    let selected = project.selected_profile();
+    let configuration_file = project
+        .configuration_file()
+        .and_then(|file| UriKey::from_file_id(&FileId::from_path(file)))
+        .map(|key| key.to_uri().as_str().to_string());
+    json!({
+        "profile": selected.profile.cli_name(),
+        "displayName": selected.profile.display_name(),
+        "source": selected.source.as_str(),
+        "configurationFile": configuration_file,
+    })
 }
 
 /// Compiles `source` and loads it, without running a scan.
@@ -85,10 +115,16 @@ fn show<T: Serialize>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::lsp_project::NewProject;
+    use ironplc_container::test_support::steel_thread_single_function_container;
+    use ironplc_container::{Container, ContainerBuilder};
+    use ironplc_parser::options::{CompilerOptions, Profile};
     use ironplc_project::FileBackedProject;
+    use ironplc_sources::discovery::{ProfileSource, SelectedProfile};
     use ironplc_test::read_shared_resource;
     use rstest::rstest;
     use spec_test_macro::spec_test;
+    use std::path::PathBuf;
 
     /// Divides by zero in its third scan.
     const FAULTING_PROGRAM: &str = "
@@ -173,6 +209,42 @@ END_PROGRAM
             response.response_result.unwrap(),
             json!({"error": "Invalid URI"})
         );
+    }
+
+    /// REQ-TPD-cli-007: `ironplc/profile` says which profile the project is
+    /// checked with, and what chose it.
+    #[spec_test(REQ_TPD_cli_007)]
+    fn cli_spec_req_tpd_007_profile_request_answers_profile_and_source() {
+        for (source, name) in [
+            (ProfileSource::Given, "given"),
+            (ProfileSource::Configuration, "configuration"),
+            (ProfileSource::Project, "project"),
+            (ProfileSource::Default, "default"),
+        ] {
+            let mut project = LspProject::with_factory(Box::new(move |_| NewProject {
+                project: Box::new(FileBackedProject::default()),
+                compiler_options: CompilerOptions::from_profile(Profile::TwinCat),
+                selected_profile: SelectedProfile {
+                    profile: Profile::TwinCat,
+                    source,
+                },
+                configuration_file: Some(PathBuf::from("/plc/ironplc.toml")),
+                diagnostics: vec![],
+            }));
+            let request = Request::new(1.into(), "ironplc/profile".to_string(), json!({}));
+
+            let response = respond(&mut project, &request).unwrap();
+
+            assert_eq!(
+                response.response_result.unwrap(),
+                json!({
+                    "profile": "twincat",
+                    "displayName": "Beckhoff TwinCAT 3",
+                    "source": name,
+                    "configurationFile": "file:///plc/ironplc.toml",
+                })
+            );
+        }
     }
 
     fn examples() -> Value {
@@ -268,30 +340,51 @@ END_PROGRAM
         assert!(message.contains("evaluateNames"), "{message}");
     }
 
-    /// VS Code percent-encodes the URI it sends, so a folder with a space in
-    /// its name arrives as `my%20plc`, and the drive `C:` as `c%3A`.
-    #[test]
-    fn respond_when_disassemble_uri_percent_encoded_then_reads_file() {
+    /// The answer to `ironplc/disassemble` for a file that holds `container`.
+    ///
+    /// VS Code percent-encodes the URI it sends, so the folder of the file,
+    /// which has a space in its name, arrives as `my%20plc`, and the drive
+    /// `C:` as `c%3A`.
+    fn disassembly_of(container: &Container) -> Value {
         let dir = tempfile::TempDir::new().unwrap();
         let folder = dir.path().join("my plc");
         std::fs::create_dir(&folder).unwrap();
         let file = std::fs::File::create(folder.join("a.iplc")).unwrap();
-        ironplc_container::ContainerBuilder::new()
-            .num_variables(1)
-            .add_i32_constant(42)
-            .build()
+        container
             .write_to(&mut std::io::BufWriter::new(file))
             .unwrap();
         let base = dir.path().display().to_string().replace('\\', "/");
         let base = base.trim_start_matches('/').replace(':', "%3A");
 
-        let response = respond_to(
+        let uri = format!("file:///{base}/my%20plc/a.iplc");
+        body(
+            &mut empty_project(),
             "ironplc/disassemble",
-            json!({"uri": format!("file:///{base}/my%20plc/a.iplc")}),
+            json!({ "uri": uri }),
         )
-        .unwrap();
+    }
 
-        let result = response.response_result.unwrap();
+    #[test]
+    fn respond_when_disassemble_uri_percent_encoded_then_reads_file() {
+        let container = ContainerBuilder::new()
+            .num_variables(1)
+            .add_i32_constant(42)
+            .build();
+
+        let result = disassembly_of(&container);
+
         assert_eq!(result["constants"][0]["value"], "42", "{result}");
+    }
+
+    /// The test of the bytecode viewer in `integrations/vscode` renders the
+    /// same example, and fails when the viewer reads a field that is not in it.
+    #[test]
+    fn respond_when_disassemble_then_same_as_example() {
+        let example: Value =
+            serde_json::from_str(&read_shared_resource("disassembly.json")).unwrap();
+
+        let result = disassembly_of(&steel_thread_single_function_container());
+
+        assert_eq!(result, example, "{result:#}");
     }
 }

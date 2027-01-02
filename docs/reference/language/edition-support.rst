@@ -10,8 +10,8 @@ Edition 3 (2013) Features
 =========================
 
 Edition 3 introduced the following features, which require
-``--profile iec61131-3-ed3`` (CLI) or ``ironplc.profile``: ``iec61131-3-ed3``
-(VS Code).
+``--profile iec61131-3-ed3``, or ``profile = "iec61131-3-ed3"`` in the project's
+:doc:`ironplc.toml </reference/compiler/project-configuration>`.
 
 .. list-table::
    :header-rows: 1

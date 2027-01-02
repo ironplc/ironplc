@@ -20,10 +20,10 @@ import {
   IronplcDebugConfigurationProvider,
 } from './debugAdapter';
 import { registerCustomRequests } from './customRequests';
-import { sourceExtensionsFromLanguages } from './debugAdapterLogic';
-import { buildInitializationOptions } from './initializationOptions';
+import { CompilePathsResult, resolveCompileInputs, sourceExtensionsFromLanguages } from './debugAdapterLogic';
 import { registerFileStatusItem } from './fileStatusItem';
 import { MANIFEST_LANGUAGE_IDS } from './projectManifests';
+import { registerProfileStatusItem } from './profileStatusItem';
 import { VariableHistoryView } from './variableHistoryView';
 
 /**
@@ -171,6 +171,7 @@ export function activate(context: vscode.ExtensionContext): ExtensionExports {
   const config = vscode.workspace.getConfiguration('ironplc');
   client = createClient(result.path, config);
   registerFileStatusItem(context, client);
+  registerProfileStatusItem(context, client);
 
   client.start().catch((err) => {
     // Surface the path we actually used so the user can verify it (a common
@@ -303,10 +304,19 @@ function registerDebugSupport(context: vscode.ExtensionContext, compilerPath: st
   const languages = context.extension.packageJSON?.contributes?.languages ?? [];
   const sourceExtensions = sourceExtensionsFromLanguages(languages);
 
+  // The language server knows which project a file belongs to.
+  const compileInputs = (program: string) => resolveCompileInputs(program, async (file) => {
+    if (!client?.isRunning()) {
+      return {};
+    }
+    const uri = client.code2ProtocolConverter.asUri(vscode.Uri.file(file));
+    return client.sendRequest<CompilePathsResult>('ironplc/compilePaths', { uri });
+  });
+
   context.subscriptions.push(
     vscode.debug.registerDebugConfigurationProvider(
       IRONPLC_DEBUG_TYPE,
-      new IronplcDebugConfigurationProvider(compilerPath, showProblem, log, sourceExtensions),
+      new IronplcDebugConfigurationProvider(compilerPath, showProblem, log, sourceExtensions, compileInputs),
     ),
   );
 
@@ -358,9 +368,6 @@ function createClient(compilerFilePath: string, config: vscode.WorkspaceConfigur
       // Opening a project file loads the project it names.
       ...MANIFEST_LANGUAGE_IDS.map(language => ({ scheme: 'file', language })),
     ],
-    initializationOptions: buildInitializationOptions(
-      <T>(key: string, defaultValue: T) => config.get<T>(key, defaultValue),
-    ),
   };
 
   // Create the language client and start the client.

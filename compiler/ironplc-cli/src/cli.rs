@@ -5,10 +5,11 @@ use codespan_reporting::{
     files::SimpleFiles,
     term::{
         self,
-        termcolor::{ColorChoice, StandardStream},
+        termcolor::{ColorChoice, StandardStream, WriteColor},
     },
 };
 use ironplc_analyzer::value_type::spelling;
+use ironplc_cli_support::color::use_color_on_stderr;
 use ironplc_dsl::{
     common::{Library, LibraryElementKind},
     core::{FileId, Located},
@@ -26,10 +27,25 @@ use std::{
 };
 
 use ironplc_parser::options::CompilerOptions;
+use ironplc_sources::configuration::Configuration;
 use ironplc_sources::LibraryName;
 
 use ironplc_project::tokenizer;
 use ironplc_project::{FileBackedProject, Project};
+
+/// The configuration file's options for `paths`. A file that cannot be used
+/// stops the command: results made without it would not be the project's.
+pub fn configuration(paths: &[PathBuf]) -> Result<Configuration, String> {
+    Configuration::for_paths(paths).or_else(|diagnostic| {
+        finish(
+            "Reading the project configuration",
+            vec![diagnostic],
+            None,
+            false,
+        )
+        .map(|()| Configuration::default())
+    })
+}
 
 // Checks specified files.
 pub fn check(
@@ -220,17 +236,7 @@ pub fn compile(
         }
     }
 
-    // Build a SourceLookup that hands codegen the exact bytes the parser saw
-    // for each FileId. The container's debug section SOURCE_FILE_TABLE (tag 6)
-    // records a BLAKE3 hash over these so a debugger can detect drift between
-    // the .iplc and the user's working copy.
-    let source_lookup = HashMapSourceLookup::from_project(&project);
-
-    // The pipeline (parse, analysis, codegen) is owned by `ironplc-project`.
-    // Handing it the diagnostics collected so far is what makes a
-    // discovery-time problem suppress the container while still letting
-    // analysis run against the files that did resolve.
-    let mut output_result = ironplc_project::compile(&mut project, &source_lookup, diagnostics);
+    let mut output_result = compile_project(&mut project, diagnostics);
 
     if let Some(container) = output_result.container {
         match format {
@@ -277,6 +283,26 @@ pub fn compile(
         Some(&project),
         suppress_output,
     )
+}
+
+/// Compiles `project` to a bytecode container, on top of the `diagnostics`
+/// collected so far. The result holds a container only when there is no
+/// diagnostic.
+fn compile_project(
+    project: &mut FileBackedProject,
+    diagnostics: Vec<Diagnostic>,
+) -> ironplc_project::CompileOutput {
+    // Build a SourceLookup that hands codegen the exact bytes the parser saw
+    // for each FileId. The container's debug section SOURCE_FILE_TABLE (tag 6)
+    // records a BLAKE3 hash over these so a debugger can detect drift between
+    // the .iplc and the user's working copy.
+    let source_lookup = HashMapSourceLookup::from_project(project);
+
+    // The pipeline (parse, analysis, codegen) is owned by `ironplc-project`.
+    // Handing it the diagnostics collected so far is what makes a
+    // discovery-time problem suppress the container while still letting
+    // analysis run against the files that did resolve.
+    ironplc_project::compile(project, &source_lookup, diagnostics)
 }
 
 /// Codegen [`SourceLookup`](ironplc_codegen::SourceLookup) backed by an
@@ -339,57 +365,73 @@ fn create_project(
     FileBackedProject::load(paths, compiler_options, libraries, ignored_libraries)
 }
 
-/// Converts an IronPLC diagnostic into the
+/// Prints the diagnostics to standard error unless output is suppressed.
 fn handle_diagnostics(
     diagnostics: &[Diagnostic],
     project: Option<&FileBackedProject>,
     suppress_output: bool,
 ) {
     if !suppress_output {
-        let writer = StandardStream::stderr(ColorChoice::Always);
-        let config = codespan_reporting::term::Config::default();
+        let choice = if use_color_on_stderr() {
+            ColorChoice::Always
+        } else {
+            ColorChoice::Never
+        };
+        write_diagnostics(
+            &mut StandardStream::stderr(choice).lock(),
+            diagnostics,
+            project,
+        );
+    }
+}
 
-        let mut files: SimpleFiles<String, &str> = SimpleFiles::new();
+/// Writes the diagnostics, with the source each one refers to, to `writer`.
+fn write_diagnostics(
+    writer: &mut impl WriteColor,
+    diagnostics: &[Diagnostic],
+    project: Option<&FileBackedProject>,
+) {
+    let config = codespan_reporting::term::Config::default();
 
-        let mut unique_files: HashSet<&FileId> = HashSet::new();
-        for diagnostic in diagnostics {
-            for file_id in diagnostic.file_ids() {
-                unique_files.insert(file_id);
-            }
+    let mut files: SimpleFiles<String, &str> = SimpleFiles::new();
+
+    let mut unique_files: HashSet<&FileId> = HashSet::new();
+    for diagnostic in diagnostics {
+        for file_id in diagnostic.file_ids() {
+            unique_files.insert(file_id);
         }
+    }
 
-        let mut files_to_ids: HashMap<&FileId, usize> = HashMap::new();
-        let empty_source = &"".to_owned();
-        match project {
-            Some(set) => {
-                for file_id in unique_files {
-                    if let Some(content) = set.get(file_id) {
-                        let id = files.add(file_id.to_string(), content.as_string());
-                        files_to_ids.insert(file_id, id);
-                    } else {
-                        let id = files.add(file_id.to_string(), empty_source);
-                        files_to_ids.insert(file_id, id);
-                    }
-                }
-            }
-            None => {
-                for file_id in unique_files {
+    let mut files_to_ids: HashMap<&FileId, usize> = HashMap::new();
+    let empty_source = &"".to_owned();
+    match project {
+        Some(set) => {
+            for file_id in unique_files {
+                if let Some(content) = set.get(file_id) {
+                    let id = files.add(file_id.to_string(), content.as_string());
+                    files_to_ids.insert(file_id, id);
+                } else {
                     let id = files.add(file_id.to_string(), empty_source);
                     files_to_ids.insert(file_id, id);
                 }
             }
         }
-
-        diagnostics.iter().for_each(|d| {
-            let diagnostic = map_diagnostic(d, &files_to_ids);
-
-            let _ = term::emit_to_write_style(&mut writer.lock(), &config, &files, &diagnostic)
-                .map_err(|err| {
-                    error!("Failed writing to terminal: {err}");
-                    1usize
-                });
-        });
+        None => {
+            for file_id in unique_files {
+                let id = files.add(file_id.to_string(), empty_source);
+                files_to_ids.insert(file_id, id);
+            }
+        }
     }
+
+    diagnostics.iter().for_each(|d| {
+        let diagnostic = map_diagnostic(d, &files_to_ids);
+
+        let _ = term::emit_to_write_style(writer, &config, &files, &diagnostic).map_err(|err| {
+            error!("Failed writing to terminal: {err}");
+            1usize
+        });
+    });
 }
 
 /// Builds the documentation URL for a diagnostic surfaced on the command line.

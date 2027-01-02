@@ -1000,6 +1000,7 @@ dependencies = [
  "ironplc-vm",
  "ironplc-vm-variables",
  "log",
+ "rstest",
  "serde",
  "serde_json",
  "tempfile",

@@ -1,12 +1,13 @@
 import * as path from 'path';
 
 /**
- * Builds the `ironplcc compile` argument vector for compiling `input` to the
- * container at `output`. Shared by the build task (which compiles the whole
- * project via `.`) and the debug adapter (which compiles a single source file).
+ * Builds the `ironplcc compile` argument vector for compiling `inputs` into the
+ * one container at `output`. Shared by the build task (which compiles the whole
+ * project via `.`) and the debug adapter (which compiles a source file, or the
+ * project it belongs to).
  */
-export function compileArgs(input: string, output: string): string[] {
-  return ['compile', input, '-o', output];
+export function compileArgs(inputs: readonly string[], output: string): string[] {
+  return ['compile', ...inputs, '-o', output];
 }
 
 /**
@@ -15,7 +16,7 @@ export function compileArgs(input: string, output: string): string[] {
 export function buildCompileArgs(workspaceFolderPath: string, outputFileName: string): { args: string[]; cwd: string } {
   const outputPath = path.join(workspaceFolderPath, outputFileName);
   return {
-    args: compileArgs('.', outputPath),
+    args: compileArgs(['.'], outputPath),
     cwd: workspaceFolderPath,
   };
 }

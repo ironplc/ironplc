@@ -48,8 +48,10 @@ pub(crate) use declared_path::is_case_sensitive;
 #[cfg(test)]
 mod fixtures;
 mod plcproj;
+mod profile;
 mod sln;
 use plcproj::merge_plcproj_projects;
+pub use profile::{is_twincat_project, select_profile, ProfileSource, SelectedProfile};
 use sln::{find_manifests, resolve_plcproj_via_sln};
 
 /// The file a Beremiz project is named by.

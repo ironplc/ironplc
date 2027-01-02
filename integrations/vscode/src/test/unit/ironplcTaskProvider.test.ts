@@ -4,13 +4,13 @@ import { buildCompileArgs, compileArgs, outputFileNameForFolder } from '../../ta
 
 suite('compileArgs', () => {
   test('compileArgs_when_project_input_then_compile_dot_output', () => {
-    assert.deepStrictEqual(compileArgs('.', '/out/proj.iplc'), ['compile', '.', '-o', '/out/proj.iplc']);
+    assert.deepStrictEqual(compileArgs(['.'], '/out/proj.iplc'), ['compile', '.', '-o', '/out/proj.iplc']);
   });
 
   test('compileArgs_when_single_file_input_then_compile_file_output', () => {
     // The debug adapter compiles one source file to a temp container.
     assert.deepStrictEqual(
-      compileArgs('/work/main.st', '/tmp/main.iplc'),
+      compileArgs(['/work/main.st'], '/tmp/main.iplc'),
       ['compile', '/work/main.st', '-o', '/tmp/main.iplc'],
     );
   });

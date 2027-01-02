@@ -1,0 +1,31 @@
+=====
+E0008
+=====
+
+.. problem-summary:: E0008
+
+The file you asked to debug belongs to a project, and the project that is open
+does not list it.
+
+Some source formats define a project in a file of its own, which lists the
+project's source files. IronPLC reads such a source file only as part of its
+project, as the vendor's tool does, so the debugger compiles the whole project.
+This error appears when it does not know which project that is: no project is
+open, or the open one does not list the file. See
+:doc:`/reference/compiler/source-formats/index` for the formats and the project
+files they use.
+
+This is not a problem in your code. A project that is open but does not compile
+is reported as :doc:`E0006` instead.
+
+**Solutions**:
+
+1. **Open the project**: Open the folder that holds the project file, not a
+   folder above it, and press :kbd:`F5` again.
+
+2. **Add the file to the project**: If the right project is open, the file may
+   be excluded from it or left behind by a rename. Add it to the project in the
+   vendor's tool, then reload the editor window.
+
+3. **Check the Problems panel**: If the project did not load, the panel says
+   why, on the project file.

@@ -116,9 +116,12 @@ Options
 
 ``--profile`` *PROFILE*
    Select the platform the code was written for. A profile selects a
-   dialect, the behavior policies and a base set. Defaults to
-   ``iec61131-3-ed2``, strict IEC 61131-3:2003. Run
-   :program:`ironplcc profiles` for the values. See
+   dialect, the behavior policies and a base set. Run
+   :program:`ironplcc profiles` for the values.
+
+   .. include:: /includes/automatic-profile.rst
+
+   One profile applies to all the paths of a command. See
    :doc:`/explanation/enabling-dialects-and-features` for details.
 
 ``--dialect`` *DIALECT*
@@ -241,6 +244,17 @@ Options
    about 49.7 days). A behavior policy: the profile selects an alternative
    and this flag replaces it. See
    :doc:`/reference/language/data-types/elementary/time`.
+
+Environment
+===========
+
+``NO_COLOR``
+   Set to any non-empty value to write problems without color.
+
+:program:`ironplcc` writes problems to standard error. It uses color only
+when standard error is a terminal, so output that you pipe or redirect to a
+file contains no color codes. A terminal with ``TERM`` set to ``dumb`` also
+gets no color.
 
 Examples
 ========

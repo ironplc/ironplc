@@ -8,6 +8,7 @@ import {
   DEBUG_SERVER_ENV_VAR,
   DEBUG_SERVER_PATH_SETTING,
   DEBUG_SERVER_PATH_SETTING_ID,
+  compileFailedMessage,
   containerOutputPath,
   debugServerFileName,
   debugServerNotFoundHint,
@@ -16,6 +17,7 @@ import {
   isDebuggableProgram,
   isSourceProgram,
   programKind,
+  resolveCompileInputs,
   resolveProgramPath,
   customRequestFailedMessage,
   sourceExtensionsFromLanguages,
@@ -341,5 +343,37 @@ suite('debug server name consistency', () => {
       `compiler/vm-cli/Cargo.toml declares no target named ${DEBUG_SERVER_BINARY}; `
       + `it declares ${JSON.stringify(binNames)}`,
     );
+  });
+});
+
+suite('resolveCompileInputs', () => {
+  const MAIN = '/plc/POUs/MAIN.TcPOU';
+
+  test('resolveCompileInputs_when_server_names_project_then_project', async () => {
+    const inputs = await resolveCompileInputs(MAIN, async () => ({ paths: ['/plc', '/shared'] }));
+    assert.deepStrictEqual(inputs, ['/plc', '/shared']);
+  });
+
+  test('resolveCompileInputs_when_server_has_no_answer_then_file', async () => {
+    assert.deepStrictEqual(await resolveCompileInputs(MAIN, async () => ({})), [MAIN]);
+  });
+
+  test('resolveCompileInputs_when_project_not_open_then_nothing', async () => {
+    assert.deepStrictEqual(await resolveCompileInputs(MAIN, async () => ({ paths: [] })), []);
+  });
+
+  test('resolveCompileInputs_when_request_fails_then_file', async () => {
+    const inputs = await resolveCompileInputs(MAIN, () => Promise.reject(new Error('stopped')));
+    assert.deepStrictEqual(inputs, [MAIN]);
+  });
+});
+
+suite('compileFailedMessage', () => {
+  test('compileFailedMessage_when_file_alone_then_says_it_must_compile_on_its_own', () => {
+    assert.ok(compileFailedMessage('/a.st', ['/a.st'], 1).includes('on its own'));
+  });
+
+  test('compileFailedMessage_when_project_then_only_the_failure', () => {
+    assert.strictEqual(compileFailedMessage('/plc/A.TcPOU', ['/plc'], 1), 'Compilation failed (exit 1).');
   });
 });

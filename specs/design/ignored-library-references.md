@@ -38,8 +38,9 @@ ironplcc check --dialect twincat --ignore-library Tc3_Module --ignore-library Tc
 ```
 
 The language server takes the same list as an `ignoredLibraries` array in its
-initialization options, next to `dialect`. The VS Code extension sets it from
-an `ironplc.ignoredLibraries` setting (an array of library names).
+initialization options, next to `dialect`. A project's `ironplc.toml` takes it
+as `ignore-library` ([Project Configuration](project-configuration.md)), which
+is how a VS Code user gives it.
 
 - **REQ-CL-cli-001** `check` and `compile` accept a repeatable
   `--ignore-library <name>` option, and pass every name given to project
@@ -86,6 +87,4 @@ problems. With no other problem, `compile` writes its container.
   fix when the project uses nothing from it, with the risk ADR-0070 describes.
 - The `ironplcc` reference page documents the option.
 - The "Use Beckhoff Libraries" how-to guide shows ignoring an unused reference.
-- The editor Settings Reference page documents `ironplc.ignoredLibraries`; the
-  VS Code extension's README links to the documentation rather than listing
-  settings.
+- The Project Configuration page documents the `ignore-library` key.

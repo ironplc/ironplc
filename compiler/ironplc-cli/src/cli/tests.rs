@@ -1,6 +1,8 @@
 //! Tests of the command-line actions in `cli.rs`.
 
+use codespan_reporting::term::termcolor::Buffer;
 use ironplc_test::shared_resource_path;
+use rstest::rstest;
 
 use ironplc_parser::options::CompilerOptions;
 
@@ -46,6 +48,28 @@ fn problem_help_url_when_diagnostic_then_url_tagged_for_cli() {
     assert!(url.contains("&channel=cli"));
     assert!(url.contains("&file=compiler/analyzer/src/rule_example.rs"));
     assert!(url.contains("&line=42"));
+}
+
+#[rstest]
+#[case::color(Buffer::ansi(), true)]
+#[case::no_color(Buffer::no_color(), false)]
+fn write_diagnostics_when_writer_then_escapes_only_with_color(
+    #[case] mut writer: Buffer,
+    #[case] expect_escapes: bool,
+) {
+    use ironplc_dsl::core::FileId;
+    use ironplc_dsl::diagnostic::{Diagnostic, Label};
+    use ironplc_problems::Problem;
+
+    let diagnostic = Diagnostic::problem(
+        Problem::SyntaxError,
+        Label::file(FileId::from_string("main.st"), "some error"),
+    );
+    super::write_diagnostics(&mut writer, &[diagnostic], None);
+
+    let text = String::from_utf8(writer.into_inner()).unwrap();
+    assert!(text.contains("main.st"));
+    assert_eq!(text.contains('\u{1b}'), expect_escapes);
 }
 
 #[test]

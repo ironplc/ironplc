@@ -21,11 +21,14 @@ use std::fs;
 
 use ironplc_dsl::common::{Library, LibraryElementKind};
 use ironplc_dsl::core::FileId;
+use ironplc_parser::options::Profile;
 use ironplc_problems::Problem;
 use spec_test_macro::spec_test;
 use tempfile::TempDir;
 
-use crate::discovery::{discover, is_case_sensitive};
+use crate::discovery::{
+    discover, is_case_sensitive, select_profile, ProfileSource, SelectedProfile,
+};
 use crate::libraries::manifest::LibraryManifest;
 use crate::libraries::{LibraryName, LibraryReference, LibraryRegistry};
 use crate::SourceProject;
@@ -883,4 +886,65 @@ fn sources_spec_req_tpd_010_missing_project_file_reported_on_manifest_that_names
         error.primary.file_id,
         FileId::from_path(&tree.join("Main").join("Main.tsproj"))
     );
+}
+
+/// REQ-TPD-sources-011: With no profile given, a path that is a TwinCAT
+/// project selects `twincat`, and any other path leaves the default.
+#[spec_test(REQ_TPD_sources_011)]
+fn sources_spec_req_tpd_011_twincat_project_selects_twincat_profile() {
+    let twincat = SelectedProfile {
+        profile: Profile::TwinCat,
+        source: ProfileSource::Project,
+    };
+    for paths in [
+        vec![discovery_tree("plcproj_only")],
+        vec![discovery_tree("plcproj_only").join("project.plcproj")],
+        vec![discovery_tree("sln_chain")],
+        // One TwinCAT project is enough.
+        vec![
+            discovery_tree("loose_st_files"),
+            discovery_tree("plcproj_only"),
+        ],
+    ] {
+        assert_eq!(select_profile(None, None, &paths), twincat, "{paths:?}");
+    }
+
+    for name in [
+        "loose_st_files",
+        "beremiz",
+        // TwinCAT files, but no manifest.
+        "mixed_file_types",
+        // Two manifests name no single project.
+        "two_plcproj",
+        // A solution of some other product.
+        "sln_names_no_plcproj",
+    ] {
+        assert_eq!(
+            select_profile(None, None, &[discovery_tree(name)]),
+            SelectedProfile::default(),
+            "{name}"
+        );
+    }
+    let no_paths: [&std::path::Path; 0] = [];
+    assert_eq!(
+        select_profile(None, None, &no_paths),
+        SelectedProfile::default()
+    );
+}
+
+/// REQ-TPD-sources-012: A profile the user names always wins, even when it
+/// is the default one.
+#[spec_test(REQ_TPD_sources_012)]
+fn sources_spec_req_tpd_012_given_profile_wins_over_project() {
+    let project = [discovery_tree("plcproj_only")];
+
+    for profile in Profile::ALL {
+        assert_eq!(
+            select_profile(Some(*profile), Some(Profile::Codesys), &project),
+            SelectedProfile {
+                profile: *profile,
+                source: ProfileSource::Given,
+            }
+        );
+    }
 }

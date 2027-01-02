@@ -10,6 +10,8 @@ use ironplc_parser::options::{
     BehaviorPolicy, CompilerOptions, Dialect, EnEno, FTrigFirstCall, LibraryGlobalConflict,
     LtimeStorage, Profile, ShrNegative, StringToNumFailure, StringToNumNonNumeric, TimeStorage,
 };
+use ironplc_sources::configuration::Configuration;
+use ironplc_sources::discovery::select_profile;
 use ironplc_sources::LibraryName;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -64,7 +66,7 @@ impl clap::ValueEnum for ClapDialect {
 
 /// Newtype around [`Profile`] used only as a `clap::ValueEnum` adapter, for
 /// the same orphan-rule reason as [`ClapDialect`].
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug)]
 struct ClapProfile(Profile);
 
 impl clap::ValueEnum for ClapProfile {
@@ -123,10 +125,12 @@ struct FileArgs {
     files: Vec<PathBuf>,
 
     /// Select the target: its language dialect, behavior policies and base
-    /// set. Defaults to strict IEC 61131-3:2003 (Edition 2). --dialect,
-    /// --allow-*, --policy-* and --base-set then change what it selected.
-    #[arg(long, default_value = "iec61131-3-ed2")]
-    profile: ClapProfile,
+    /// set. Defaults to the one the project's ironplc.toml names, then to the
+    /// one for the type of the project, and otherwise to iec61131-3-ed2.
+    /// --dialect, --allow-*, --policy-* and --base-set then change what it
+    /// selected.
+    #[arg(long)]
+    profile: Option<ClapProfile>,
 
     /// Replace the profile's language dialect: its edition and extensions.
     /// The profile's behavior policies and base set stay. Individual
@@ -654,9 +658,16 @@ struct FileArgs {
 }
 
 impl FileArgs {
-    fn compiler_options(&self) -> CompilerOptions {
+    /// The options these arguments and the project's configuration file
+    /// select. An argument replaces what the file names.
+    fn compiler_options(&self, configuration: &Configuration) -> CompilerOptions {
+        let selected = select_profile(
+            self.profile.map(|profile| profile.0),
+            configuration.selection.profile,
+            &self.files,
+        );
         let mut options =
-            CompilerOptions::from_selection(self.profile.0, self.dialect.map(Dialect::from));
+            configuration.compiler_options(selected.profile, self.dialect.map(Dialect::from));
         if let Some(base_set) = self.base_set {
             options.base_set = base_set;
         }
@@ -775,6 +786,26 @@ impl FileArgs {
     }
 }
 
+/// Shared arguments for commands that analyze a project with its libraries.
+#[derive(clap::Args, Debug)]
+struct LibraryArgs {
+    /// Activate a compatibility library by name (repeatable), e.g.
+    /// `--library Tc2_System`. Activation injects the library's declarations
+    /// (such as the TwinCAT `PI` constant) so they resolve under their
+    /// exact vendor names. Use for source that has no project context; a
+    /// discovered project file activates its referenced libraries
+    /// automatically.
+    #[arg(long = "library")]
+    libraries: Vec<LibraryName>,
+
+    /// Ignore a library the project file references, by its exact name
+    /// (repeatable), e.g. `--ignore-library Tc3_Module`. The reference
+    /// activates nothing and reports no P6011. Use only for a library the
+    /// project uses nothing from. Does not affect `--library`.
+    #[arg(long = "ignore-library")]
+    ignored_libraries: Vec<LibraryName>,
+}
+
 #[derive(clap::Subcommand, Debug)]
 enum Action {
     /// The check action checks a file (or set of files) for syntax and semantic correctness.
@@ -785,21 +816,8 @@ enum Action {
         #[command(flatten)]
         file_args: FileArgs,
 
-        /// Activate a compatibility library by name (repeatable), e.g.
-        /// `--library Tc2_System`. Activation injects the library's declarations
-        /// (such as the TwinCAT `PI` constant) so they resolve under their
-        /// exact vendor names. Use for source that has no project context; a
-        /// discovered project file activates its referenced libraries
-        /// automatically.
-        #[arg(long = "library")]
-        libraries: Vec<LibraryName>,
-
-        /// Ignore a library the project file references, by its exact name
-        /// (repeatable), e.g. `--ignore-library Tc3_Module`. The reference
-        /// activates nothing and reports no P6011. Use only for a library the
-        /// project uses nothing from. Does not affect `--library`.
-        #[arg(long = "ignore-library")]
-        ignored_libraries: Vec<LibraryName>,
+        #[command(flatten)]
+        library_args: LibraryArgs,
     },
     /// Compiles source files into a bytecode container (.iplc) file.
     ///
@@ -826,15 +844,8 @@ enum Action {
         #[arg(long = "oip-fuel-per-scan", value_parser = clap::value_parser!(u64).range(1..))]
         oip_fuel_per_scan: Option<u64>,
 
-        /// Activate a compatibility library by name (repeatable), e.g.
-        /// `--library Tc2_System`. See `check --library`.
-        #[arg(long = "library")]
-        libraries: Vec<LibraryName>,
-
-        /// Ignore a library the project file references, by its exact name
-        /// (repeatable). See `check --ignore-library`.
-        #[arg(long = "ignore-library")]
-        ignored_libraries: Vec<LibraryName>,
+        #[command(flatten)]
+        library_args: LibraryArgs,
     },
     /// The echo action reads (parses) the libraries and writes the context to the
     /// standard output.
@@ -889,49 +900,66 @@ pub fn main() -> Result<(), String> {
         Action::Lsp { stdio: _ } => lsp::start(),
         Action::Check {
             file_args,
-            libraries,
-            ignored_libraries,
-        } => cli::check(
-            &file_args.files,
-            file_args.compiler_options(),
-            &libraries,
-            &ignored_libraries,
-            false,
-        ),
+            library_args,
+        } => {
+            let configuration = cli::configuration(&file_args.files)?;
+            cli::check(
+                &file_args.files,
+                file_args.compiler_options(&configuration),
+                &library_args.libraries,
+                &configuration.ignored_libraries(library_args.ignored_libraries),
+                false,
+            )
+        }
         Action::Compile {
             file_args,
             output,
             output_format,
             oip_fuel_per_scan,
-            libraries,
-            ignored_libraries,
-        } => cli::compile(
-            &file_args.files,
-            &output,
-            cli::OutputOptions {
-                format: output_format,
-                oip_fuel_per_scan,
-            },
-            file_args.compiler_options(),
-            &libraries,
-            &ignored_libraries,
-            false,
-        ),
+            library_args,
+        } => {
+            let configuration = cli::configuration(&file_args.files)?;
+            cli::compile(
+                &file_args.files,
+                &output,
+                cli::OutputOptions {
+                    format: output_format,
+                    oip_fuel_per_scan,
+                },
+                file_args.compiler_options(&configuration),
+                &library_args.libraries,
+                &configuration.ignored_libraries(library_args.ignored_libraries),
+                false,
+            )
+        }
         Action::Echo {
             file_args,
             types: true,
             libraries,
-        } => cli::echo_types(
-            &file_args.files,
-            file_args.compiler_options(),
-            &libraries,
-            false,
-        ),
+        } => {
+            let configuration = cli::configuration(&file_args.files)?;
+            cli::echo_types(
+                &file_args.files,
+                file_args.compiler_options(&configuration),
+                &libraries,
+                false,
+            )
+        }
         Action::Echo { file_args, .. } => {
-            cli::echo(&file_args.files, file_args.compiler_options(), false)
+            let configuration = cli::configuration(&file_args.files)?;
+            cli::echo(
+                &file_args.files,
+                file_args.compiler_options(&configuration),
+                false,
+            )
         }
         Action::Tokenize { file_args } => {
-            cli::tokenize(&file_args.files, file_args.compiler_options(), false)
+            let configuration = cli::configuration(&file_args.files)?;
+            cli::tokenize(
+                &file_args.files,
+                file_args.compiler_options(&configuration),
+                false,
+            )
         }
         Action::Profiles => {
             print!("{}", describe_profiles());
